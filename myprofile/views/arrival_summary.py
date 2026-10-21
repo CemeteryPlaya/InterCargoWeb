@@ -497,7 +497,7 @@ def refresh_arrival(request, arrival_id):
         return HttpResponseForbidden(_("У вас нет доступа."))
 
     from django.shortcuts import get_object_or_404
-    from myprofile.views.utils import resolve_owner as _resolve_owner
+    from myprofile.views.utils import keeps_case_twin_owner, resolve_owner as _resolve_owner
     from django.core.exceptions import ValidationError
     from decimal import InvalidOperation
 
@@ -537,7 +537,7 @@ def refresh_arrival(request, arrival_id):
                 if track.weight != new_weight and not has_receipt:
                     track.weight = new_weight
                     changed = True
-                if user and track.owner != user:
+                if user and track.owner != user and not keeps_case_twin_owner(track, user, has_receipt):
                     track.owner = user
                     changed = True
                 if sorting_location and track.sorting_location != sorting_location:
@@ -599,7 +599,7 @@ def refresh_day_arrivals(request):
     if not _is_staff(request.user):
         return HttpResponseForbidden(_("У вас нет доступа."))
 
-    from myprofile.views.utils import resolve_owner as _resolve_owner
+    from myprofile.views.utils import keeps_case_twin_owner, resolve_owner as _resolve_owner
     from django.core.exceptions import ValidationError
     from decimal import InvalidOperation
 
@@ -641,7 +641,7 @@ def refresh_day_arrivals(request):
                     if track.weight != new_weight and not has_receipt:
                         track.weight = new_weight
                         changed = True
-                    if user and track.owner != user:
+                    if user and track.owner != user and not keeps_case_twin_owner(track, user, has_receipt):
                         track.owner = user
                         changed = True
                     if sorting_location and track.sorting_location != sorting_location:

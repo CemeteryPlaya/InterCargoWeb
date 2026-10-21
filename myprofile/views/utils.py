@@ -321,16 +321,45 @@ def round_price(value):
     return int(Decimal(str(value)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
+def find_owner_by_login(username):
+    """Клиент по логину без учёта регистра (логины клиентов хранятся в верхнем
+    регистре, оператор прихода может ввести «ivan» вместо «IVAN»).
+
+    Среди аккаунтов-двойников («ivan» и «IVAN») предпочитается активный, затем
+    точное совпадение, затем старший. None — если аккаунта нет.
+    """
+    username = (username or '').strip()
+    if not username:
+        return None
+    candidates = list(User.objects.filter(username__iexact=username).order_by('id'))
+    if not candidates:
+        return None
+    return min(candidates, key=lambda u: (not u.is_active, u.username != username, u.id))
+
+
+def keeps_case_twin_owner(track, user, has_receipt):
+    """Приход назначает треку владельца user, а трек в чеке и записан на аккаунт-
+    двойник того же логина в другом регистре: владельца не меняем. Смена владельца
+    вынула бы позицию из чека в новый pending-чек (signals._relocate_receipt_item) —
+    доставленный чек снова попал бы в «Доставку». Двойника переносят целиком:
+    «Сервис → Перенос данных клиента» (myprofile/client_transfer.py)."""
+    owner = track.owner
+    return bool(
+        has_receipt and owner is not None and user is not None and owner.pk != user.pk
+        and owner.username.lower() == user.username.lower()
+    )
+
+
 def resolve_owner(username):
     """
-    Ищет пользователя по логину. Возвращает (user, None).
-    Если пользователь не существует — создаёт неактивного User + UserProfile(is_registered=False).
+    Ищет пользователя по логину без учёта регистра. Возвращает (user, None).
+    Если пользователь не существует — создаёт неактивного User (логин в верхнем
+    регистре, как при регистрации) + UserProfile(is_registered=False).
     Второй элемент всегда None (для обратной совместимости).
     """
-    try:
-        user = User.objects.get(username=username)
-    except User.DoesNotExist:
-        user = User.objects.create_user(username=username, is_active=False)
+    user = find_owner_by_login(username)
+    if user is None:
+        user = User.objects.create_user(username=username.strip().upper(), is_active=False)
         UserProfile.objects.create(user=user, phone='', is_registered=False)
         return user, None
 

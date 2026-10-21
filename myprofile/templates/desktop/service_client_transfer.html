@@ -1,0 +1,200 @@
+{% load i18n %}
+<!DOCTYPE html>
+<html lang="ru">
+{% load static %}
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% trans "Inter Cargo - Перенос данных клиента" %}</title>
+    <link rel="icon" type="image/x-icon" href="{% static 'images/favicon.ico' %}">
+    <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+    <script src="{% static 'scripts/tailwindConfig.js' %}?v={{ APP_VERSION }}"></script>
+    <script src="{% static 'scripts/core.js' %}?v={{ APP_VERSION }}"></script>
+    <script src="{% static 'scripts/menu.js' %}?v={{ APP_VERSION }}"></script>
+    <script src="{% static 'scripts/notifications.js' %}?v={{ APP_VERSION }}"></script>
+    <script src="{% static 'scripts/cdn.min.js' %}?v={{ APP_VERSION }}" defer></script>
+    <link rel="stylesheet" href="{% static 'styles/css2.css' %}?v={{ APP_VERSION }}" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Pacifico&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'styles/styles.css' %}?v={{ APP_VERSION }}" />
+    <link rel="stylesheet" href="{% static 'styles/remixicon/remixicon.css' %}?v={{ APP_VERSION }}" />
+</head>
+
+<body class="bg-gray-50 min-h-screen">
+    {% include 'shared/header.html' %}
+
+    <div class="flex min-h-screen">
+        {% include 'mobile/sidebar.html' %}
+
+        <main class="flex-1 min-w-0 px-4 md:px-8 py-6 md:py-8">
+            <div class="md:hidden sticky top-0 z-20 bg-white border-b border-gray-200 px-4 py-3.5 -mx-4 -mt-6 mb-4">
+                <h1 class="text-lg font-bold text-center">{% trans "Перенос данных клиента" %}</h1>
+            </div>
+            <div class="max-w-6xl mx-auto">
+                <a href="{% url 'service' %}" class="inline-flex items-center text-sm text-gray-500 hover:text-gray-800 mb-3">
+                    <i class="ri-arrow-left-line mr-1"></i>{% trans "Сервис" %}
+                </a>
+                <h1 class="text-2xl font-bold text-gray-900 mb-2 hidden md:block">
+                    <i class="ri-user-shared-line mr-2"></i>{% trans "Перенос данных клиента" %}
+                </h1>
+                <p class="text-sm text-gray-600 mb-6">
+                    {% blocktrans %}Переносит трек-коды, чеки, пакеты выдачи, ячейки, заявки Di.Buyer и платежи с лишнего аккаунта клиента на основной. Чеки не пересоздаются: номер, QR, статус, доставка и оплата сохраняются — уже доставленный чек не появится в «Доставке» повторно. Ожидающие доставки чеки на одну дату и ПВЗ объединяются.{% endblocktrans %}
+                </p>
+
+                {% if messages %}
+                <div class="mb-6 space-y-2">
+                    {% for message in messages %}
+                    <div class="p-4 rounded-lg text-sm font-medium
+                        {% if message.tags == 'success' %}bg-green-100 text-green-800
+                        {% elif message.tags == 'error' %}bg-red-100 text-red-800
+                        {% elif message.tags == 'warning' %}bg-yellow-100 text-yellow-800
+                        {% else %}bg-blue-100 text-blue-800{% endif %}">
+                        {{ message }}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                <!-- Таблица переноса: «Откуда / Куда»; строка 1 — пользователь, строка 2 — данные -->
+                <form id="pick-form" method="get" action="{% url 'service_client_transfer' %}"></form>
+
+                {% if result %}
+                <div class="mb-4 p-4 rounded-lg text-sm font-medium {% if result.fail_count or result.error %}bg-red-50 text-red-800{% else %}bg-green-50 text-green-800{% endif %}">
+                    {% if result.error %}{{ result.error }}<br>{% endif %}
+                    {% blocktrans with ok=result.ok_count fail=result.fail_count %}Итог переноса: успешно — {{ ok }}, не успешно — {{ fail }}.{% endblocktrans %}
+                    {% for c in result.cell_conflicts %}
+                    <div class="mt-1 font-normal">{% blocktrans with pickup=c.pickup source_cell=c.source_cell target_cell=c.target_cell %}ПВЗ {{ pickup }}: у получателя уже есть ячейка {{ target_cell }} — переложите посылки из ячейки {{ source_cell }} старого аккаунта.{% endblocktrans %}</div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 mb-6 overflow-x-auto">
+                    <table class="w-full min-w-[720px] table-fixed text-sm">
+                        <thead>
+                            <tr class="border-b border-gray-100">
+                                <th class="w-1/2 px-5 py-3 text-left font-semibold text-gray-700">
+                                    <i class="ri-logout-box-line mr-1 text-red-500"></i>{% trans "Откуда переносим" %}
+                                </th>
+                                <th class="w-1/2 px-5 py-3 text-left font-semibold text-gray-700 border-l border-gray-100">
+                                    <i class="ri-login-box-line mr-1 text-green-600"></i>{% trans "Куда переносим" %}
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <!-- Строка 1: пользователь -->
+                            <tr class="border-b border-gray-100 align-top">
+                                <td class="px-5 py-4">
+                                    <label for="source-login" class="block text-xs uppercase tracking-wide text-gray-400 mb-1">{% trans "Пользователь" %}</label>
+                                    <input type="text" id="source-login" name="source" form="pick-form" value="{{ source_login }}" required autocomplete="off"
+                                        placeholder="{% trans 'Логин' %}"
+                                        class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono focus:ring-2 focus:ring-indigo-300 focus:border-indigo-500">
+                                    {% with card=source %}{% include 'shared/client_transfer_card.html' %}{% endwith %}
+                                </td>
+                                <td class="px-5 py-4 border-l border-gray-100">
+                                    <label for="target-login" class="block text-xs uppercase tracking-wide text-gray-400 mb-1">{% trans "Пользователь" %}</label>
+                                    <input type="text" id="target-login" name="target" form="pick-form" value="{{ target_login }}" required autocomplete="off"
+                                        placeholder="{% trans 'Логин' %}"
+                                        class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono focus:ring-2 focus:ring-indigo-300 focus:border-indigo-500">
+                                    {% with card=target %}{% include 'shared/client_transfer_card.html' %}{% endwith %}
+                                </td>
+                            </tr>
+                            <!-- Строка 2: все данные по аккаунту -->
+                            <tr class="align-top">
+                                <td class="px-5 py-4">
+                                    {% if source %}
+                                    {% with sections=source_sections empty=source_empty show_status=result %}{% include 'shared/client_transfer_data.html' %}{% endwith %}
+                                    {% else %}<p class="text-sm text-gray-400 py-6 text-center">{% trans "Укажите логин" %}</p>{% endif %}
+                                </td>
+                                <td class="px-5 py-4 border-l border-gray-100">
+                                    {% if target %}
+                                    {% with sections=target_sections empty=target_empty show_status=result extra_rows=result.merged %}{% include 'shared/client_transfer_data.html' %}{% endwith %}
+                                    {% else %}<p class="text-sm text-gray-400 py-6 text-center">{% trans "Укажите логин" %}</p>{% endif %}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Действия: показать / перенести -->
+                <div class="sticky bottom-0 z-10 bg-white rounded-2xl shadow-md border border-gray-100 p-4 mb-6 flex flex-wrap items-center gap-4">
+                    <button type="submit" form="pick-form" class="bg-indigo-500 text-white px-5 py-2.5 rounded-lg hover:bg-indigo-600 transition font-medium">
+                        <i class="ri-search-line mr-1"></i>{% trans "Показать данные" %}
+                    </button>
+                    {% if source and target and not same_account and source_total %}
+                    <form method="post" action="{% url 'service_client_transfer_run' %}" class="flex flex-wrap items-center gap-4">
+                        {% csrf_token %}
+                        <input type="hidden" name="source" value="{{ source.user.username }}">
+                        <input type="hidden" name="target" value="{{ target.user.username }}">
+                        <label class="flex items-center gap-2 text-sm text-gray-700">
+                            <input type="checkbox" name="deactivate_source" value="1" {% if not source.user.is_active %}disabled{% endif %}>
+                            {% blocktrans with login=source.user.username %}Деактивировать аккаунт {{ login }} после переноса{% endblocktrans %}
+                        </label>
+                        <label class="flex items-center gap-2 text-sm text-gray-700">
+                            <input type="checkbox" name="confirm" value="1" required>
+                            {% blocktrans with source=source.user.username target=target.user.username %}Подтверждаю перенос {{ source }} → {{ target }}{% endblocktrans %}
+                        </label>
+                        <button type="submit" class="bg-red-500 text-white px-5 py-2.5 rounded-lg hover:bg-red-600 transition font-medium"
+                            onclick="if (!this.form.reportValidity()) return false; this.disabled=true; this.innerHTML='<i class=\'ri-loader-4-line animate-spin mr-1\'></i> {% trans "Перенос..." %}'; this.form.submit();">
+                            <i class="ri-arrow-right-line mr-1"></i>{% trans "Перенести данные" %}
+                        </button>
+                    </form>
+                    {% elif same_account %}
+                    <span class="text-sm text-red-700"><i class="ri-error-warning-line mr-1"></i>{% trans "Выбран один и тот же аккаунт." %}</span>
+                    {% elif source and target and not source_total %}
+                    <span class="text-sm text-gray-500">{% blocktrans with login=source.user.username %}У аккаунта {{ login }} нет данных для переноса.{% endblocktrans %}</span>
+                    {% endif %}
+                    {% if source_is_twin %}
+                    <span class="text-sm text-indigo-700"><i class="ri-information-line mr-1"></i>{% trans "Логины отличаются только регистром." %}</span>
+                    {% endif %}
+                </div>
+
+                <!-- Логины-двойники -->
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 mb-6">
+                    <h2 class="text-lg font-semibold mb-2">
+                        <i class="ri-group-line mr-1 text-orange-500"></i>{% trans "Логины, отличающиеся только регистром" %}
+                    </h2>
+                    {% if duplicate_groups %}
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm">
+                            <thead>
+                                <tr class="text-left text-gray-500 border-b">
+                                    <th class="py-2 pr-4 font-medium">{% trans "Аккаунты" %}</th>
+                                    <th class="py-2 font-medium">{% trans "Предлагаемый перенос" %}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for group in duplicate_groups %}
+                                <tr class="border-b last:border-0 align-top">
+                                    <td class="py-2 pr-4">
+                                        {% for u in group.users %}
+                                        <div class="whitespace-nowrap">
+                                            <span class="font-mono">{{ u.username }}</span>
+                                            <span class="text-gray-500">— {% blocktrans count n=u.n_tracks %}{{ n }} трек{% plural %}{{ n }} треков{% endblocktrans %}</span>
+                                            {% if not u.is_active %}<span class="ml-1 text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">{% trans "неактивен" %}</span>{% endif %}
+                                        </div>
+                                        {% endfor %}
+                                    </td>
+                                    <td class="py-2">
+                                        {% for s in group.sources %}
+                                        <a href="{% url 'service_client_transfer' %}?source={{ s.username|urlencode }}&target={{ group.target.username|urlencode }}"
+                                           class="block text-indigo-600 hover:underline whitespace-nowrap">
+                                            <span class="font-mono">{{ s.username }}</span> → <span class="font-mono">{{ group.target.username }}</span>
+                                        </a>
+                                        {% endfor %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <p class="text-sm text-gray-500">{% trans "Двойников не найдено." %}</p>
+                    {% endif %}
+                </div>
+            </div>
+        </main>
+    </div>
+
+    {% include 'shared/footer.html' %}
+</body>
+</html>

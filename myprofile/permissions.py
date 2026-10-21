@@ -355,6 +355,7 @@ URLNAME_TO_PAGE = {
     'service_generate_receipts': 'service', 'service_normalize_receipts': 'service',
     'service_mark_claimed': 'service', 'service_restore_archived_tracks': 'service',
     'service_test_notification': 'service',
+    'service_client_transfer': 'service', 'service_client_transfer_run': 'service',
     'pp_acceptance': 'pp_acceptance', 'pp_acceptance_detail': 'pp_acceptance',
     'accept_delivery': 'pp_acceptance', 'get_acceptance_receipts': 'pp_acceptance',
     'finish_acceptance_session': 'pp_acceptance',

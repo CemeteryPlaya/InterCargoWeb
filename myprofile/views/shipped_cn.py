@@ -7,8 +7,8 @@ from django.views.decorators.http import require_POST
 from datetime import datetime
 from myprofile.models import TrackCode
 from myprofile.track_lifecycle import (
-    AUTO_CUSTOMS_DAYS, AUTO_CUSTOMS_MAX_AGE_DAYS, TRANSIT_STATUSES,
-    advance_customs_to_almaty, auto_advance_shipped_to_customs, get_transit_batches,
+    AUTO_CUSTOMS_MAX_AGE_DAYS, TRANSIT_STATUSES,
+    advance_customs_to_almaty, auto_advance_shipped_to_customs, get_auto_customs_days, get_transit_batches,
     overdue_shipped_count, stale_shipped_count,
 )
 from register.models import UserProfile
@@ -45,7 +45,7 @@ def shipped_cn_view(request):
     if request.method != 'POST':
         return render(request, "desktop/shipped_cn.html", {
             'transit_batches': get_transit_batches(),
-            'auto_customs_days': AUTO_CUSTOMS_DAYS,
+            'auto_customs_days': get_auto_customs_days(),
             # Автоперевод должен был сработать, но не сработал (воркер не запущен,
             # БД отвергает статус) — подсвечиваем и даём перевести вручную
             'overdue_count': overdue_shipped_count(),

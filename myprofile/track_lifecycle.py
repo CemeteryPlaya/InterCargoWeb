@@ -1,7 +1,7 @@
 """Жизненный цикл транзитных статусов трек-кодов («партии»).
 
 Партия — трек-коды с общей датой отправки со склада Китая (date_shipped_cn).
-Автоматика: 'shipped_cn' → 'at_customs' через AUTO_CUSTOMS_DAYS дней от
+Автоматика: 'shipped_cn' → 'at_customs' через get_auto_customs_days() дней от
 указанной даты отправки, но только для посылок, отправленных не раньше чем
 AUTO_CUSTOMS_MAX_AGE_DAYS дней назад: более старые «Отправлено» — зависшие,
 их разбирают вручную, а не уведомляют клиента «Прибыло на таможню». Перевод 'at_customs' → 'left_almaty' выполняется
@@ -31,8 +31,10 @@ logger = logging.getLogger(__name__)
 
 LEGACY_STATUS_CHECK = 'trackcode_status_check'
 
-# Через сколько дней после даты отправки партия считается прибывшей на таможню
-AUTO_CUSTOMS_DAYS = 5
+# Через сколько дней после даты отправки партия считается прибывшей на таможню —
+# значение по умолчанию; рабочее значение редактируется в админке
+# (GlobalSettings.auto_customs_days), читать через get_auto_customs_days().
+AUTO_CUSTOMS_DAYS = 6
 # Посылки, отправленные раньше, автоматика не трогает (зависшие — ручной разбор).
 # Решение владельца 2026-10-12: на проде висели 889 «Отправлено» за февраль–август.
 AUTO_CUSTOMS_MAX_AGE_DAYS = 60
@@ -100,10 +102,19 @@ def backfill_transit_dates():
     return len(tracks)
 
 
+def get_auto_customs_days():
+    """Дней до автоперевода «Отправлено» → «На таможне» (из глобальных настроек)."""
+    from myprofile.models import GlobalSettings
+
+    days = GlobalSettings.objects.values_list('auto_customs_days', flat=True).first()
+    return days or AUTO_CUSTOMS_DAYS
+
+
 def _customs_window():
     """(самая ранняя, самая поздняя) дата отправки, которую переводит автоматика."""
     today = timezone.localdate()
-    return today - timedelta(days=AUTO_CUSTOMS_MAX_AGE_DAYS), today - timedelta(days=AUTO_CUSTOMS_DAYS)
+    return (today - timedelta(days=AUTO_CUSTOMS_MAX_AGE_DAYS),
+            today - timedelta(days=get_auto_customs_days()))
 
 
 def overdue_shipped_count():
@@ -201,6 +212,7 @@ def get_transit_batches():
         .annotate(count=Count('id'))
     )
     status_labels = dict(TrackCode.STATUS_CHOICES)
+    customs_days = get_auto_customs_days()
     batches = []
     for row in rows:
         batches.append({
@@ -210,7 +222,7 @@ def get_transit_batches():
             'count': row['count'],
             'can_advance': row['status'] == 'at_customs',
             'customs_eta': (
-                row['date_shipped_cn'] + timedelta(days=AUTO_CUSTOMS_DAYS)
+                row['date_shipped_cn'] + timedelta(days=customs_days)
                 if row['status'] == 'shipped_cn' else None
             ),
         })

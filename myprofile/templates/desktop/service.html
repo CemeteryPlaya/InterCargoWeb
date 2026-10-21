@@ -160,7 +160,21 @@
                     </form>
                 </div>
 
-                <!-- 6. Тест уведомлений -->
+                <!-- 6. Перенос данных клиента -->
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 mb-6">
+                    <h2 class="text-lg font-semibold mb-2">
+                        <i class="ri-user-shared-line mr-1 text-indigo-500"></i>
+                        {% trans "Перенос данных клиента" %}
+                    </h2>
+                    <p class="text-sm text-gray-600 mb-4">
+                        {% blocktrans %}Если у клиента появился второй аккаунт (например, логин в другом регистре) и посылки уходили на него — переносит трек-коды, чеки и остальные данные на основной аккаунт. Чеки не пересоздаются: статус, доставка и оплата сохраняются.{% endblocktrans %}
+                    </p>
+                    <a href="{% url 'service_client_transfer' %}" class="inline-block bg-indigo-500 text-white px-6 py-3 rounded-lg hover:bg-indigo-600 transition font-medium">
+                        <i class="ri-user-shared-line mr-1"></i> {% trans "Открыть перенос данных" %}
+                    </a>
+                </div>
+
+                <!-- 7. Тест уведомлений -->
                 <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 mb-6">
                     <h2 class="text-lg font-semibold mb-2">
                         <i class="ri-notification-3-line mr-1 text-rose-500"></i>

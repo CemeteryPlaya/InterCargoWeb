@@ -7,6 +7,7 @@ from django.conf import settings
 from register.models import PendingRegistration, UserProfile
 from django.utils.translation import gettext as _
 from myprofile.permissions import role_grants
+from myprofile.views.utils import find_owner_by_login
 
 
 def _can_confirm(user):
@@ -25,7 +26,14 @@ def confirm_view(request):
     if not _can_confirm(request.user):
         return redirect('profile')
 
-    registrations = PendingRegistration.objects.all().order_by('-created_at')
+    registrations = list(PendingRegistration.objects.all().order_by('-created_at'))
+    # Логин заявки совпадает с неактивным аккаунтом (создан приходом товаров): при
+    # одобрении этот аккаунт со всеми посылками достанется заявителю — показываем менеджеру.
+    for r in registrations:
+        existing = find_owner_by_login(r.login)
+        r.existing_account = existing if existing and not existing.is_active else None
+        if r.existing_account:
+            r.existing_tracks = r.existing_account.trackcode_set.count()
     return render(request, 'desktop/register_confirmation.html', {"registrations": registrations})
 
 
@@ -40,7 +48,8 @@ def approve_registration(request, reg_id):
             messages.info(request, _("Заявка уже обработана."))
             return redirect('confirm')
 
-        existing_user = User.objects.filter(username=reg.login).first()
+        # Без учёта регистра: призрак «ivan», созданный приходом, — тот же клиент «IVAN»
+        existing_user = find_owner_by_login(reg.login)
         if existing_user and existing_user.is_active:
             messages.error(
                 request,
@@ -79,7 +88,9 @@ def _activate_from_registration(reg, existing_user):
     """Создаёт пользователя по заявке или активирует неактивного
     (созданного при приходе товаров). Возвращает пользователя."""
     if existing_user and not existing_user.is_active:
-        # Обновляем существующего пользователя
+        # Обновляем существующего пользователя; логин — как в заявке (призрак
+        # прихода мог быть создан в другом регистре, а вход ищет логин точно)
+        existing_user.username = reg.login
         existing_user.set_password(reg.password)
         existing_user.first_name = reg.first_name
         existing_user.last_name = reg.last_name

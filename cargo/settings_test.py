@@ -60,6 +60,18 @@ EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 # Отключаем троттлинг логирования по email в тестах.
 LOGGING_CONFIG = None
 
+# Эквайринг в тестах не зависит от .env разработчика (там могут быть включены
+# FREEDOM_ENABLED / EPAY_ENABLED и боевые ключи): всё выключено, нужные
+# тестам значения задаются через override_settings.
+EPAY_ENABLED = False
+EPAY_TEST_MODE = True
+FREEDOM_ENABLED = False
+FREEDOM_TEST_MODE = True
+FREEDOM_MERCHANT_ID = ''
+FREEDOM_SECRET_KEY = ''
+FREEDOM_API_URL = 'https://api.freedompay.kz'
+PAYMENT_PROVIDERS = ['halyk']
+
 # Язык по умолчанию фиксируем для предсказуемости проверок строк.
 LANGUAGE_CODE = "ru"
 

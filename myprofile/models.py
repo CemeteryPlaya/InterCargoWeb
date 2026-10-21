@@ -1,6 +1,7 @@
 from django.db import models
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.utils.translation import gettext_lazy as _
 import uuid
 import re
@@ -713,6 +714,13 @@ class GlobalSettings(models.Model):
         default=3, verbose_name=_("Лимит: Директор"))
     quota_support = models.PositiveIntegerField(
         default=3, verbose_name=_("Лимит: Менеджер тех.поддержки"))
+    # Автоперевод «Отправлено со склада (Китай)» → «Прибыло на таможню»
+    # (myprofile/track_lifecycle.py). Верхняя граница — окно автоматики (60 дней).
+    auto_customs_days = models.PositiveSmallIntegerField(
+        default=6, validators=[MinValueValidator(1), MaxValueValidator(59)],
+        verbose_name=_("Дней до автоперевода «Отправлено» → «На таможне»"),
+        help_text=_("Через сколько дней после даты отправки со склада в Китае посылки "
+                    "автоматически получают статус «Прибыло на таможню»."))
 
     class Meta:
         verbose_name = _("Глобальные настройки")

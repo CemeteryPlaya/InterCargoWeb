@@ -6,7 +6,7 @@ from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from myprofile.models import TrackCode
 from register.models import UserProfile
-from myprofile.views.utils import send_grouped_notifications, add_bulk_result_messages
+from myprofile.views.utils import send_grouped_notifications, add_bulk_result_messages, find_owner_by_login
 from myprofile.permissions import require_page
 from django.utils.translation import gettext as _
 from decimal import Decimal, InvalidOperation
@@ -95,7 +95,9 @@ def update_tracks(request):
                 if not track.delivered_date:
                     track.delivered_date = update_date
                 try:
-                    user = User.objects.get(username=usernames[i])
+                    user = find_owner_by_login(usernames[i])
+                    if user is None:
+                        raise User.DoesNotExist
                     UserProfile.objects.get(user=user)  # проверяем профиль
                     track.owner = user
                     track.weight = Decimal(weights[i].replace(',', '.'))
@@ -145,7 +147,9 @@ def update_tracks(request):
             # Если статус 'delivered', то обязательно нужны владелец и вес
             if status == 'delivered':
                 try:
-                    user = User.objects.get(username=usernames[i])
+                    user = find_owner_by_login(usernames[i])
+                    if user is None:
+                        raise User.DoesNotExist
                     UserProfile.objects.get(user=user)
                     track = TrackCode.objects.create(
                         track_code=code,

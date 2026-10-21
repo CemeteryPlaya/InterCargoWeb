@@ -1,18 +1,18 @@
 """Интеграция с Freedom Pay — интернет-эквайринг группы Freedom
-(https://freedompay.kz/docs/merchant-api/intro).
+(Gateway Sync API, https://docs.freedompay.kz/overview-643556m0).
 
 Поток оплаты чека:
 1. `services.create_payment(provider='freedom')` — строка EpayPayment;
    invoice_id уходит в Freedom Pay как pg_order_id.
-2. `init_payment` — POST init_payment.php, в ответ pg_redirect_url: клиента
+2. `init_payment` — POST /g2g/payment_page, в ответ pg_redirect_url: клиента
    отправляем на платёжную страницу Freedom Pay (данные карты вводятся там).
 3. После оплаты Freedom Pay шлёт server-to-server запрос на pg_result_url
    (`handle_result`) и возвращает клиента на pg_success_url / pg_failure_url.
    Браузерному возврату не доверяем: только подписанный колбэк или
-   get_status3.php (`sync_payment`) отмечают чек оплаченным.
-4. Подпись pg_sig: MD5 от «имя_скрипта;значения параметров, отсортированных по
-   имени;secret_key» (имя скрипта — часть URL после последнего «/»). Колбэк без
-   верной подписи не принимается. Потерянные колбэки добирает
+   /g2g/status_v2 (`sync_payment`) отмечают чек оплаченным.
+4. Подпись pg_sig: MD5 от «имя_метода;значения параметров, отсортированных по
+   имени;secret_key» (имя метода — часть URL после последнего «/»). Колбэк без
+   верной подписи не принимается; подпись ответов API тоже проверяется. Потерянные колбэки добирает
    `services.sync_pending_payments` (Freedom Pay повторяет колбэк каждые 30 минут
    в течение 2 часов, сверка — страховка сверху).
 
@@ -33,17 +33,20 @@ from django.conf import settings
 
 from .models import EpayPayment
 from .providers import FREEDOM
-from .services import EpayError, HTTP_TIMEOUT, _amount_str, _truncate_bytes, _set_refunded, mark_paid
+from .services import (EpayError, HTTP_TIMEOUT, _amount_str, _set_refunded, _truncate_bytes, mark_paid,
+                       user_agent)
 
 logger = logging.getLogger(__name__)
 
-# pg_payment_status из get_status3.php. Документация приводит только «success»;
-# остальные значения — из статусов транзакций Freedom Pay (PayBox).
-PAID_STATUSES = {'success', 'ok'}
-FAILED_STATUSES = {'failed', 'error', 'incomplete'}
-REFUND_STATUSES = {'revoked', 'refunded', 'refund'}
-# pg_language: Freedom Pay поддерживает ru и en; казахский — русская страница.
-LANGUAGES = {'ru': 'ru', 'kk': 'ru', 'en': 'en'}
+# pg_payment_status из /g2g/status_v2: new, waiting, process, success, error.
+# Отменённый или возвращённый платёж остаётся «success» — возврат видно по
+# pg_refund_amount (отрицательная сумма возвратов).
+PAID_STATUSES = {'success'}
+FAILED_STATUSES = {'error'}
+# Код ошибки API «платёж не найден» (клиент не дошёл до оплаты).
+NOT_FOUND_CODES = {'11068'}
+# pg_language платёжной страницы.
+LANGUAGES = {'ru': 'ru', 'kk': 'kz', 'en': 'en'}
 DESCRIPTION_MAX_BYTES = 250
 # Сколько живёт ссылка на оплату (сек). Совпадает с services.ABANDONED_AFTER.
 PAYMENT_LIFETIME = 3600
@@ -75,13 +78,17 @@ def _http_post(url, data):
     payload = urllib.parse.urlencode(data).encode('utf-8')
     req = urllib.request.Request(url, data=payload, method='POST', headers={
         'Content-Type': 'application/x-www-form-urlencoded',
+        'Accept': 'application/xml',
+        'User-Agent': user_agent(),
     })
     try:
         with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
             return resp.read().decode('utf-8')
     except urllib.error.HTTPError as exc:
-        detail = exc.read().decode('utf-8', 'replace')[:500]
-        raise EpayError(f'Freedom Pay HTTP {exc.code}: {detail}') from exc
+        detail = exc.read().decode('utf-8', 'replace')
+        if '<title>' in detail:  # HTML-страница ошибки — в лог только заголовок
+            detail = detail.split('<title>', 1)[1].split('</title>', 1)[0].strip()
+        raise EpayError(f'Freedom Pay HTTP {exc.code}: {detail[:500]}') from exc
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise EpayError(f'Freedom Pay недоступен: {exc}') from exc
 
@@ -99,13 +106,28 @@ def parse_xml(body):
     return {child.tag: (child.text or '').strip() for child in root if len(child) == 0}
 
 
+def _is_flat(body):
+    try:
+        return all(len(child) == 0 for child in ET.fromstring(body))
+    except ET.ParseError:
+        return False
+
+
 def _call(script, params):
-    """Подписанный запрос к Merchant API. Возвращает разобранный XML-ответ."""
+    """Подписанный запрос к Gateway Sync API (POST {API}/g2g/<script>).
+    Возвращает разобранный XML-ответ; подпись успешного ответа проверяется."""
     data = {k: str(v) for k, v in params.items()}
     data['pg_merchant_id'] = str(settings.FREEDOM_MERCHANT_ID)
     data['pg_salt'] = secrets.token_hex(8)
     data['pg_sig'] = sign(script, data)
-    return parse_xml(_http_post(f'{settings.FREEDOM_API_URL}/{script}', data))
+    body = _http_post(f'{settings.FREEDOM_API_URL}/g2g/{script}', data)
+    answer = parse_xml(body)
+    # Ответы с ошибкой Freedom Pay не подписывает. Ответ с вложенными списками
+    # (возвраты в status_v2) подписан по развёрнутым именам — его не сверяем:
+    # канал и так HTTPS до api.freedompay.kz, решение по оплате — по сумме/статусу.
+    if answer.get('pg_status') != 'error' and _is_flat(body) and not verify(script, answer):
+        raise EpayError(f'Freedom Pay {script}: неверная подпись ответа')
+    return answer
 
 
 # ── Создание оплаты ──────────────────────────────────
@@ -143,7 +165,7 @@ def init_payment(payment, *, result_url, success_url, failure_url, language='ru'
     if payment.payer_ip:
         params['pg_user_ip'] = payment.payer_ip
 
-    data = _call('init_payment.php', params)
+    data = _call('payment_page', params)
     if data.get('pg_status') != 'ok' or not data.get('pg_redirect_url'):
         raise EpayError('Freedom Pay отказал в создании платежа: {} {}'.format(
             data.get('pg_error_code', ''), data.get('pg_error_description', '')))
@@ -162,17 +184,31 @@ def _to_decimal(value):
 
 
 def fetch_status(payment):
-    """Ответ get_status3.php или None, если Freedom Pay платёж не нашёл
+    """Ответ /g2g/status_v2 или None, если Freedom Pay платёж не нашёл
     (клиент не дошёл до оплаты)."""
-    params = {'pg_order_id': payment.invoice_id}
+    # Если передан pg_payment_id, pg_order_id игнорируется — шлём что-то одно.
     if payment.bank_transaction_id:
-        params['pg_payment_id'] = payment.bank_transaction_id
-    data = _call('get_status3.php', params)
-    if data.get('pg_status') != 'ok' or data.get('pg_payment_id') in ('', '0', None):
-        logger.info('Freedom Pay status %s: %s %s', payment.invoice_id,
-                    data.get('pg_error_code'), data.get('pg_error_description'))
+        params = {'pg_payment_id': payment.bank_transaction_id}
+    else:
+        params = {'pg_order_id': payment.invoice_id}
+    data = _call('status_v2', params)
+    if data.get('pg_status') == 'error':
+        code = data.get('pg_error_code', '')
+        if code in NOT_FOUND_CODES:
+            logger.info('Freedom Pay status %s: платёж не найден', payment.invoice_id)
+            return None
+        raise EpayError('Freedom Pay status {}: {} {}'.format(
+            payment.invoice_id, code, data.get('pg_error_description', '')))
+    # pg_status=pending — платёж ждёт 3-D Secure, pg_payment_status покажет «process».
+    if data.get('pg_payment_id') in ('', '0', None):
         return None
     return data
+
+
+def _refunded(data):
+    """Был ли по платежу возврат/отмена: pg_refund_amount — отрицательная сумма."""
+    amount = _to_decimal(data.get('pg_refund_amount'))
+    return amount is not None and amount != 0
 
 
 def _tx(data):
@@ -193,8 +229,15 @@ def sync_payment(payment):
         return payment
     status_name = (data.get('pg_payment_status') or '').lower()
     if payment.status == EpayPayment.STATUS_PAID:
-        if status_name in REFUND_STATUSES:
-            _set_refunded(payment, {'statusName': status_name})
+        if status_name in PAID_STATUSES and _refunded(data):
+            _set_refunded(payment, {'statusName': 'refund'})
+        return payment
+    if status_name in PAID_STATUSES and _refunded(data):
+        # Деньги списали и уже вернули (отмена) до того, как мы узнали об оплате.
+        payment.status = EpayPayment.STATUS_FAILED
+        payment.bank_status = 'revoked'
+        payment.reason = payment.reason or 'revoked'
+        payment.save(update_fields=['status', 'bank_status', 'reason', 'updated_at'])
         return payment
     if status_name in PAID_STATUSES:
         amount = _to_decimal(data.get('pg_amount'))
@@ -216,7 +259,12 @@ def sync_payment(payment):
 # ── Колбэк result_url ────────────────────────────────
 
 def handle_result(params, script):
-    """Обрабатывает колбэк result_url. Возвращает (pg_status, описание) для ответа."""
+    """Обрабатывает колбэк result_url. Возвращает (pg_status, описание) для ответа.
+
+    pg_result: 1 — оплачен, 0 — отказ, 2 — не завершён. Если оплата нам не
+    подходит (сумма/тестовый режим) и Freedom Pay разрешает отказ
+    (pg_can_reject=1), отвечаем «rejected» — платёж отменяется и деньги
+    возвращаются клиенту автоматически."""
     if not verify(script, params):
         logger.warning('Freedom Pay result: неверная подпись (order %r)', params.get('pg_order_id'))
         return 'error', 'invalid signature'
@@ -235,13 +283,14 @@ def handle_result(params, script):
     payment.save()
 
     result = str(params.get('pg_result') or '')
+    can_reject = str(params.get('pg_can_reject') or '0') == '1'
     if result == '1':
         if str(params.get('pg_testing_mode') or '0') == '1' and not payment.test_mode:
             # Тестовая операция не может оплатить боевой заказ.
             logger.error('Freedom Pay %s: тестовая оплата боевого заказа — не отмечаю', order_id)
             payment.reason = 'test payment for live order'
             payment.save(update_fields=['reason', 'updated_at'])
-            return 'ok', 'accepted'
+            return _decline(payment, can_reject, 'Test payment for a live order')
         amount = _to_decimal(params.get('pg_amount'))
         currency = str(params.get('pg_currency') or payment.currency)
         if amount != payment.amount or currency != payment.currency:
@@ -250,13 +299,24 @@ def handle_result(params, script):
             payment.bank_status = 'success'
             payment.reason = f'Сумма в Freedom Pay {amount} {currency} ≠ {payment.amount}'
             payment.save(update_fields=['bank_status', 'reason', 'updated_at'])
-            return 'ok', 'accepted'
+            return _decline(payment, can_reject, 'Сумма оплаты не совпадает с чеком')
         mark_paid(payment, _tx(params))
     elif result == '0' and payment.status == EpayPayment.STATUS_NEW:
         payment.status = EpayPayment.STATUS_FAILED
         payment.bank_status = 'failed'
         payment.save(update_fields=['status', 'bank_status', 'updated_at'])
     return 'ok', 'accepted'
+
+
+def _decline(payment, can_reject, description):
+    """Ответ на неподходящую оплату: отказ, если Freedom Pay его допускает
+    (деньги вернутся клиенту), иначе — принять и разобрать вручную."""
+    if payment.status == EpayPayment.STATUS_PAID or not can_reject:
+        return 'ok', 'accepted'
+    payment.status = EpayPayment.STATUS_FAILED
+    payment.bank_status = 'rejected'
+    payment.save(update_fields=['status', 'bank_status', 'updated_at'])
+    return 'rejected', description
 
 
 def result_response(script, status, description):

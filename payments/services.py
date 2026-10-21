@@ -54,6 +54,12 @@ class EpayError(Exception):
 
 # ── HTTP ─────────────────────────────────────────────
 
+def user_agent():
+    """User-Agent запросов к платёжным API. Стандартный «Python-urllib/3.x»
+    Cloudflare перед api.freedompay.kz отклоняет (HTTP 403, error code 1010)."""
+    return f'InterCargo/{getattr(settings, "APP_VERSION", "1")} (+https://cargointer.kz)'
+
+
 def _request_json(req):
     try:
         with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
@@ -74,6 +80,7 @@ def _post_form(url, data):
     req = urllib.request.Request(url, data=payload, method='POST', headers={
         'Content-Type': 'application/x-www-form-urlencoded',
         'Accept': 'application/json',
+        'User-Agent': user_agent(),
     })
     return _request_json(req)
 
@@ -82,6 +89,7 @@ def _get_json(url, token):
     req = urllib.request.Request(url, method='GET', headers={
         'Authorization': f'Bearer {token}',
         'Accept': 'application/json',
+        'User-Agent': user_agent(),
     })
     return _request_json(req)
 

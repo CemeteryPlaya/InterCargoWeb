@@ -133,6 +133,41 @@ class RegistrationFlowTest(PickupPointMixin, TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertTrue(PendingRegistration.objects.filter(login='BRANDNEW').exists())
 
+    def _register(self, login, email):
+        session = self.client.session
+        session['email_verified'] = email
+        session.save()
+        return self.client.post(reverse('register'), {
+            'login': login, 'password': 'securepass', 'phone': '7001112233', 'email': email,
+            'pickup': str(self.pickup_point.id), 'first_name': 'Иван', 'last_name': 'Иванов',
+            'agree_terms': '1',
+        })
+
+    def test_exact_ghost_goes_through_manager(self):
+        """Аккаунт прихода с тем же логином не активируется сам — только одобрением заявки."""
+        ghost = User.objects.create_user(username='GHOSTEXACT', is_active=False)
+        UserProfile.objects.create(user=ghost, phone='', is_registered=False)
+        self._register('ghostexact', 'ghostexact@test.com')
+        ghost.refresh_from_db()
+        self.assertFalse(ghost.is_active)
+        self.assertTrue(PendingRegistration.objects.filter(login='GHOSTEXACT').exists())
+
+    def test_case_variant_ghost_goes_through_manager(self):
+        """Призрак прихода в другом регистре не активируется сам — только заявкой менеджеру."""
+        ghost = User.objects.create_user(username='ghostcase', is_active=False)
+        UserProfile.objects.create(user=ghost, phone='', is_registered=False)
+        self._register('ghostcase', 'ghostcase@test.com')
+        ghost.refresh_from_db()
+        self.assertFalse(ghost.is_active)
+        self.assertTrue(PendingRegistration.objects.filter(login='GHOSTCASE').exists())
+
+    def test_active_case_variant_rejected(self):
+        active = User.objects.create_user(username='livecase')
+        UserProfile.objects.create(user=active, phone='7009990000')
+        self._register('livecase', 'livecase@test.com')
+        self.assertFalse(PendingRegistration.objects.filter(login='LIVECASE').exists())
+        self.assertFalse(User.objects.filter(username='LIVECASE').exists())
+
     def test_register_requires_offer_consent(self):
         """Без согласия с офертой и обработкой ПД заявка не создаётся."""
         session = self.client.session
@@ -214,6 +249,41 @@ class ConfirmViewTest(PickupPointMixin, TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertTrue(User.objects.filter(username='pendinguser').exists())
         self.assertFalse(PendingRegistration.objects.filter(id=pending.id).exists())
+
+    def test_approve_claims_case_variant_ghost(self):
+        """Призрак «ivanghost», созданный приходом, — тот же клиент, что заявка «IVANGHOST»:
+        аккаунт активируется (логин приводится к заявке), второй не создаётся."""
+        ghost = User.objects.create_user(username='ivanghost', is_active=False)
+        UserProfile.objects.create(user=ghost, phone='', is_registered=False)
+        self.client.login(username='hruser', password='pass123')
+        pending = PendingRegistration.objects.create(
+            login='IVANGHOST', phone='7006666666', pickup=self.pickup_point, password='testpass')
+        self.client.get(reverse('approve_registration', args=[pending.id]))
+        ghost.refresh_from_db()
+        self.assertEqual(ghost.username, 'IVANGHOST')
+        self.assertTrue(ghost.is_active)
+        self.assertEqual(User.objects.filter(username__iexact='ivanghost').count(), 1)
+
+    def test_confirm_list_warns_about_existing_account(self):
+        from myprofile.models import TrackCode
+        ghost = User.objects.create_user(username='WARNGHOST', is_active=False)
+        UserProfile.objects.create(user=ghost, phone='', is_registered=False)
+        TrackCode.objects.create(track_code='WG1', status='delivered', owner=ghost)
+        PendingRegistration.objects.create(
+            login='WARNGHOST', phone='7006660000', pickup=self.pickup_point, password='testpass')
+        self.client.login(username='hruser', password='pass123')
+        response = self.client.get(reverse('confirm'))
+        self.assertContains(response, 'Логин уже есть в базе: WARNGHOST (1 посылка)')
+
+    def test_approve_rejected_for_active_case_variant(self):
+        active = User.objects.create_user(username='ivanlive')
+        UserProfile.objects.create(user=active, phone='7007777777')
+        self.client.login(username='hruser', password='pass123')
+        pending = PendingRegistration.objects.create(
+            login='IVANLIVE', phone='7008888888', pickup=self.pickup_point, password='testpass')
+        self.client.get(reverse('approve_registration', args=[pending.id]))
+        self.assertFalse(User.objects.filter(username='IVANLIVE').exists())
+        self.assertTrue(PendingRegistration.objects.filter(id=pending.id).exists())
 
     def test_reject_registration(self):
         self.client.login(username='hruser', password='pass123')

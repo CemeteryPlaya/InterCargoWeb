@@ -19,7 +19,7 @@ from django.contrib.auth import views as auth_views
 from django.conf import settings
 from django.conf.urls.static import static
 
-from .views import customer_paycheks, notifications, profile_setting, personal_profile, status_update, track_codes, push_subscribe, extraditions, extradition_Package, documents, goods_arrival, goods_arrival_history, delivery, shipped_cn, warehouse, arrival_history, arrival_summary, pp_acceptance, pp_extradition_history, email_logs, finance_summary, service, notification_logs, notification_mutes, unidentified, reschedule_arrival, mobile_qr, mobile_parcels, mobile_notifications, mobile_menu, role_management, blocks, bulk_jobs, inventory_session
+from .views import customer_paycheks, notifications, profile_setting, personal_profile, status_update, track_codes, push_subscribe, extraditions, extradition_Package, documents, goods_arrival, goods_arrival_history, delivery, shipped_cn, warehouse, arrival_history, arrival_summary, pp_acceptance, pp_extradition_history, email_logs, finance_summary, service, notification_logs, notification_mutes, unidentified, reschedule_arrival, mobile_qr, mobile_parcels, mobile_notifications, mobile_menu, role_management, blocks, bulk_jobs, inventory_session, client_transfer
 
 urlpatterns = [
     path('track-codes/', track_codes.track_codes_view, name='track_codes'),
@@ -146,6 +146,8 @@ urlpatterns = [
     path('service/mark-claimed/', service.service_mark_claimed, name='service_mark_claimed'),
     path('service/restore-archived-tracks/', service.service_restore_archived_tracks, name='service_restore_archived_tracks'),
     path('service/test-notification/', service.service_test_notification, name='service_test_notification'),
+    path('service/client-transfer/', client_transfer.client_transfer_view, name='service_client_transfer'),
+    path('service/client-transfer/run/', client_transfer.client_transfer_run, name='service_client_transfer_run'),
     path('blocks/', blocks.blocks_view, name='blocks_management'),
     path('blocks/unblock/', blocks.blocks_unblock, name='blocks_unblock'),
     path('mobile-qr/', mobile_qr.mobile_qr_view, name='mobile_qr'),

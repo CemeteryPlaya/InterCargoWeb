@@ -40,6 +40,15 @@ def is_enabled(code):
     return False
 
 
+def is_test(code):
+    """Провайдер работает в тестовом контуре — деньги не списываются."""
+    if code == HALYK:
+        return bool(settings.EPAY_TEST_MODE)
+    if code == FREEDOM:
+        return bool(getattr(settings, 'FREEDOM_TEST_MODE', True))
+    return False
+
+
 def any_enabled():
     return any(is_enabled(code) for code in PROVIDERS)
 

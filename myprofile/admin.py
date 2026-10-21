@@ -345,8 +345,8 @@ class ExtraditionAdmin(admin.ModelAdmin):
 
 @admin.register(GlobalSettings)
 class GlobalSettingsAdmin(admin.ModelAdmin):
-    list_display = ('price_per_kg', 'discount_weight_threshold')
-    fields = ('price_per_kg', 'discount_weight_threshold')
+    list_display = ('price_per_kg', 'discount_weight_threshold', 'auto_customs_days')
+    fields = ('price_per_kg', 'discount_weight_threshold', 'auto_customs_days')
 
     def has_add_permission(self, request):
         # Allow add only if no instance exists

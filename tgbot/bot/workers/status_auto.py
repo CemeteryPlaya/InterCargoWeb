@@ -1,7 +1,8 @@
 """Фоновый воркер автоперевода транзитных статусов трек-кодов.
 
 'Отправлено со склада (Китай)' → 'Прибыло на таможню (Китай-Казахстан)'
-через AUTO_CUSTOMS_DAYS дней от даты отправки (см. myprofile/track_lifecycle.py).
+через GlobalSettings.auto_customs_days дней от даты отправки (по умолчанию 6,
+редактируется в админке; см. myprofile/track_lifecycle.py).
 Уведомления клиентам создаёт pre_save-сигнал TrackCode — их разошлёт
 notification_worker.
 """

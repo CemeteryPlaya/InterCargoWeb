@@ -70,7 +70,15 @@
                     <tbody class="divide-y divide-gray-100">
                         {% for r in registrations %}
                         <tr class="hover:bg-gray-50">
-                            <td class="px-4 py-3 font-medium text-gray-800">{{ r.login }}</td>
+                            <td class="px-4 py-3 font-medium text-gray-800">
+                                {{ r.login }}
+                                {% if r.existing_account %}
+                                <div class="mt-1 text-xs font-normal text-yellow-800 bg-yellow-50 rounded px-2 py-1">
+                                    <i class="ri-error-warning-line"></i>
+                                    {% blocktrans with login=r.existing_account.username count n=r.existing_tracks %}Логин уже есть в базе: {{ login }} ({{ n }} посылка) — при принятии посылки перейдут заявителю. Проверьте, что это тот же клиент.{% plural %}Логин уже есть в базе: {{ login }} ({{ n }} посылок) — при принятии посылки перейдут заявителю. Проверьте, что это тот же клиент.{% endblocktrans %}
+                                </div>
+                                {% endif %}
+                            </td>
                             <td class="px-4 py-3 text-gray-700">{{ r.last_name }} {{ r.first_name }}</td>
                             <td class="px-4 py-3 text-gray-700">{{ r.phone }}</td>
                             <td class="px-4 py-3 text-gray-700">{{ r.email|default:"-" }}</td>

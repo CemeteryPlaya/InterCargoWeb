@@ -1,0 +1,21 @@
+{% load i18n %}
+{# Первая строка таблицы «Перенос данных клиента»: пользователь. card — _account_info() #}
+{% if card %}
+<div class="flex flex-wrap items-center gap-2 mt-3 mb-1">
+    <span class="text-lg font-semibold font-mono">{{ card.user.username }}</span>
+    {% if card.user.is_active %}
+    <span class="text-xs px-1.5 py-0.5 rounded bg-green-100 text-green-700">{% trans "активен" %}</span>
+    {% else %}
+    <span class="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">{% trans "неактивен" %}</span>
+    {% endif %}
+    {% if not card.is_registered %}
+    <span class="text-xs px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-700">{% trans "не зарегистрирован" %}</span>
+    {% endif %}
+</div>
+<dl class="text-sm text-gray-600 space-y-0.5">
+    {% if card.full_name %}<div>{{ card.full_name }}</div>{% endif %}
+    {% if card.phone %}<div><i class="ri-phone-line mr-1"></i>{{ card.phone }}</div>{% endif %}
+    <div><i class="ri-store-2-line mr-1"></i>{% if card.pickup %}{{ card.pickup }}{% else %}{% trans "ПВЗ не указан" %}{% endif %}</div>
+    <div class="text-xs text-gray-400">{% trans "Создан" %} {{ card.user.date_joined|date:"d.m.Y" }}</div>
+</dl>
+{% endif %}
