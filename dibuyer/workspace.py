@@ -299,7 +299,7 @@ def run_checks():
         rows.append({'order_id': None, 'text': _('Чек %(num)s · %(client)s') % {
             'num': ri.receipt.receipt_number, 'client': _client_name(ri.receipt.owner)}})
     add('mixed_receipts', _('Посылки Inter Cargo и Di.Buyer в одном чеке'),
-        _('Исправляется командой audit_receipts --fix (делит чек надвое).'), rows)
+        _('Сообщите администратору Inter Cargo — он разделит чек.'), rows)
 
     return checks
 

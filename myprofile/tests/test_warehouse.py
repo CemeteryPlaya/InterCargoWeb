@@ -54,6 +54,50 @@ class WarehouseViewTests(WarehouseBase):
         self.assertEqual(c.get(reverse('warehouse_inventory')).status_code, 200)
 
 
+class WarehouseAbLayoutTests(WarehouseBase):
+    """A/B-чистка склада: кнопки описи/инвентаризации, без дублей ПВЗ и «вес»."""
+
+    def setUp(self):
+        self.c = Client()
+        self.c.login(username='whw', password='p')
+
+    def test_inventory_buttons_renamed(self):
+        html = self.c.get(reverse('warehouse')).content.decode()
+        self.assertIn('Опись для печати', html)
+        self.assertNotIn('Инвентаризация склада', html)
+        self.assertNotIn('Инвентаризация (сканирование)', html)
+
+    def test_no_weight_caption_under_kg(self):
+        self._cell_with_track()
+        html = self.c.get(reverse('warehouse')).content.decode()
+        self.assertIn('2.00 кг', html.replace(',', '.'))
+        self.assertNotIn('text-gray-400">вес<', html)
+
+    def test_pickup_subtitle_only_without_selector(self):
+        # Сотрудник ПВЗ без списка — подзаголовок единственное указание ПВЗ
+        html = self.c.get(reverse('warehouse')).content.decode()
+        self.assertIn('<p class="text-gray-500 mt-1">', html)
+        staff = User.objects.create_user(username='whs', password='p')
+        UserProfile.objects.create(user=staff, phone='3', pickup=self.pp, is_staff=True)
+        c = Client()
+        c.login(username='whs', password='p')
+        html = c.get(reverse('warehouse')).content.decode()
+        self.assertIn('id="pickup-select"', html)
+        self.assertNotIn('<p class="text-gray-500 mt-1">', html)
+
+    def test_inventory_print_has_no_arrivals_count_column(self):
+        self._cell_with_track()
+        html = self.c.get(reverse('warehouse_inventory')).content.decode()
+        self.assertNotIn('>Приходов<', html)
+        self.assertIn('Даты приходов', html)
+
+    def test_reassign_without_repeated_hints(self):
+        html = self.c.get(reverse('warehouse_reassign', args=[self.pp.id])).content.decode()
+        self.assertNotIn('Выберите клиента из списка и укажите номер ячейки', html)
+        self.assertNotIn('Отсканируйте QR-код чека', html)
+        self.assertEqual(html.count('Ячейка назначится автоматически.'), 2)
+
+
 class WarehouseIssueTests(WarehouseBase):
     def setUp(self):
         self.client = Client()

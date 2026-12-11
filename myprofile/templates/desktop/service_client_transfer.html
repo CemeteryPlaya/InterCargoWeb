@@ -69,13 +69,13 @@
                 {% endif %}
 
                 <div class="bg-white rounded-2xl shadow-sm border border-gray-100 mb-6 overflow-x-auto">
-                    <table class="w-full min-w-[720px] table-fixed text-sm">
+                    <table class="w-full md:min-w-[720px] table-fixed text-sm">
                         <thead>
                             <tr class="border-b border-gray-100">
-                                <th class="w-1/2 px-5 py-3 text-left font-semibold text-gray-700">
+                                <th class="w-1/2 px-3 md:px-5 py-3 text-left font-semibold text-gray-700">
                                     <i class="ri-logout-box-line mr-1 text-red-500"></i>{% trans "Откуда переносим" %}
                                 </th>
-                                <th class="w-1/2 px-5 py-3 text-left font-semibold text-gray-700 border-l border-gray-100">
+                                <th class="w-1/2 px-3 md:px-5 py-3 text-left font-semibold text-gray-700 border-l border-gray-100">
                                     <i class="ri-login-box-line mr-1 text-green-600"></i>{% trans "Куда переносим" %}
                                 </th>
                             </tr>
@@ -83,14 +83,14 @@
                         <tbody>
                             <!-- Строка 1: пользователь -->
                             <tr class="border-b border-gray-100 align-top">
-                                <td class="px-5 py-4">
+                                <td class="px-3 md:px-5 py-4">
                                     <label for="source-login" class="block text-xs uppercase tracking-wide text-gray-400 mb-1">{% trans "Пользователь" %}</label>
                                     <input type="text" id="source-login" name="source" form="pick-form" value="{{ source_login }}" required autocomplete="off"
                                         placeholder="{% trans 'Логин' %}"
                                         class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono focus:ring-2 focus:ring-indigo-300 focus:border-indigo-500">
                                     {% with card=source %}{% include 'shared/client_transfer_card.html' %}{% endwith %}
                                 </td>
-                                <td class="px-5 py-4 border-l border-gray-100">
+                                <td class="px-3 md:px-5 py-4 border-l border-gray-100">
                                     <label for="target-login" class="block text-xs uppercase tracking-wide text-gray-400 mb-1">{% trans "Пользователь" %}</label>
                                     <input type="text" id="target-login" name="target" form="pick-form" value="{{ target_login }}" required autocomplete="off"
                                         placeholder="{% trans 'Логин' %}"
@@ -98,19 +98,21 @@
                                     {% with card=target %}{% include 'shared/client_transfer_card.html' %}{% endwith %}
                                 </td>
                             </tr>
-                            <!-- Строка 2: все данные по аккаунту -->
+                            <!-- Строка 2: все данные по аккаунту (пока ни один логин не выбран — строки нет) -->
+                            {% if source or target %}
                             <tr class="align-top">
-                                <td class="px-5 py-4">
+                                <td class="px-3 md:px-5 py-4">
                                     {% if source %}
                                     {% with sections=source_sections empty=source_empty show_status=result %}{% include 'shared/client_transfer_data.html' %}{% endwith %}
                                     {% else %}<p class="text-sm text-gray-400 py-6 text-center">{% trans "Укажите логин" %}</p>{% endif %}
                                 </td>
-                                <td class="px-5 py-4 border-l border-gray-100">
+                                <td class="px-3 md:px-5 py-4 border-l border-gray-100">
                                     {% if target %}
                                     {% with sections=target_sections empty=target_empty show_status=result extra_rows=result.merged %}{% include 'shared/client_transfer_data.html' %}{% endwith %}
                                     {% else %}<p class="text-sm text-gray-400 py-6 text-center">{% trans "Укажите логин" %}</p>{% endif %}
                                 </td>
                             </tr>
+                            {% endif %}
                         </tbody>
                     </table>
                 </div>

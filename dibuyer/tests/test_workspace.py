@@ -124,6 +124,14 @@ class PaymentsTests(WorkspaceBase):
         self.assertIsNone(partner_issue_error([receipt]))
         self.assertEqual(ws.payment_queue(), ([], []))
 
+    def test_page_counts_in_headings_without_tiles(self):
+        self.client.force_login(self.dstaff)
+        resp = self.client.get(reverse('dibuyer_payments'))
+        self.assertContains(resp, 'Посылки в Казахстане — ждут отметки · 1')
+        self.assertContains(resp, 'Посылки в пути · 1')
+        self.assertNotContains(resp, 'ws-stats')
+        self.assertNotContains(resp, 'Рабочий раздел →')   # уже внутри раздела
+
 
 class ReportTests(WorkspaceBase):
     def test_totals_and_csv(self):
@@ -148,6 +156,13 @@ class ReportTests(WorkspaceBase):
             created_at=timezone.now() - datetime.timedelta(days=40))
         _rows, totals, _s = ws.partner_report(TODAY, TODAY)
         self.assertEqual(totals['orders'], 1)
+
+    def test_empty_period_has_no_table_head(self):
+        self.client.force_login(self.dstaff)
+        old = (TODAY - datetime.timedelta(days=400)).isoformat()
+        resp = self.client.get(reverse('dibuyer_report'), {'from': old, 'to': old})
+        self.assertContains(resp, 'За период заявок нет.')
+        self.assertNotContains(resp, '<thead>')
 
 
 class ChecksTests(WorkspaceBase):
@@ -190,6 +205,16 @@ class ChecksTests(WorkspaceBase):
         self.client.force_login(self.dstaff)
         resp = self.client.get(reverse('dibuyer_checks'))
         self.assertContains(resp, 'Посылка пришла, но не попала в чек')
+
+    def test_hint_only_for_failed_checks(self):
+        self.client.force_login(self.dstaff)
+        resp = self.client.get(reverse('dibuyer_checks'))
+        failed = next(c for c in ws.run_checks() if c['key'] == 'arrived_no_receipt')
+        self.assertContains(resp, failed['hint'])            # есть расхождение — пояснение видно
+        mixed = next(c for c in ws.run_checks() if c['key'] == 'mixed_receipts')
+        self.assertEqual(mixed['rows'], [])
+        self.assertNotContains(resp, mixed['hint'])          # «ок» — без советов
+        self.assertNotContains(resp, 'audit_receipts')
 
 
 class NotifyTests(WorkspaceBase):

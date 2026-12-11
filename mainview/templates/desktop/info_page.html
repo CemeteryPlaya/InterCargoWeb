@@ -6,7 +6,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ page_title }} — Inter Cargo</title>
+    {% include 'shared/seo_head.html' %}
     <link rel="icon" type="image/x-icon" href="{% static 'images/favicon.ico' %}">
     <script src="https://cdn.tailwindcss.com/3.4.16"></script>
     <script src="{% static 'scripts/tailwindConfig.js' %}?v={{ APP_VERSION }}"></script>
@@ -59,14 +59,23 @@
 </div>
 
 <!-- Мобильная навигация по разделам -->
-<nav class="md:hidden bg-white border-b border-gray-100 overflow-x-auto" aria-label="{% trans 'Покупателям' %}">
+<nav id="info-pages-nav" class="md:hidden bg-white border-b border-gray-100 overflow-x-auto" aria-label="{% trans 'Покупателям' %}">
     <div class="flex gap-2 px-4 py-3 w-max">
         {% for key, title in INFO_PAGES %}
-        <a href="{% url 'info_page' key %}"
+        <a href="{% url 'info_page' key %}"{% if key == slug %} aria-current="page"{% endif %}
            class="whitespace-nowrap text-xs font-medium px-3 py-1.5 rounded-full border {% if key == slug %}bg-primary text-white border-primary{% else %}bg-white text-gray-700 border-gray-200{% endif %}">{{ title }}</a>
         {% endfor %}
     </div>
 </nav>
+<script>
+    // Прокручиваем ленту разделов к активной плашке, иначе с 4-го раздела она за краем экрана.
+    (function () {
+        var nav = document.getElementById('info-pages-nav');
+        var active = nav && nav.querySelector('a[aria-current="page"]');
+        if (!active) return;
+        nav.scrollLeft = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+    })();
+</script>
 
 <section class="py-6 md:py-12">
     <div class="container mx-auto px-4">

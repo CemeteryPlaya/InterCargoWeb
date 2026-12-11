@@ -68,8 +68,8 @@
                         <button type="button"
                             class="quickIssueBtn mt-3 w-full max-w-xs bg-green-600 text-white px-4 py-3 rounded-xl hover:bg-green-700 transition text-sm font-semibold"
                             data-url="{% url 'quick_issue' %}" data-csrf="{{ csrf_token }}"
-                            data-label="Сформировать пакет ({{ ready_count }})" data-ready-count="{{ ready_count }}">
-                            <i class="ri-hand-coin-line mr-1"></i> Сформировать пакет ({{ ready_count }})
+                            data-label="{% trans "Получить посылки" %}" data-ready-count="{{ ready_count }}">
+                            <i class="ri-hand-coin-line mr-1"></i> {% trans "Получить посылки" %}
                         </button>
                     {% endif %}
                 {% endif %}

@@ -1,20 +1,27 @@
 """Интеграция с Freedom Pay — интернет-эквайринг группы Freedom
-(Gateway Sync API, https://docs.freedompay.kz/overview-643556m0).
+(Merchant API, https://docs.freedompay.kz/overview-741636m0).
+
+Merchant API, а не Gateway API (/g2g/*): карту клиент вводит на странице
+Freedom Pay, PCI DSS не нужен. Gateway API требует PCI DSS — для магазина без
+него /g2g/payment_page отвечает HTTP 500 (проверено 2026-11-30, менеджер Freedom
+указал метод init_payment).
 
 Поток оплаты чека:
 1. `services.create_payment(provider='freedom')` — строка EpayPayment;
    invoice_id уходит в Freedom Pay как pg_order_id.
-2. `init_payment` — POST /g2g/payment_page, в ответ pg_redirect_url: клиента
+2. `init_payment` — POST /init_payment, в ответ pg_redirect_url: клиента
    отправляем на платёжную страницу Freedom Pay (данные карты вводятся там).
+   Схема всегда одностадийная (pg_auto_clearing=1): деньги списываются сразу.
 3. После оплаты Freedom Pay шлёт server-to-server запрос на pg_result_url
    (`handle_result`) и возвращает клиента на pg_success_url / pg_failure_url.
    Браузерному возврату не доверяем: только подписанный колбэк или
-   /g2g/status_v2 (`sync_payment`) отмечают чек оплаченным.
-4. Подпись pg_sig: MD5 от «имя_метода;значения параметров, отсортированных по
-   имени;secret_key» (имя метода — часть URL после последнего «/»). Колбэк без
+   /get_status3.php (`sync_payment`) отмечают чек оплаченным.
+4. Подпись pg_sig: MD5 от «имя_скрипта;значения параметров, отсортированных по
+   имени;secret_key» (имя скрипта — часть URL после последнего «/», как в
+   запросе: init_payment, get_status3.php). Колбэк без
    верной подписи не принимается; подпись ответов API тоже проверяется. Потерянные колбэки добирает
-   `services.sync_pending_payments` (Freedom Pay повторяет колбэк каждые 30 минут
-   в течение 2 часов, сверка — страховка сверху).
+   `services.sync_pending_payments` (Freedom Pay повторяет колбэк через 15 минут,
+   затем дважды каждые 30 минут; сверка — страховка сверху).
 
 HTTP — через urllib (без новых зависимостей), ответы API — XML.
 """
@@ -38,9 +45,12 @@ from .services import (EpayError, HTTP_TIMEOUT, _amount_str, _set_refunded, _tru
 
 logger = logging.getLogger(__name__)
 
-# pg_payment_status из /g2g/status_v2: new, waiting, process, success, error.
+# Скрипты Merchant API (имя скрипта = последняя часть пути, входит в подпись).
+INIT_SCRIPT = 'init_payment'
+STATUS_SCRIPT = 'get_status3.php'
+# pg_payment_status из get_status3.php: new, waiting, process, success, error.
 # Отменённый или возвращённый платёж остаётся «success» — возврат видно по
-# pg_refund_amount (отрицательная сумма возвратов).
+# pg_refund_amount / pg_revoked_amount (отрицательные суммы).
 PAID_STATUSES = {'success'}
 FAILED_STATUSES = {'error'}
 # Код ошибки API «платёж не найден» (клиент не дошёл до оплаты).
@@ -114,16 +124,16 @@ def _is_flat(body):
 
 
 def _call(script, params):
-    """Подписанный запрос к Gateway Sync API (POST {API}/g2g/<script>).
+    """Подписанный запрос к Merchant API (POST {API}/<script>).
     Возвращает разобранный XML-ответ; подпись успешного ответа проверяется."""
     data = {k: str(v) for k, v in params.items()}
     data['pg_merchant_id'] = str(settings.FREEDOM_MERCHANT_ID)
     data['pg_salt'] = secrets.token_hex(8)
     data['pg_sig'] = sign(script, data)
-    body = _http_post(f'{settings.FREEDOM_API_URL}/g2g/{script}', data)
+    body = _http_post(f'{settings.FREEDOM_API_URL}/{script}', data)
     answer = parse_xml(body)
     # Ответы с ошибкой Freedom Pay не подписывает. Ответ с вложенными списками
-    # (возвраты в status_v2) подписан по развёрнутым именам — его не сверяем:
+    # (возвраты в get_status3.php) подписан по развёрнутым именам — его не сверяем:
     # канал и так HTTPS до api.freedompay.kz, решение по оплате — по сумме/статусу.
     if answer.get('pg_status') != 'error' and _is_flat(body) and not verify(script, answer):
         raise EpayError(f'Freedom Pay {script}: неверная подпись ответа')
@@ -149,6 +159,8 @@ def init_payment(payment, *, result_url, success_url, failure_url, language='ru'
         'pg_failure_url_method': 'GET',
         'pg_language': LANGUAGES.get((language or 'ru')[:2], 'ru'),
         'pg_lifetime': PAYMENT_LIFETIME,
+        # Одностадийная схема: деньги списываются сразу, без do_capture.
+        'pg_auto_clearing': 1,
         # Номер чека возвращается в колбэке и виден в реестрах Freedom Pay.
         'pg_param1': payment.receipt_number,
     }
@@ -165,7 +177,7 @@ def init_payment(payment, *, result_url, success_url, failure_url, language='ru'
     if payment.payer_ip:
         params['pg_user_ip'] = payment.payer_ip
 
-    data = _call('payment_page', params)
+    data = _call(INIT_SCRIPT, params)
     if data.get('pg_status') != 'ok' or not data.get('pg_redirect_url'):
         raise EpayError('Freedom Pay отказал в создании платежа: {} {}'.format(
             data.get('pg_error_code', ''), data.get('pg_error_description', '')))
@@ -184,14 +196,14 @@ def _to_decimal(value):
 
 
 def fetch_status(payment):
-    """Ответ /g2g/status_v2 или None, если Freedom Pay платёж не нашёл
+    """Ответ get_status3.php или None, если Freedom Pay платёж не нашёл
     (клиент не дошёл до оплаты)."""
-    # Если передан pg_payment_id, pg_order_id игнорируется — шлём что-то одно.
+    # Документация: передавать что-то одно — pg_payment_id или pg_order_id.
     if payment.bank_transaction_id:
         params = {'pg_payment_id': payment.bank_transaction_id}
     else:
         params = {'pg_order_id': payment.invoice_id}
-    data = _call('status_v2', params)
+    data = _call(STATUS_SCRIPT, params)
     if data.get('pg_status') == 'error':
         code = data.get('pg_error_code', '')
         if code in NOT_FOUND_CODES:
@@ -206,9 +218,20 @@ def fetch_status(payment):
 
 
 def _refunded(data):
-    """Был ли по платежу возврат/отмена: pg_refund_amount — отрицательная сумма."""
-    amount = _to_decimal(data.get('pg_refund_amount'))
-    return amount is not None and amount != 0
+    """Был ли по платежу возврат/отмена: pg_refund_amount (возвраты) или
+    pg_revoked_amount (отмена) — ненулевые отрицательные суммы."""
+    for field in ('pg_refund_amount', 'pg_revoked_amount'):
+        amount = _to_decimal(data.get(field))
+        if amount is not None and amount != 0:
+            return True
+    return False
+
+
+def _only_blocked(data):
+    """pg_captured=0 — деньги только заблокированы (двухстадийная схема), не
+    списаны. Мы просим pg_auto_clearing=1, но чек отмечаем только по списанию.
+    Поле есть только у карточных платежей: его отсутствие — не блокировка."""
+    return str(data.get('pg_captured', '')).strip() == '0'
 
 
 def _tx(data):
@@ -238,6 +261,12 @@ def sync_payment(payment):
         payment.bank_status = 'revoked'
         payment.reason = payment.reason or 'revoked'
         payment.save(update_fields=['status', 'bank_status', 'reason', 'updated_at'])
+        return payment
+    if status_name in PAID_STATUSES and _only_blocked(data):
+        logger.warning('Freedom Pay %s: деньги заблокированы, но не списаны (pg_captured=0) — '
+                       'чек не отмечаю', payment.invoice_id)
+        payment.bank_status = 'authorized'
+        payment.save(update_fields=['bank_status', 'updated_at'])
         return payment
     if status_name in PAID_STATUSES:
         amount = _to_decimal(data.get('pg_amount'))
@@ -300,6 +329,13 @@ def handle_result(params, script):
             payment.reason = f'Сумма в Freedom Pay {amount} {currency} ≠ {payment.amount}'
             payment.save(update_fields=['bank_status', 'reason', 'updated_at'])
             return _decline(payment, can_reject, 'Сумма оплаты не совпадает с чеком')
+        if _only_blocked(params):
+            # Двухстадийная схема у магазина: сумма заблокирована, не списана.
+            # Чек отметит сверка get_status3.php, когда появится pg_captured=1.
+            logger.warning('Freedom Pay %s: колбэк об оплате с pg_captured=0 — чек не отмечаю', order_id)
+            payment.bank_status = 'authorized'
+            payment.save(update_fields=['bank_status', 'updated_at'])
+            return 'ok', 'accepted'
         mark_paid(payment, _tx(params))
     elif result == '0' and payment.status == EpayPayment.STATUS_NEW:
         payment.status = EpayPayment.STATUS_FAILED

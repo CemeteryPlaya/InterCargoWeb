@@ -163,3 +163,56 @@ class HrPickupChangeReviewTests(TestCase):
         self.client_user.userprofile.refresh_from_db()
         self.assertEqual(self.req.status, 'rejected')
         self.assertEqual(self.client_user.userprofile.pickup, self.pp)
+
+    def test_block_overlay_is_short_without_spinner(self):
+        """A/B: окно блокировки — один короткий текст, без «крутящегося» лоадера."""
+        from unittest.mock import patch
+        self.client.login(username='hr', password='p')
+        with patch('myprofile.views.profile_setting._has_active_sorting_session', return_value=True):
+            resp = self.client.get(reverse('pickup_change_requests'))
+        self.assertContains(resp, 'id="session-block-overlay"')
+        self.assertContains(resp, 'Идёт приход товаров')
+        self.assertNotContains(resp, 'Идёт сессия сортировки')
+        self.assertNotContains(resp, 'Поставьте активную сессию на паузу')
+        self.assertNotContains(resp, 'ri-loader-4-line')
+
+class ClientPagesCopyTests(TestCase):
+    """Сторож A/B-чистки кабинета клиента: убранные дубли не возвращаются."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.pp = PickupPoint.objects.create(address='A', premise_name='PP')
+
+    def setUp(self):
+        self.client = Client()
+        self.user = User.objects.create_user(username='copy', password='p')
+        UserProfile.objects.create(user=self.user, phone='', pickup=self.pp)
+        self.client.login(username='copy', password='p')
+
+    def test_profile_hides_empty_contacts_and_modal_subtitle(self):
+        resp = self.client.get(reverse('profile'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'id="missing-data-modal"')
+        self.assertNotContains(resp, 'Для продолжения работы необходимо заполнить')
+        self.assertNotContains(resp, '<strong>Email:</strong>')
+        self.assertNotContains(resp, 'placeholder="Введите фамилию"')
+
+    def test_profile_shows_filled_email(self):
+        self.user.email = 'copy@e.kz'
+        self.user.save()
+        resp = self.client.get(reverse('profile'))
+        self.assertContains(resp, 'copy@e.kz')
+
+    def test_settings_headings_and_fields(self):
+        resp = self.client.get(reverse('settings'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Личные данные')
+        self.assertNotContains(resp, 'Настройки аккаунта')
+        self.assertNotContains(resp, 'placeholder="Введите фамилию"')
+        self.assertNotContains(resp, 'placeholder="Введите имя"')
+        self.assertContains(resp, 'id="last_name"')
+
+    def test_delivered_posts_without_filter_label(self):
+        resp = self.client.get(reverse('delivered_posts'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, 'Фильтр:')

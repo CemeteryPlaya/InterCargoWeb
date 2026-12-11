@@ -1,0 +1,13 @@
+{% load static i18n %}
+<style>
+.hd-banner{box-sizing:border-box;width:100%;max-width:100%;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;font-size:14px;line-height:1.4}
+.hd-banner__text{flex:1 1 auto;min-width:0;margin:0;text-align:center;overflow-wrap:anywhere;word-break:break-word}
+.hd-banner__text a{margin-left:6px;font-weight:600}
+.hd-banner__close{flex:0 0 auto;width:32px;height:32px;margin:0;padding:0;border:0;background:transparent;color:inherit;font-size:22px;line-height:32px;cursor:pointer;opacity:.85}
+.hd-banner__close:hover,.hd-banner__close:focus-visible{opacity:1}
+{% if HOLIDAY.decor.garland %}.hd-banner--garland{padding-top:24px}{% endif %}
+</style>
+<div id="holiday-banner" class="hd-banner{% if HOLIDAY.decor.garland %} hd-banner--garland{% endif %}" role="note" data-holiday-banner-key="{{ HOLIDAY.banner.key }}" style="background-color:{{ HOLIDAY.banner.bg }};color:{{ HOLIDAY.banner.fg }}">
+    <p class="hd-banner__text">{{ HOLIDAY.banner.text }}{% if HOLIDAY.banner.link %} <a href="{{ HOLIDAY.banner.link }}" style="color:inherit;text-decoration:underline">{{ HOLIDAY.banner.link_text }}</a>{% endif %}</p>
+    <button type="button" class="hd-banner__close" data-holiday-banner-close aria-label="{% trans 'Закрыть' %}">×</button>
+</div>

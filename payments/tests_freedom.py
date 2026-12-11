@@ -44,7 +44,7 @@ def paid_status(**overrides):
                   pg_currency='KZT', pg_payment_status='success', pg_card_pan='4111-11XX-XXXX-1111',
                   pg_refund_amount='0', pg_captured='1')
     fields.update(overrides)
-    return signed('status_v2', **fields)
+    return signed('get_status3.php', **fields)
 
 
 class SignatureTest(TestCase):
@@ -54,6 +54,13 @@ class SignatureTest(TestCase):
                   'pg_salt': 'a1b2c3d4'}
         self.assertEqual(freedom.sign('payment_page', params, 'test_secret_key'),
                          '23608fa06b6b1f5ab32f0b68d192e93d')
+
+    def test_matches_merchant_api_docs_example(self):
+        """docs.freedompay.kz, Merchant API Overview: init_payment.php, ключ test_secret_key."""
+        params = {'pg_merchant_id': '12345', 'pg_order_id': 'order_1001', 'pg_amount': '100',
+                  'pg_currency': 'KZT', 'pg_description': 'Order #1001', 'pg_salt': 'a1b2c3d4'}
+        self.assertEqual(freedom.sign('init_payment.php', params, 'test_secret_key'),
+                         'b9ad75871668ca040f80f5f6b530e6ed')
 
     def test_matches_documented_example(self):
         """Пример из документации: init_payment.php;25;test;{merchant};23;molbulak;{secret}."""
@@ -75,7 +82,7 @@ class SignatureTest(TestCase):
         resp = mock.MagicMock()
         resp.__enter__.return_value.read.return_value = b'<response><pg_status>ok</pg_status></response>'
         with mock.patch('urllib.request.urlopen', return_value=resp) as urlopen:
-            freedom._http_post('https://fp.example/g2g/status_v2', {'pg_order_id': '1'})
+            freedom._http_post('https://fp.example/get_status3.php', {'pg_order_id': '1'})
         req = urlopen.call_args.args[0]
         self.assertTrue(req.get_header('User-agent').startswith('InterCargo/'))
 
@@ -96,7 +103,7 @@ class FreedomTestBase(TestCase):
                                    item_price=Decimal('5000'), item_rate=Decimal('2000'))
 
     def start_payment(self, provider='freedom'):
-        answer = signed('payment_page', pg_status='ok', pg_payment_id='987654',
+        answer = signed('init_payment', pg_status='ok', pg_payment_id='987654',
                         pg_redirect_url='https://pay.fp.example/abc', pg_redirect_url_type='need data')
         data = {'provider': provider} if provider else {}
         with mock.patch.object(freedom, '_http_post', return_value=answer) as post:
@@ -123,15 +130,16 @@ class FreedomPayReceiptTest(FreedomTestBase):
         self.assertEqual(payment.terminal, MERCHANT)
         self.assertEqual(payment.bank_transaction_id, '987654')
         url, sent = post.call_args.args
-        self.assertEqual(url, 'https://fp.example/g2g/payment_page')
+        self.assertEqual(url, 'https://fp.example/init_payment')
         self.assertEqual(sent['pg_order_id'], payment.invoice_id)
         self.assertEqual(sent['pg_amount'], '5000')
         self.assertEqual(sent['pg_merchant_id'], MERCHANT)
         self.assertEqual(sent['pg_testing_mode'], '1')
         self.assertEqual(sent['pg_result_url'], 'https://cargointer.kz/payments/freedom/result')
         self.assertTrue(sent['pg_success_url'].startswith('https://cargointer.kz/payments/epay/return/'))
-        self.assertEqual(sent['pg_sig'], freedom.sign('payment_page', sent, SECRET))
+        self.assertEqual(sent['pg_sig'], freedom.sign('init_payment', sent, SECRET))
         self.assertEqual(sent['pg_language'], 'ru')
+        self.assertEqual(sent['pg_auto_clearing'], '1')
 
     def test_kazakh_page_language(self):
         self.client.cookies['django_language'] = 'kk'
@@ -221,6 +229,16 @@ class FreedomResultCallbackTest(FreedomTestBase):
         self.receipt.refresh_from_db()
         self.assertFalse(self.receipt.is_paid)
 
+    def test_blocked_not_captured_not_marked_paid(self):
+        """pg_captured=0 — деньги только заблокированы: чек не отмечаем, ответ «ok»."""
+        resp = self.callback(self.payment, pg_captured='0')
+        self.assert_signed_ok(resp)
+        payment = EpayPayment.objects.get()
+        self.assertEqual(payment.status, EpayPayment.STATUS_NEW)
+        self.assertEqual(payment.bank_status, 'authorized')
+        self.receipt.refresh_from_db()
+        self.assertFalse(self.receipt.is_paid)
+
     def test_not_completed_result_keeps_pending(self):
         self.callback(self.payment, pg_result='2')
         self.assertEqual(EpayPayment.objects.get().status, EpayPayment.STATUS_NEW)
@@ -259,10 +277,10 @@ class FreedomSyncTest(FreedomTestBase):
             counts = services.sync_pending_payments()
         self.assertEqual(counts['paid'], 1)
         url, sent = post.call_args.args
-        self.assertEqual(url, 'https://fp.example/g2g/status_v2')
+        self.assertEqual(url, 'https://fp.example/get_status3.php')
         self.assertEqual(sent['pg_payment_id'], '987654')
         self.assertNotIn('pg_order_id', sent)
-        self.assertEqual(sent['pg_sig'], freedom.sign('status_v2', sent, SECRET))
+        self.assertEqual(sent['pg_sig'], freedom.sign('get_status3.php', sent, SECRET))
         self.receipt.refresh_from_db()
         self.assertTrue(self.receipt.is_paid)
 
@@ -307,6 +325,26 @@ class FreedomSyncTest(FreedomTestBase):
         self.assertEqual(EpayPayment.objects.get().status, EpayPayment.STATUS_FAILED)
         self.receipt.refresh_from_db()
         self.assertFalse(self.receipt.is_paid)
+
+    def test_revoked_amount_counts_as_cancel(self):
+        """get_status3.php: отмена видна по pg_revoked_amount при нулевом pg_refund_amount."""
+        with mock.patch.object(freedom, '_http_post',
+                               return_value=paid_status(pg_revoked_amount='-5000', pg_captured='0')):
+            services.sync_pending_payments()
+        self.assertEqual(EpayPayment.objects.get().status, EpayPayment.STATUS_FAILED)
+
+    def test_blocked_not_captured_stays_pending_and_not_abandoned(self):
+        EpayPayment.objects.filter(pk=self.payment.pk).update(created_at=timezone.now() - timedelta(hours=2))
+        with mock.patch.object(freedom, '_http_post', return_value=paid_status(pg_captured='0')):
+            services.sync_pending_payments()
+        payment = EpayPayment.objects.get()
+        self.assertEqual(payment.status, EpayPayment.STATUS_NEW)
+        self.assertEqual(payment.bank_status, 'authorized')
+        self.receipt.refresh_from_db()
+        self.assertFalse(self.receipt.is_paid)
+        with mock.patch.object(freedom, '_http_post', return_value=paid_status()):
+            services.sync_pending_payments()
+        self.assertEqual(EpayPayment.objects.get().status, EpayPayment.STATUS_PAID)
 
     def test_return_page_checks_status(self):
         with mock.patch.object(freedom, '_http_post', return_value=paid_status()):

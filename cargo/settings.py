@@ -60,6 +60,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'django.contrib.sitemaps',
     'django_extensions',
     'rosetta',
     'mainview',
@@ -89,7 +90,7 @@ MIDDLEWARE = [
     'analytics.middleware.PageViewMiddleware',
 ]
 
-APP_VERSION = '1.6.3.1'
+APP_VERSION = '1.6.4'
 
 ROOT_URLCONF = 'cargo.urls'
 
@@ -109,9 +110,11 @@ TEMPLATES = [
                 'mainview.context_processors.pickup_points',
                 'mainview.context_processors.app_version',
                 'mainview.context_processors.current_language',
+                'mainview.context_processors.seo',
                 'mainview.context_processors.role_management_access',
                 'mainview.context_processors.nav_access',
                 'mainview.context_processors.company_info',
+                'mainview.context_processors.holiday_theme',
                 'dibuyer.context_processors.dibuyer_enabled',
                 'support.context_processors.support_badges',
             ],
@@ -333,6 +336,10 @@ TELEGRAM_SITE_URL = os.getenv('SITE_URL')
 # БИН/ИИН, график работы, телефоны поддержки. Пустые значения не выводятся,
 # а `manage.py check` предупреждает о них (mainview/checks.py).
 _DEFAULT_ADDRESS = 'Республика Казахстан, Жамбылская обл., г. Тараз, массив Арай-2, д. 13'
+# Основной (канонический) адрес сайта без / в конце: canonical, sitemap.xml, robots.txt,
+# JSON-LD. Отдельно от SITE_URL (тот бывает ngrok/локальным для Telegram/Epay).
+CANONICAL_SITE_URL = os.getenv('CANONICAL_SITE_URL', 'https://cargointer.kz').rstrip('/')
+
 COMPANY_INFO = {
     'brand': os.getenv('COMPANY_BRAND', 'Inter Cargo'),
     'legal_name': os.getenv('COMPANY_LEGAL_NAME', 'ИП INTER Service'),

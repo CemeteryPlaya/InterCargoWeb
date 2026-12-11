@@ -48,17 +48,6 @@
             </h2>
         </div>
 
-        <!-- Легенда -->
-        <div class="bg-blue-50 border border-blue-200 text-blue-800 text-xs rounded-lg p-3 mb-5 flex items-start gap-2">
-            <i class="ri-information-line text-lg"></i>
-            <div>
-                {% trans "Чекбоксы с" %} <span class="inline-block align-middle w-3 h-3 border-2 border-dashed border-blue-400 rounded-sm"></span>
-                {% trans "пунктирной рамкой — право" %} <b>{% trans "унаследовано" %}</b> от флага роли (напр. «Персонал»).
-                Явно заданные права переопределяют флаги. Если снять все галочки в строке — право
-                снова будет определяться флагами по умолчанию.
-            </div>
-        </div>
-
         <form id="roleForm">
             {% csrf_token %}
 
@@ -68,7 +57,7 @@
                     <i class="ri-shield-user-line text-red-500"></i> {% trans "Основная роль" %}
                 </h3>
                 <p class="text-xs text-gray-500 mb-3">
-                    {% trans "Определяет доступ к страницам сайта и Django-админке. Доп-флаги ниже добавляют права поверх роли." %}
+                    {% trans "Доступ к страницам сайта и админке. Дополнительные права ниже добавляются к роли." %}
                 </p>
                 <select id="roleSelect" class="w-full md:w-96 border border-gray-300 rounded-lg px-3 py-2 text-sm">
                     <option value="" {% if not current_role %}selected{% endif %}>{% trans "— Без роли —" %}</option>
@@ -85,14 +74,11 @@
                 {% endif %}
             </div>
 
-            <!-- Доп-флаги (поверх роли) -->
+            <!-- Дополнительные права (поверх роли) -->
             <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 mb-6">
                 <h3 class="text-lg font-semibold text-gray-800 mb-3">
-                    <i class="ri-user-settings-line text-red-500"></i> {% trans "Доп-флаги" %}
+                    <i class="ri-user-settings-line text-red-500"></i> {% trans "Дополнительные права" %}
                 </h3>
-                <p class="text-xs text-gray-500 mb-3">
-                    {% trans "Независимые допуски поверх роли: HR, Бухгалтер, Владелец ПВЗ, Telegram-бот, Di.Buyer." %}
-                </p>
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
                     {% for flag in flags %}
                     <label class="flex items-center gap-2 cursor-pointer bg-gray-50 hover:bg-gray-100 px-3 py-2 rounded-lg border border-gray-200 transition">
@@ -110,12 +96,23 @@
             <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden mb-6">
                 <div class="px-5 py-3 border-b border-gray-100 flex items-center justify-between flex-wrap gap-2">
                     <h3 class="font-semibold text-gray-800">
-                        <i class="ri-grid-line text-red-500"></i> {% trans "Матрица прав (аспект × действие)" %}
+                        <i class="ri-grid-line text-red-500"></i> {% trans "Права по разделам" %}
                     </h3>
                     <button type="button" id="applyDefaultsBtn"
                             class="text-xs bg-gray-100 text-gray-700 px-3 py-1.5 rounded-lg hover:bg-gray-200 transition">
-                        <i class="ri-refresh-line mr-1"></i> {% trans "Применить дефолты по флагам" %}
+                        <i class="ri-refresh-line mr-1"></i> {% trans "Права по умолчанию" %}
                     </button>
+                </div>
+
+                <!-- Легенда -->
+                <div class="bg-blue-50 border border-blue-200 text-blue-800 text-xs rounded-lg p-3 mx-5 my-3 flex items-start gap-2">
+                    <i class="ri-information-line text-lg"></i>
+                    <div>
+                        {% trans "Чекбоксы с" %} <span class="inline-block align-middle w-3 h-3 border-2 border-dashed border-blue-400 rounded-sm"></span>
+                        {% trans "пунктирной рамкой — право" %} <b>{% trans "унаследовано" %}</b> от флага роли (напр. «Персонал»).
+                        Явно заданные права переопределяют флаги. Если снять все галочки в строке — право
+                        снова будет определяться флагами по умолчанию.
+                    </div>
                 </div>
 
                 <div class="overflow-x-auto">

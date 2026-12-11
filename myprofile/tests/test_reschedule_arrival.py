@@ -112,6 +112,14 @@ class ArrivalHistoryTests(RescheduleBase):
         resp = self.client.get(reverse('arrival_history'))
         self.assertEqual(resp.status_code, 200)
 
+    def test_history_newest_year_open(self):
+        """A/B: единственный/текущий год раскрыт сразу, старые — свёрнуты."""
+        self._track('H3', self.d1)
+        self._track('H4', self.d1.replace(year=self.d1.year - 1))
+        resp = self.client.get(reverse('arrival_history'))
+        self.assertContains(resp, f'data-year="{self.d1.year}" open>')
+        self.assertContains(resp, f'data-year="{self.d1.year - 1}">')
+
     def test_history_months(self):
         self._track('H2', self.d1)
         resp = self.client.get(reverse('arrival_history_months', args=[self.d1.year]))

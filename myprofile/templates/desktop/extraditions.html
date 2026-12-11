@@ -79,8 +79,7 @@
                         <i class="ri-barcode-box-line text-primary text-2xl"></i>
                         {% trans "Оформление выдачи посылок" %}
                     </h1>
-                    <div class="text-sm text-gray-500 text-right">
-                        <p>{% trans "Оператор:" %} <strong>{{ request.user.username }}</strong></p>
+                    <div class="text-sm text-gray-500 text-left">
                         {% if request.user.userprofile.pickup %}
                         <p>{% trans "ПВЗ:" %} <strong>{{ request.user.userprofile.pickup }}</strong></p>
                         {% endif %}
@@ -106,14 +105,14 @@
                     <form id="extraditionForm" method="post" class="space-y-6">
                         {% csrf_token %}
 
-                        <div>
+                        <div class="!mt-0">
                             <label for="barcode" class="block font-medium mb-2">
-                                {% trans "QR-код пакета" %} <span class="text-sm text-gray-400">{% trans "(обязательно)" %}</span>
+                                {% trans "QR-код пакета" %}
                             </label>
                             <div class="flex gap-2">
                                 <input type="text" name="barcode" id="barcode" required
                                     class="w-full border border-gray-200 rounded-lg p-3 focus:ring-2 focus:ring-primary"
-                                    placeholder="{% trans "Введите или отсканируйте QR-код пакета" %}" autocomplete="off">
+                                    placeholder="{% trans "Например, PKG-…" %}" autocomplete="off">
                                 <button type="button" id="searchBtn"
                                     class="bg-secondary text-white px-6 py-3 rounded-lg hover:bg-gray-700 transition">
                                     <i class="ri-search-line"></i>
@@ -173,7 +172,7 @@
                             </button>
 
                             <button type="button" id="clearBtn"
-                                class="inline-flex items-center gap-2 border border-gray-200 px-4 py-2 rounded-lg hover:bg-gray-50">
+                                class="hidden inline-flex items-center gap-2 border border-gray-200 px-4 py-2 rounded-lg hover:bg-gray-50">
                                 <i class="ri-delete-bin-line"></i> {% trans "Очистить" %}
                             </button>
 
@@ -190,7 +189,8 @@
                     <div class="flex items-center justify-between mb-3">
                         <h2 class="text-lg font-semibold text-gray-700 flex items-center gap-2">
                             <i class="ri-time-line text-primary"></i>
-                            {% trans "Открытые сессии выдачи" %}
+                            <span class="md:hidden">{% trans "Открытые сессии" %}</span>
+                            <span class="hidden md:inline">{% trans "Открытые сессии выдачи" %}</span>
                             <span id="sessions-count-badge" class="hidden ml-1 inline-flex items-center justify-center w-5 h-5 rounded-full bg-primary text-white text-xs font-bold"></span>
                         </h2>
                         <button type="button" id="refreshSessionsBtn"

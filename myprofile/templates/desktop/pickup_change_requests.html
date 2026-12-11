@@ -101,17 +101,9 @@
                     class="fixed inset-0 z-50 flex items-center justify-center"
                     style="background: rgba(0,0,0,0.55);">
                     <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4 p-8 text-center">
-                        <div class="flex justify-center mb-4">
-                            <span class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-orange-100">
-                                <i class="ri-loader-4-line text-orange-500 text-4xl animate-spin"></i>
-                            </span>
-                        </div>
-                        <h2 class="text-xl font-bold text-gray-900 mb-2">{% trans "Идёт сессия сортировки" %}</h2>
+                        <h2 class="text-xl font-bold text-gray-900 mb-2">{% trans "Идёт приход товаров" %}</h2>
                         <p class="text-gray-600 mb-6">
-                            {% trans "Сейчас активна сессия прихода товаров. Изменение ПВЗ пользователям заблокировано на время сортировки." %}
-                        </p>
-                        <p class="text-sm text-gray-400 mb-6">
-                            {% trans "Поставьте активную сессию на паузу или дождитесь её завершения, чтобы рассмотреть заявки." %}
+                            {% trans "Смена ПВЗ закрыта, пока идёт приход. Поставьте его на паузу или дождитесь завершения." %}
                         </p>
                         <a href="{% url 'goods_arrival' %}"
                             class="inline-block bg-orange-500 text-white px-6 py-2.5 rounded-lg hover:bg-orange-600 transition font-medium text-sm">

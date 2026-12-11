@@ -106,3 +106,14 @@ class NotificationMutesStaffTests(TestCase):
     def test_search_short_query(self):
         resp = self.client.get(reverse('mute_search_users'), {'q': 't'})
         self.assertEqual(resp.json()['users'], [])
+
+class NotificationMutesPresentationTests(TestCase):
+    def setUp(self):
+        user = User.objects.create_user(username='st_pres', password='p')
+        UserProfile.objects.create(user=user, phone='77', is_staff=True)
+        self.client.login(username='st_pres', password='p')
+
+    def test_manual_duration_label(self):
+        resp = self.client.get(reverse('notification_mutes'))
+        self.assertContains(resp, 'Пока не включу вручную')
+        self.assertNotContains(resp, 'до ручного включения')

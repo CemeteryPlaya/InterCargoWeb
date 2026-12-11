@@ -472,6 +472,7 @@ document.addEventListener('DOMContentLoaded', function () {
         // Скрываем кнопки
         submitBtn.classList.add('hidden');
         verifyBtn.classList.add('hidden');
+        clearBtn.classList.add('hidden');
     }
 
     function updateSubmitButton() {
@@ -559,10 +560,13 @@ document.addEventListener('DOMContentLoaded', function () {
                     packageTotalBlock.classList.remove('hidden');
                 }
                 packageInfo.classList.remove('hidden');
+                // «Очистить» нужна только когда пакет найден
+                clearBtn.classList.remove('hidden');
             })
             .catch(function (err) {
                 console.error(err);
                 packageInfo.classList.add('hidden');
+                clearBtn.classList.add('hidden');
                 receiptsContainer.innerHTML = '';
                 currentReceipts = [];
                 updateSubmitButton();

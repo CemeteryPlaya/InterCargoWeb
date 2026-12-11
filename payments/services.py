@@ -446,7 +446,10 @@ def sync_pending_payments(hours=72):
             counts['errors'] += 1
             logger.exception('ePay sync %s', payment.invoice_id)
             continue
-        if payment.status == EpayPayment.STATUS_NEW and payment.created_at < now - ABANDONED_AFTER:
+        # «authorized» (Freedom Pay, pg_captured=0) — деньги клиента заблокированы:
+        # это не брошенная оплата, сверяем дальше, пока не спишутся или не вернутся.
+        if (payment.status == EpayPayment.STATUS_NEW and payment.bank_status != 'authorized'
+                and payment.created_at < now - ABANDONED_AFTER):
             # Банк операцию так и не увидел — клиент закрыл страницу оплаты.
             # Позже пришедший postLink всё равно переведёт платёж в «Оплачен».
             payment.status = EpayPayment.STATUS_FAILED

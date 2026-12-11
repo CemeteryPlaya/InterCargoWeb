@@ -1,0 +1,19 @@
+{% load static %}{% comment %}
+SEO-теги <head>: title, description, canonical, Open Graph, JSON-LD.
+Переменные: seo_title, seo_description (из mainview.seo.page_seo),
+seo_image (абсолютный URL, необязательно), seo_noindex, ld_json.
+SITE_URL / CANONICAL_URL — из context processor mainview.context_processors.seo.
+{% endcomment %}
+    <title>{{ seo_title|default:"Inter Cargo" }}</title>
+    {% if seo_description %}<meta name="description" content="{{ seo_description }}">{% endif %}
+    {% if seo_noindex %}<meta name="robots" content="noindex, follow">{% endif %}
+    <link rel="canonical" href="{{ CANONICAL_URL }}">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Inter Cargo">
+    <meta property="og:locale" content="{% if CURRENT_LANGUAGE == 'kk' %}kk_KZ{% elif CURRENT_LANGUAGE == 'en' %}en_US{% else %}ru_RU{% endif %}">
+    <meta property="og:url" content="{{ CANONICAL_URL }}">
+    <meta property="og:title" content="{{ seo_title|default:'Inter Cargo' }}">
+    {% if seo_description %}<meta property="og:description" content="{{ seo_description }}">{% endif %}
+    <meta property="og:image" content="{{ seo_image|default:SITE_URL }}{% if not seo_image %}{% static 'images/hero.jpg' %}{% endif %}">
+    <meta name="twitter:card" content="summary_large_image">
+    {% if ld_json %}<script type="application/ld+json">{{ ld_json|safe }}</script>{% endif %}

@@ -55,6 +55,19 @@ class ExtraditionAccessTests(ExtraditionBase):
         resp = c.get(reverse('extradition'))
         self.assertEqual(resp.status_code, 200)
 
+    def test_page_without_ab_noise(self):
+        """A/B: без «Оператор:», без «(обязательно)», «Очистить» скрыта до поиска."""
+        import re
+        c = Client()
+        c.login(username='issuer', password='p')
+        html = c.get(reverse('extradition')).content.decode()
+        self.assertNotIn('Оператор:', html)
+        self.assertNotIn('(обязательно)', html)
+        self.assertIn('Например, PKG-…', html)
+        self.assertRegex(html, re.compile(r'id="clearBtn"\s+class="hidden '))
+        # ПВЗ оператора по-прежнему показан
+        self.assertIn('ПВЗ:', html)
+
 
 class ExtraditionIssueTests(ExtraditionBase):
     def setUp(self):

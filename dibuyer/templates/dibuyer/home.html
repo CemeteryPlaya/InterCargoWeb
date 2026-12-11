@@ -44,7 +44,7 @@
       <div id="item-list">
         <div class="item-row">
           <div class="item-head"><span class="n">1</span>
-            <button type="button" class="link-btn js-remove">{% trans "удалить" %}</button></div>
+            <button type="button" class="link-btn js-remove" hidden>{% trans "удалить" %}</button></div>
           <input class="fld js-url" type="url" name="item_url" placeholder="{% trans "Ссылка на товар (бренд-сайт)" %}">
           <div class="row2">
             <input class="fld js-comment" type="text" name="item_comment" placeholder="{% trans "Размер, цвет, детали" %}">
@@ -54,11 +54,8 @@
       </div>
       <div class="add-item">
         <button type="button" id="add-item-btn">＋ {% trans "Добавить ещё товар" %}</button>
-        <span id="item-counter" class="req-meta"></span>
       </div>
-    </div>
-    <div class="card">
-      <textarea class="fld" name="comment" rows="2" placeholder="{% trans "Общий комментарий к заявке (необязательно)" %}"></textarea>
+      <textarea class="fld" name="comment" rows="2" placeholder="{% trans "Общий комментарий к заявке (необязательно)" %}" style="margin-top:12px"></textarea>
     </div>
     <button type="submit" class="btn-navy">{% trans "Отправить заявку" %}</button>
   </form>

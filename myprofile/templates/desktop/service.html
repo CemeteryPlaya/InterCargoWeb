@@ -167,7 +167,7 @@
                         {% trans "Перенос данных клиента" %}
                     </h2>
                     <p class="text-sm text-gray-600 mb-4">
-                        {% blocktrans %}Если у клиента появился второй аккаунт (например, логин в другом регистре) и посылки уходили на него — переносит трек-коды, чеки и остальные данные на основной аккаунт. Чеки не пересоздаются: статус, доставка и оплата сохраняются.{% endblocktrans %}
+                        {% trans "Если у клиента два аккаунта — перенести его данные на основной." %}
                     </p>
                     <a href="{% url 'service_client_transfer' %}" class="inline-block bg-indigo-500 text-white px-6 py-3 rounded-lg hover:bg-indigo-600 transition font-medium">
                         <i class="ri-user-shared-line mr-1"></i> {% trans "Открыть перенос данных" %}
@@ -181,9 +181,7 @@
                         {% trans "Тест уведомлений" %}
                     </h2>
                     <p class="text-sm text-gray-600 mb-4">
-                        {% trans "Отправляет пробное уведомление" %} <strong>{% trans "вам лично" %}</strong> по всем каналам:
-                        уведомление на сайте, браузерный Push, Telegram-бот и email.
-                        Используйте для проверки текстов и корректности доставки уведомлений.
+                        {% trans "Отправляет пробное уведомление" %} <strong>{% trans "вам лично" %}</strong>: {% trans "на сайт, в Push, Telegram и на email." %}
                     </p>
                     <div class="flex flex-wrap gap-3">
                         <form method="post" action="{% url 'service_test_notification' %}">

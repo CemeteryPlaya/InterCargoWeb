@@ -41,10 +41,7 @@
             </div>
             {% endif %}
             <div class="text-center mb-12">
-                <div class="text-primary font-medium mb-2">{% trans "Спасибо за регистрацию!" %}<br> 
-                    {% trans "Пока ваша заявка проходит модерацию, можете ознакомиться с тем как устроен наш сервис" %}<br>
-                    {% trans "Срок рассмотрения заявки -" %} <b>{% trans "24 ЧАСА" %}</b><br>
-                    {% trans "Вам на почту придет уведомление когда ваша заявка будет рассмотрена модерацией" %}</div>
+                <div class="text-primary font-medium mb-2">{% trans "Спасибо за регистрацию! Рассмотрим заявку за 24 часа и сообщим на почту." %}</div>
                 <h2 class="text-3xl font-bold text-gray-900">{% trans "Как пользоваться нашим сервисом" %}</h2>
                 <p class="text-gray-600 mt-4 max-w-2xl mx-auto">Ознакомьтесь с нашими обучающими материалами, чтобы
                     узнать, как эффективно использовать наш сервис доставки</p>
@@ -107,8 +104,8 @@
         </div>
 
     </section>
-    <div class="text-center mb-12 bg-white">
-        <a href="{% url 'login' %}"><button type="submit" style="width: 400px;"
+    <div class="text-center mb-12 bg-white px-4">
+        <a href="{% url 'login' %}" class="block mx-auto" style="max-width: 400px;"><button type="submit"
                 class="w-full bg-primary text-white px-6 py-3 rounded-button font-medium hover:bg-opacity-90 transition whitespace-nowrap mx-auto">
                 {% trans "Войти в аккаунт" %}
             </button></a>

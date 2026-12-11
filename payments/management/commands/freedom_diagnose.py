@@ -1,8 +1,10 @@
 """Диагностика подключения к Freedom Pay: настройки, доступность API и создание
 тестовых платежей с разным набором параметров — чтобы найти параметр, на котором
-падает API. Перебирает боевой и тестовый сервер (api / test-api.freedompay.kz), адреса
-init_payment.php и /g2g/payment_page, с pg_testing_mode=1 и без. Создаются только ссылки
-на платёжную страницу на 10 ₸ — карту никто не вводит, деньги не списываются.
+падает API. Перебирает FREEDOM_API_URL и api.freedompay.kz, адреса Merchant API
+init_payment и init_payment.php (то, чем пользуется сайт), для сравнения — Gateway
+/g2g/payment_page (без PCI DSS отвечает HTTP 500), с pg_testing_mode=1 и без.
+Создаются только ссылки на платёжную страницу на 25 ₸ — карту никто не вводит,
+деньги не списываются.
 Значения секретов не печатаются.
 
     python manage.py freedom_diagnose
@@ -22,7 +24,6 @@ from payments import freedom
 from payments.services import HTTP_TIMEOUT, user_agent
 
 PROD_API = 'https://api.freedompay.kz'
-TEST_API = 'https://test-api.freedompay.kz'
 
 
 def _post(url, data):
@@ -85,7 +86,7 @@ class Command(BaseCommand):
         if not merchant or not secret:
             return
 
-        hosts = [api] + [h for h in (PROD_API, TEST_API) if h != api]
+        hosts = [api] + ([PROD_API] if api != PROD_API else [])
         seq = [0]
 
         def order_id():
@@ -102,8 +103,9 @@ class Command(BaseCommand):
             time.sleep(2)  # документация: пауза 1,5–2 с между платёжными запросами
             return 'pg_redirect_url получен' in text, text
 
-        minimal = {'pg_amount': '10', 'pg_currency': 'KZT', 'pg_description': 'Inter Cargo test'}
-        endpoints = [('init_payment.php', 'init_payment.php'), ('g2g/payment_page', 'payment_page')]
+        minimal = {'pg_amount': '25', 'pg_currency': 'KZT', 'pg_description': 'Inter Cargo test'}
+        endpoints = [(freedom.INIT_SCRIPT, freedom.INIT_SCRIPT), ('init_payment.php', 'init_payment.php'),
+                     ('g2g/payment_page', 'payment_page')]
         working = None
         for host in hosts:
             self.stdout.write(f'\n== {host}')
@@ -138,7 +140,8 @@ class Command(BaseCommand):
                 'pg_result_url': f'{site}/payments/freedom/result', 'pg_request_method': 'POST',
                 'pg_success_url': f'{site}/payments/epay/return/1/', 'pg_success_url_method': 'GET',
                 'pg_failure_url': f'{site}/payments/epay/return/1/?failed=1', 'pg_failure_url_method': 'GET'}),
-            ('язык, срок жизни, pg_param1', {'pg_language': 'ru', 'pg_lifetime': '3600', 'pg_param1': 'IC-000001'}),
+            ('язык, срок жизни, pg_param1, одностадийная схема', {'pg_language': 'ru', 'pg_lifetime': '3600',
+                                                               'pg_param1': 'IC-000001', 'pg_auto_clearing': '1'}),
             ('описание кириллицей', {'pg_description': 'Inter Cargo: оплата доставки, чек IC-000001'}),
             ('данные клиента (id, email, телефон)', {'pg_user_id': '1', 'pg_user_contact_email': 'test@example.com',
                                                      'pg_user_phone': '77777777777'}),

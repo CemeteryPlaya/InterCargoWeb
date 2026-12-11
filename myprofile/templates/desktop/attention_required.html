@@ -51,7 +51,7 @@
                     <i class="ri-alarm-warning-line text-orange-500 mr-2"></i>{% trans "Требует внимания" %}
                 </h1>
                 <p class="text-sm text-gray-500 mb-6">
-                    {% trans "Посылки клиентов, которые требуют внимания: возвращены со склада ПВЗ, не приняты при приёмке или не приняты в доставку водителем." %}
+                    {% trans "Вернули со склада ПВЗ, не приняли при приёмке или не взял водитель." %}
                 </p>
 
                 {% if attention_data %}
@@ -77,9 +77,6 @@
                                             <i class="ri-error-warning-line text-orange-500 mr-1"></i>
                                             {{ reason_group.reason }}
                                         </h3>
-                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-800">
-                                            {{ reason_group.total_tracks }} посылок
-                                        </span>
                                     </div>
                                 </div>
                                 <div class="divide-y divide-gray-100">

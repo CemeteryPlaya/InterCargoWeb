@@ -28,11 +28,12 @@
 ></div>
 <meta name="vapid-key" content="{{ WEBPUSH_SETTINGS.VAPID_PUBLIC_KEY }}">
 <script src="{% static 'scripts/coockiesAndPush.js' %}?v={{ APP_VERSION }}" defer></script>
-<header class="md:bg-white md:shadow-sm md:sticky md:top-0 z-50 ic-header">
+{% if HOLIDAY.banner %}{% include 'shared/holiday_banner.html' %}{% endif %}
+<header class="md:bg-white md:shadow-sm md:sticky md:top-0 z-50 ic-header" data-holiday-topbar>
     <div class="hidden md:flex container mx-auto px-4 py-4 justify-between items-center">
         <div class="flex items-center">
             <a href="/" class="text-2xl font-['Pacifico'] text-primary mr-8">
-                <img src="{% static 'images/logo.png' %}" style="height: 50px; width: 50px;" alt="Inter Cargo Logo">
+                <img src="{% static 'images/logo.png' %}" style="height: 50px; width: 50px;" alt="Inter Cargo Logo" data-holiday-logo>
             </a>
             <!-- Навигация для десктопа (скрыта на мобильных) -->
             <nav id="desktop-menu" class="hidden md:flex space-x-8">
@@ -150,7 +151,7 @@
                 </button>
             </form>
             {% else %}
-            <div class="flex flex-col items-end space-y-1 hidden md:flex">
+            <div class="flex flex-row items-center gap-4 hidden md:flex">
                 <a href="{% url 'register' %}"
                     class="text-sm text-gray-700 hover:text-primary transition">{% trans "Регистрация" %}</a>
                 <a href="{% url 'login' %}"
@@ -171,7 +172,7 @@
         <div class="flex flex-col h-full">
             <div class="flex justify-between items-center p-4 border-b">
                 <a href="/" class="text-2xl font-['Pacifico'] text-primary">
-                    <img src="{% static 'images/logo.png' %}" style="height: 40px; width: 40px;" alt="Inter Cargo Logo">
+                    <img src="{% static 'images/logo.png' %}" style="height: 40px; width: 40px;" alt="Inter Cargo Logo" data-holiday-logo>
                 </a>
                 <button id="mobile-menu-close" class="text-gray-900 focus:outline-none" aria-label="{% trans "Закрыть меню" %}">
                     <i class="ri-close-line text-2xl"></i>
@@ -344,3 +345,4 @@
     }
 })();
 </script>
+{% include 'shared/holiday_theme.html' %}

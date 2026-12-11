@@ -81,10 +81,23 @@ def arrival_summary_view(request):
     no_pickup_clients = OrderedDict()  # key -> data (клиенты без ПВЗ)
     reschedule_clients = OrderedDict()  # key -> data (ПВЗ выбран после прихода — ждут переноса)
 
+    # Итоги дня: всего треков/вес и сколько из них прошло отметку
+    # «Отправлено со склада (Китай)» (есть date_shipped_cn)
+    day_totals = {
+        'total_tracks': 0, 'total_weight': Decimal("0"),
+        'cn_tracks': 0, 'cn_weight': Decimal("0"),
+    }
+
     for track in tracks:
         owner = track.owner
         weight = track.weight or Decimal("0")
         partner_w = weight if track.id in partner_ids else Decimal("0")
+
+        day_totals['total_tracks'] += 1
+        day_totals['total_weight'] += weight
+        if track.date_shipped_cn:
+            day_totals['cn_tracks'] += 1
+            day_totals['cn_weight'] += weight
 
         if not owner:
             continue
@@ -183,6 +196,10 @@ def arrival_summary_view(request):
         partner_w = weight if receipt.source == Receipt.SOURCE_DIBUYER else Decimal("0")
         owner = receipt.owner
 
+        # Трек удалён — отметку «из Китая» уже не проверить, считаем только в общем
+        day_totals['total_tracks'] += 1
+        day_totals['total_weight'] += weight
+
         if not owner:
             continue
 
@@ -248,6 +265,8 @@ def arrival_summary_view(request):
     for client in reschedule_clients.values():
         client['total_weight'] = float(client['total_weight'])
 
+    day_totals['no_cn_tracks'] = day_totals['total_tracks'] - day_totals['cn_tracks']
+
     # ПВЗ "Со склада" (Акбулак 21, id=1)
     warehouse_pp = PickupPoint.objects.filter(id=1, is_active=True).first()
 
@@ -271,6 +290,7 @@ def arrival_summary_view(request):
         'discount_threshold': discount_threshold,
         'default_rate': float(default_rate),
         'arrivals': arrivals,
+        'day_totals': day_totals,
     })
 
 

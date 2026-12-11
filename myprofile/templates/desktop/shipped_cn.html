@@ -55,20 +55,20 @@
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <!-- Трек-коды вручную -->
                     <div>
-                        <label for="track_codes" class="block font-medium mb-1">{% trans "Трек-коды (по одному в строке)" %}</label>
+                        <label for="track_codes" class="block font-medium mb-1">{% trans "Трек-коды" %}</label>
                         <textarea name="track_codes" id="track_codes" rows="12"
                             class="w-full border border-gray-300 rounded px-3 py-2"
-                            placeholder="{% trans "Введите трек-коды вручную..." %}"></textarea>
+                            placeholder="{% trans "По одному в строке" %}"></textarea>
                     </div>
 
                     <!-- Загрузка xlsx -->
                     <div>
                         <label for="xlsx_file" class="block font-medium mb-1">{% trans "Или загрузите xlsx файл" %}</label>
-                        <div class="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-primary transition-colors"
+                        <div class="border-2 border-dashed border-gray-300 rounded-lg p-4 md:p-6 text-center hover:border-primary transition-colors"
                              id="drop_zone">
                             <i class="ri-file-excel-2-line text-4xl text-green-600 mb-2"></i>
-                            <p class="text-gray-600 mb-2">{% trans "Перетащите xlsx файл сюда" %}</p>
-                            <p class="text-gray-400 text-sm mb-3">{% trans "или" %}</p>
+                            <p class="hidden md:block text-gray-600 mb-2">{% trans "Перетащите xlsx файл сюда" %}</p>
+                            <p class="hidden md:block text-gray-400 text-sm mb-3">{% trans "или" %}</p>
                             <label for="xlsx_file" class="cursor-pointer bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700 transition inline-block">
                                 <i class="ri-upload-2-line"></i> {% trans "Выбрать файл" %}
                             </label>
@@ -76,7 +76,7 @@
                                 class="hidden">
                             <p id="file_name" class="text-sm text-gray-500 mt-3 hidden"></p>
                         </div>
-                        <p class="text-xs text-gray-400 mt-2">{% trans 'Парсинг: столбец A, начиная с A3, до пустой ячейки или "条码数:"' %}</p>
+                        <p class="text-xs text-gray-400 mt-2">{% trans "Читаем столбец A с ячейки A3 до пустой строки или «条码数:»" %}</p>
                     </div>
                 </div>
 
@@ -90,7 +90,7 @@
             <div class="mt-10">
                 <h3 class="text-xl font-semibold text-gray-800 mb-1">{% trans "Партии в пути" %}</h3>
                 <p class="text-sm text-gray-500 mb-4">
-                    {% blocktrans with days=auto_customs_days %}Через {{ days }} дней после даты отправки партия автоматически переходит в статус «Прибыло на таможню (Китай-Казахстан)». Строка исчезает, когда все её трек-коды попадают в Приход.{% endblocktrans %}
+                    {% blocktrans with days=auto_customs_days %}Через {{ days }} дней партия сама переходит «на таможню». Строка уйдёт, когда все трек-коды попадут в Приход.{% endblocktrans %}
                 </p>
 
                 {% if overdue_count %}

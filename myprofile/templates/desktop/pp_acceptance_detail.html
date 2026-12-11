@@ -113,7 +113,7 @@
                     </div>
 
                     <!-- Прогресс -->
-                    <div class="px-5 pb-3">
+                    <div id="qr-progress-block" class="px-5 pb-3">
                         <div class="flex items-center justify-between text-sm text-gray-600 mb-2">
                             <span>{% trans "Отсканировано:" %} <strong id="qr-scanned-count">0</strong> / <strong id="qr-total-count">0</strong></span>
                             <span id="qr-progress-percent" class="font-medium text-green-600">0%</span>
@@ -132,7 +132,7 @@
                     </div>
 
                     <!-- Список клиентов -->
-                    <div class="px-5 pb-3">
+                    <div id="qr-clients-block" class="px-5 pb-3">
                         <div class="flex items-center justify-between mb-2">
                             <span class="text-xs text-gray-500 font-medium">{% trans "Чеки к приёмке:" %}</span>
                             <button id="qr-select-all-btn" type="button"
@@ -245,7 +245,9 @@
                     document.getElementById('qr-scanner-input').closest('div').classList.add('hidden');
                     qrReaderDiv.classList.add('hidden');
                     document.getElementById('qr-status') && document.getElementById('qr-status').classList.add('hidden');
-                    clientsListEl.closest('div').classList.add('hidden');
+                    // Прогресс 0/0 и «Выбрать все» без чеков не нужны
+                    document.getElementById('qr-progress-block').classList.add('hidden');
+                    document.getElementById('qr-clients-block').classList.add('hidden');
                     submitBtn.closest('div') && submitBtn.parentElement.classList.add('hidden');
                     return;
                 }

@@ -30,6 +30,10 @@ class MobileParcelsTests(TestCase):
         self.assertEqual(cats['user_added'], 1)
         self.assertEqual(cats['ready'], 1)
 
+    def test_add_banner_has_no_subtitle(self):
+        resp = self.client.get(reverse('mobile_parcels'))
+        self.assertNotContains(resp, 'Отследить новую посылку')
+
     def test_archive_ajax(self):
         t = TrackCode.objects.create(track_code='AR', status='user_added', owner=self.user)
         resp = self.client.post(reverse('mobile_archive_track'), {'track_id': t.id})
@@ -155,6 +159,19 @@ class MobileQrTests(TestCase):
     def test_view_without_package(self):
         resp = self.client.get(reverse('mobile_qr'))
         self.assertEqual(resp.status_code, 200)
+
+    def test_quick_issue_button_label(self):
+        from myprofile.models import ReceiptItem
+        track = TrackCode.objects.create(track_code='RDY1', status='ready', owner=self.user)
+        receipt = Receipt.objects.create(
+            owner=self.user, total_weight=1, total_price=1000, price_per_kg=1000,
+        )
+        ReceiptItem.objects.create(receipt=receipt, track_code=track)
+        resp = self.client.get(reverse('mobile_qr'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'quickIssueBtn')
+        self.assertContains(resp, 'Получить посылки')
+        self.assertNotContains(resp, 'Сформировать пакет')
 
     def test_view_with_active_package(self):
         pkg = ExtraditionPackage.objects.create(user=self.user, is_issued=False)

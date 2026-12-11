@@ -1,7 +1,6 @@
 (function () {
   var list = document.getElementById('item-list');
   var addBtn = document.getElementById('add-item-btn');
-  var counter = document.getElementById('item-counter');
   if (!list || !addBtn) return;
 
   function rowTemplate(index) {
@@ -23,7 +22,9 @@
       var n = row.querySelector('.n');
       if (n) n.textContent = i + 1;
     });
-    if (counter) counter.textContent = rows.length + ' товар(ов)';
+    // «удалить» — только когда товаров два и больше
+    var single = rows.length === 1;
+    list.querySelectorAll('.js-remove').forEach(function (btn) { btn.hidden = single; });
   }
 
   addBtn.addEventListener('click', function () {

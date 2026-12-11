@@ -34,6 +34,17 @@ class AccessTests(UnidentifiedBase):
         c.login(username='UNC', password='p')
         self.assertEqual(c.get(reverse('unidentified')).status_code, 403)
 
+    def test_no_redundant_subtitle_and_chip(self):
+        """A/B: без подзаголовка-пересказа и чипа «Требует подтверждения»; кнопка «Подтвердить» на месте."""
+        TrackCode.objects.create(track_code='UNIDCL1', status='claimed', owner=self.cli)
+        c = Client()
+        c.login(username='uni', password='p')
+        resp = c.get(reverse('unidentified'))
+        self.assertContains(resp, 'claimedTableBody')
+        self.assertContains(resp, 'confirm-btn')
+        self.assertNotContains(resp, 'Посылки без владельца на сортировочном складе')
+        self.assertNotContains(resp, 'Требует подтверждения')
+
 
 class UnidentifiedCrudTests(UnidentifiedBase):
     def setUp(self):

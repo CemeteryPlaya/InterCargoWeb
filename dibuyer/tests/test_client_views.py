@@ -19,6 +19,12 @@ class ClientViewTests(TestCase):
         resp = self.client.get(reverse('dibuyer_home'))
         self.assertEqual(resp.status_code, 200)
 
+    def test_home_form_single_card(self):
+        resp = self.client.get(reverse('dibuyer_home'))
+        self.assertNotContains(resp, 'item-counter')
+        self.assertContains(resp, 'js-remove" hidden')       # «удалить» у единственного товара скрыт
+        self.assertContains(resp, 'name="comment"')
+
     def test_create_order_with_items(self):
         resp = self.client.post(reverse('dibuyer_create'), {
             'item_url': ['https://nike.com/a', '', 'https://prada.com/b'],

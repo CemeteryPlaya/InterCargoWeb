@@ -39,6 +39,18 @@ class AccessTests(PpAcceptanceBase):
         c.login(username='accpt', password='p')
         self.assertEqual(c.get(reverse('pp_acceptance')).status_code, 200)
 
+    def test_detail_empty_state_hides_progress_and_select_all(self):
+        """A/B: при пустой приёмке прячутся прогресс 0/0 и «Выбрать все»."""
+        c = Client()
+        c.login(username='accpt', password='p')
+        resp = c.get(reverse('pp_acceptance_detail', args=[self.pp.id, 'none']))
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode()
+        self.assertIn('id="qr-progress-block"', html)
+        self.assertIn('id="qr-clients-block"', html)
+        self.assertIn("getElementById('qr-progress-block').classList.add('hidden')", html)
+        self.assertIn("getElementById('qr-clients-block').classList.add('hidden')", html)
+
 
 class AcceptDeliveryTests(PpAcceptanceBase):
     def setUp(self):
@@ -167,6 +179,14 @@ class AttentionTests(PpAcceptanceBase):
         resp = self.client.get(reverse('attention_required'))
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(len(resp.context['attention_data']), 1)
+
+    def test_attention_view_compact(self):
+        """A/B: подзаголовок — только перечень причин; без повтора числа посылок у причины."""
+        self._attention_receipt()
+        resp = self.client.get(reverse('attention_required'))
+        self.assertContains(resp, 'Вернули со склада ПВЗ, не приняли при приёмке или не взял водитель.')
+        self.assertNotContains(resp, 'Посылки клиентов, которые требуют внимания')
+        self.assertNotContains(resp, 'bg-orange-100 text-orange-800')
 
     def test_attention_view_client_forbidden(self):
         c = Client()

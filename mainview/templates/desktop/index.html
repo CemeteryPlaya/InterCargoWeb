@@ -1,6 +1,6 @@
 {% load i18n %}
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="{{ CURRENT_LANGUAGE|default:'ru' }}">
 
 {% load static %}
 
@@ -9,7 +9,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#ffffff">
     <meta name="facebook-domain-verification" content="phgy65zj5hdshibpbndj4ku5q0xrpt" />
-    <title>{% trans "Inter Cargo - доставка из Китая в Казахстан" %}</title>
+    {% include 'shared/seo_head.html' %}
     <link rel="icon" type="image/x-icon" href="{% static 'images/favicon.ico' %}">
     <link rel="manifest" href="/static/manifest.json">
     <link rel="apple-touch-icon" sizes="180x180" href="{% static 'images/apple-touch-icon.png' %}">
@@ -101,8 +101,8 @@
     <div id="mobile-home" class="md:hidden min-h-screen bg-gray-50 pb-20">
 
         <!-- Мобильный хедер с логотипом -->
-        <div class="sticky top-0 z-20 bg-white border-b border-gray-200 px-4 py-2.5 flex items-center justify-center">
-            <img src="{% static 'images/logo.png' %}" alt="Inter Cargo" class="h-8 w-8 mr-2">
+        <div class="sticky top-0 z-20 bg-white border-b border-gray-200 px-4 py-2.5 flex items-center justify-center" data-holiday-topbar>
+            <img src="{% static 'images/logo.png' %}" alt="Inter Cargo" class="h-8 w-8 mr-2" data-holiday-logo>
             <span class="text-base font-bold text-gray-900">Inter Cargo</span>
         </div>
 
@@ -289,12 +289,7 @@
         {% else %}
         <!-- ===== Неавторизованный пользователь ===== -->
 
-        <!-- Лого + приветствие -->
-        <div class="px-4 pt-6 pb-2 text-center">
-            <img src="{% static 'images/logo.png' %}" alt="Inter Cargo" class="w-16 h-16 mx-auto mb-3">
-            <h1 class="text-xl font-bold text-gray-900">Inter Cargo</h1>
-            <p class="text-sm text-gray-500 mt-1">{% trans "Доставка из Китая в Казахстан" %}</p>
-        </div>
+        <h1 class="sr-only">Inter Cargo — {% trans "Доставка из Китая в Казахстан" %}</h1>
 
         <!-- Баннер -->
         <div class="px-4 py-3">
@@ -304,7 +299,7 @@
                 <div class="absolute inset-0 flex flex-col justify-center px-5">
                     <p class="text-white/80 text-xs font-medium mb-1">{% trans "ТАРИФ" %}</p>
                     <p class="text-white text-2xl font-bold">{{ price_per_kg }}₸/кг</p>
-                    <p class="text-white/70 text-xs mt-1">{% trans "Быстро и надёжно" %}</p>
+                    <p class="text-white/70 text-xs mt-1">{% trans "Доставка из Китая в Казахстан" %}</p>
                 </div>
             </div>
         </div>
@@ -604,11 +599,10 @@
                     </a>
                     {% endif %}
                     {% else %}
-                    <div class="text-primary font-medium mb-2">{% trans "КАЛЬКУЛЯТОР" %}</div>
                     <h1 class="text-4xl md:text-5xl font-bold mb-6">{% trans "Узнайте цену доставки груза из Китая в Казахстан" %}
                     </h1>
                     <p class="text-xl mb-8">{% blocktrans with p=price_per_kg %}Тариф: {{ p }}₸/кг{% endblocktrans %}</p>
-                    <div class="flex flex-col space-y-3">
+                    <div class="flex flex-row flex-wrap items-center gap-3">
                         <a href="{% url 'register' %}"
                             class="inline-flex items-center bg-primary text-white px-6 py-3 !rounded-button font-medium hover:bg-opacity-90 transition w-fit">
                             {% trans "Регистрация" %}
@@ -631,7 +625,7 @@
                     <div class="bg-white rounded-lg shadow-lg p-6">
                         <h2 class="text-xl font-bold text-gray-900 mb-6">{% trans "Калькулятор" %}</h2>
                         <div class="mb-6">
-                            <label class="block text-sm font-medium text-gray-700 mb-2">{% trans "Напишите количество в кг" %}</label>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">{% trans "Вес, кг" %}</label>
                             <div class="relative">
                                 <input type="text" inputmode="decimal" id="weight" data-rate="{{ price_per_kg }}"
                                     class="w-full px-4 py-3 border border-gray-300 rounded focus:ring-2 focus:ring-primary focus:border-primary transition"
@@ -650,14 +644,6 @@
                             <div class="text-xs text-gray-500 mt-1">{% trans "Мин: 0 - Макс: 100" %}</div>
                         </div>
                         <div class="bg-gray-50 rounded p-4 mb-4">
-                            <div class="flex justify-between py-2 border-b border-gray-200">
-                                <span class="text-gray-600">{% trans "Название" %}</span>
-                                <span class="text-gray-600">{% trans "Итого" %}</span>
-                            </div>
-                            <div class="flex justify-between py-2 border-b border-gray-200">
-                                <span class="text-gray-800">{% trans "Вес" %}</span>
-                                <span id="total-weight" class="text-gray-800">{% trans "0 кг" %}</span>
-                            </div>
                             <div class="flex justify-between py-2 border-b border-gray-200">
                                 <span class="text-gray-900">{% trans "Сумма" %}</span>
                                 <span id="total-price" class="text-gray-900">0 ₸</span>
@@ -680,7 +666,6 @@
     <section class="py-16 bg-gray-50">
         <div class="container mx-auto px-4">
             <div class="text-center mb-12">
-                <div class="text-primary font-medium mb-2">F.A.Q</div>
                 <h2 class="text-3xl font-bold text-gray-900">{% trans "Часто задаваемые вопросы" %}</h2>
             </div>
             <div class="max-w-3xl mx-auto">
@@ -819,7 +804,6 @@
 
             <!-- Заголовок формы -->
             <div class="text-center mb-12">
-                <div class="text-primary font-medium mb-2" id="section-title">{% trans "РЕГИСТРАЦИЯ" %}</div>
                 <h2 class="text-3xl font-bold text-gray-900" id="section-heading">{% trans "Регистрация нового клиента" %}</h2>
                 <p class="text-gray-600 mt-4 max-w-2xl mx-auto" id="section-description">
                     {% trans "Заполните форму ниже, чтобы зарегистрироваться в нашей системе и начать пользоваться услугами доставки из Китая" %}
@@ -980,7 +964,6 @@
     <section id="education" class="py-16 bg-white">
         <div class="container mx-auto px-4">
             <div class="text-center mb-12">
-                <div class="text-primary font-medium mb-2">{% trans "ОБУЧЕНИЕ" %}</div>
                 <h2 class="text-3xl font-bold text-gray-900">{% trans "Как пользоваться нашим сервисом" %}</h2>
                 <p class="text-gray-600 mt-4 max-w-2xl mx-auto">{% trans "Ознакомьтесь с нашими обучающими материалами, чтобы узнать, как эффективно использовать наш сервис доставки" %}</p>
             </div>

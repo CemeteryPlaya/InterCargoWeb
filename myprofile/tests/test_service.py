@@ -87,3 +87,12 @@ class ServiceOperationsTests(ServiceBase):
         c = Client()
         c.login(username='SVCC', password='p')
         self.assertEqual(c.post(reverse('service_generate_packages')).status_code, 403)
+
+class ServicePagePresentationTests(ServiceBase):
+    def test_short_descriptions(self):
+        c = Client()
+        c.login(username='svc', password='p')
+        resp = c.get(reverse('service'))
+        self.assertContains(resp, 'Если у клиента два аккаунта — перенести его данные на основной.')
+        self.assertContains(resp, 'на сайт, в Push, Telegram и на email.')
+        self.assertNotContains(resp, 'Используйте для проверки текстов')

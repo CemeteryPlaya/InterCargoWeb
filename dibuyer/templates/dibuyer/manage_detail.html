@@ -1,6 +1,7 @@
 {% extends 'dibuyer/base.html' %}
 {% load i18n %}
 {% block title %}Di.Buyer — №{{ order.pk }}{% endblock %}
+{% block ws_link %}<a class="db-back" href="{% url 'dibuyer_manage' %}">{% trans "Все заявки" %} →</a>{% endblock %}
 
 {% block content %}
   <div class="eyebrow">{% trans "Заявка" %} №{{ order.pk }}</div>

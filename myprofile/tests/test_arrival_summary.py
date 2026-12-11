@@ -41,6 +41,25 @@ class ArrivalSummaryViewTests(ArrivalSummaryBase):
         resp = c.get(reverse('arrival_summary'), {'date': self.today.isoformat()})
         self.assertEqual(resp.status_code, 200)
 
+    def test_day_totals_count_tracks_shipped_from_china(self):
+        c = Client()
+        c.login(username='asum', password='p')
+        cn = self._track('ASCN1')
+        cn.date_shipped_cn = self.today
+        cn.save(skip_full_clean=True)
+        self._track('ASNOCN1')
+        resp = c.get(reverse('arrival_summary'), {'date': self.today.isoformat()})
+        totals = resp.context['day_totals']
+        self.assertEqual(totals['total_tracks'], 2)
+        self.assertEqual(totals['cn_tracks'], 1)
+        self.assertEqual(totals['no_cn_tracks'], 1)
+        self.assertEqual(totals['total_weight'], Decimal('4.000'))
+        self.assertEqual(totals['cn_weight'], Decimal('2.000'))
+        self.assertContains(resp, 'arrival-day-totals')
+        # A/B: на телефоне пары «всего · из Китая» слиты в две карточки (на компьютере — md:contents, 4 в ряд)
+        self.assertContains(resp, 'data-day-totals-pair="tracks"')
+        self.assertContains(resp, 'data-day-totals-pair="weight"')
+
     def test_client_forbidden(self):
         c = Client()
         c.login(username='ASC', password='p')

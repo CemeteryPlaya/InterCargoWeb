@@ -355,3 +355,12 @@ class AutoCustomsDaysSettingTests(TestCase):
         early.refresh_from_db()
         self.assertEqual(due.status, "at_customs")
         self.assertEqual(early.status, "shipped_cn")
+
+class TransferPagePresentationTests(Base):
+    def test_empty_page_has_no_placeholder_row(self):
+        """Пока логины не выбраны, строки «Укажите логин» нет — только поля логинов."""
+        self.client.login(username="op", password="p")
+        resp = self.client.get(reverse("service_client_transfer"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, "Укажите логин")
+        self.assertContains(resp, 'md:min-w-[720px]')

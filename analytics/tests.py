@@ -245,3 +245,19 @@ class AppGroupingTest(TestCase):
         self.assertEqual(_app_for_path('/register/confirm/')[0], 'register')
         self.assertEqual(_app_for_path('/mainview/about/')[0], 'site')
         self.assertEqual(_app_for_path('/something-else/')[0], 'other')
+
+class DashboardPresentationTest(TestCase):
+    def test_definitions_moved_to_explainer(self):
+        """Определения показателей — только в «Как считаются показатели», не под цифрами."""
+        boss = User.objects.create_user('boss_pres', password='x', is_superuser=True)
+        c = Client()
+        c.force_login(boss)
+        html = c.get('/analytics/?days=7').content.decode()
+        explainer = html.index('Как считаются показатели')
+        for text in ('разные люди (браузеры), заходившие на сайт',
+                     'доля посетителей-клиентов (авторизованных)',
+                     'Выбранный город, город пункта выдачи клиента или определённый по IP'):
+            self.assertEqual(html.count(text), 1, text)
+            self.assertGreater(html.index(text), explainer, text)
+        self.assertNotIn('Откуда приходят визиты', html)
+        self.assertNotIn('Какие сайты и соцсети ведут к нам', html)

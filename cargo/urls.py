@@ -19,9 +19,14 @@ from django.urls import path, include, re_path
 from django.conf import settings
 from django.conf.urls.static import static
 from django.views.static import serve as static_serve
+from django.contrib.sitemaps.views import sitemap
 from mainview import views as mainview_views
+from mainview import seo as mainview_seo
 
 urlpatterns = [
+    # SEO: robots.txt и sitemap.xml в корне домена
+    path('robots.txt', mainview_seo.robots_txt, name='robots_txt'),
+    path('sitemap.xml', sitemap, {'sitemaps': mainview_seo.SITEMAPS}, name='django.contrib.sitemaps.views.sitemap'),
     path('i18n/', include('django.conf.urls.i18n')),
     path('rosetta/', include('rosetta.urls')),
     # Service worker must be served from root scope

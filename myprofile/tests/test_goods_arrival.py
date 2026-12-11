@@ -51,6 +51,17 @@ class SessionFormTests(GoodsArrivalBase):
         resp = self.client.get(reverse('goods_arrival_session', args=[s.id]))
         self.assertEqual(resp.status_code, 200)
 
+    def test_form_header_compact(self):
+        """A/B: «Текстовый вид» вместо «Переключить на…»; «Начата» без повтора даты сессии."""
+        s = self._session()
+        resp = self.client.get(reverse('goods_arrival_session', args=[s.id]))
+        self.assertContains(resp, 'Текстовый вид')
+        self.assertNotContains(resp, 'Переключить на текстовый вид')
+        started = timezone.localtime(s.created_at)
+        if started.date() == s.date:
+            self.assertNotContains(resp, started.strftime('%d.%m.%Y %H:%M'))
+            self.assertContains(resp, started.strftime('%H:%M'))
+
     def test_completed_session_redirects(self):
         s = self._session(status='completed')
         resp = self.client.get(reverse('goods_arrival_session', args=[s.id]))

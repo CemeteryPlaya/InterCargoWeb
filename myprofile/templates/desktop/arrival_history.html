@@ -60,7 +60,7 @@
 
                 <div class="space-y-3" id="ah-root">
                 {% for year in years %}
-                    <details class="border border-gray-300 rounded-lg bg-white shadow-sm" data-year="{{ year }}">
+                    <details class="border border-gray-300 rounded-lg bg-white shadow-sm" data-year="{{ year }}"{% if forloop.first %} open{% endif %}>
                         <summary class="cursor-pointer px-5 py-3 flex items-center gap-3 hover:bg-gray-50 transition font-bold text-lg text-gray-900">
                             <i class="ri-arrow-right-s-line text-xl text-gray-400 arrow-icon transition-transform"></i>
                             <i class="ri-calendar-line text-primary"></i>
@@ -142,6 +142,8 @@
                     container.innerHTML = '<p class="px-4 py-2 text-sm text-red-500">{% trans "Ошибка загрузки данных." %}</p>';
                 }
             });
+            // Текущий год открыт сразу (атрибут open) — грузим его месяцы без клика
+            if (el.open) el.dispatchEvent(new Event('toggle'));
         });
 
         // --- Месяц: загрузка дней ---

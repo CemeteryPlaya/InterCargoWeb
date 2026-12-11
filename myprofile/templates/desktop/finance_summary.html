@@ -21,6 +21,12 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Pacifico&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'styles/styles.css' %}?v={{ APP_VERSION }}" />
     <link rel="stylesheet" href="{% static 'styles/remixicon/remixicon.css' %}?v={{ APP_VERSION }}" />
+    <style>
+        /* Телефон: узкие отступы ячеек таблиц — суммы реже уходят за правый край */
+        @media (max-width: 767px) {
+            .overflow-x-auto > table th, .overflow-x-auto > table td { padding-left: 8px; padding-right: 8px; }
+        }
+    </style>
 </head>
 
 <body class="bg-gray-50 min-h-screen">
@@ -41,11 +47,11 @@
 
             <!-- Переключатель режима и фильтры -->
             <div class="bg-white border rounded-2xl shadow-sm p-4 mb-6">
-                <div class="flex flex-wrap gap-4 items-end">
-                    <div class="flex gap-2">
+                <div class="flex flex-wrap gap-4 items-end md:flex-col md:items-start md:gap-3">
+                    <div class="flex flex-wrap gap-2">
                         <a href="{% url 'finance_summary' %}?mode=daily&date={{ selected_date|date:'Y-m-d' }}{% if selected_pickup %}&pickup={{ selected_pickup }}{% endif %}"
                             class="px-4 py-2 rounded-lg text-sm font-medium transition-colors
-                            {% if view_mode == 'daily' %}bg-primary text-white{% else %}bg-gray-100 text-gray-700 hover:bg-gray-200{% endif %}">
+                            {% if view_mode != 'monthly' and view_mode != 'yearly' %}bg-primary text-white{% else %}bg-gray-100 text-gray-700 hover:bg-gray-200{% endif %}">
                             <i class="ri-calendar-line mr-1"></i> {% trans "По дням" %}
                         </a>
                         <a href="{% url 'finance_summary' %}?mode=monthly&month={{ selected_month }}{% if selected_pickup %}&pickup={{ selected_pickup }}{% endif %}"
@@ -53,26 +59,39 @@
                             {% if view_mode == 'monthly' %}bg-primary text-white{% else %}bg-gray-100 text-gray-700 hover:bg-gray-200{% endif %}">
                             <i class="ri-calendar-2-line mr-1"></i> {% trans "По месяцам" %}
                         </a>
+                        {% if show_accountant %}
+                        <a href="{% url 'finance_summary' %}?mode=yearly&year={{ selected_year }}{% if selected_pickup %}&pickup={{ selected_pickup }}{% endif %}"
+                            class="px-4 py-2 rounded-lg text-sm font-medium transition-colors
+                            {% if view_mode == 'yearly' %}bg-primary text-white{% else %}bg-gray-100 text-gray-700 hover:bg-gray-200{% endif %}">
+                            <i class="ri-calendar-event-line mr-1"></i> {% trans "По годам" %}
+                        </a>
+                        {% endif %}
                     </div>
 
                     <form method="get" class="flex flex-wrap gap-3 items-end flex-1">
                         <input type="hidden" name="mode" value="{{ view_mode }}">
-                        {% if view_mode == 'daily' %}
+                        {% if view_mode == 'yearly' %}
                         <div>
-                            <label class="block text-xs text-gray-500 mb-1">{% trans "Дата" %}</label>
-                            <input type="date" name="date" value="{{ selected_date|date:'Y-m-d' }}"
-                                class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                            <label class="block text-xs text-gray-500 mb-1">{% trans "Год" %}</label>
+                            <input type="number" name="year" value="{{ selected_year }}" min="2020" max="2100" step="1"
+                                class="border border-gray-300 rounded-lg px-3 py-2 text-sm w-28">
                         </div>
-                        {% else %}
-                        <div>
+                        {% elif view_mode == 'monthly' %}
+                        <div class="flex-auto md:flex-none">
                             <label class="block text-xs text-gray-500 mb-1">{% trans "Месяц" %}</label>
                             <input type="month" name="month" value="{{ selected_month }}"
-                                class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                                class="w-full md:w-auto border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                        </div>
+                        {% else %}
+                        <div class="flex-auto md:flex-none">
+                            <label class="block text-xs text-gray-500 mb-1">{% trans "Дата" %}</label>
+                            <input type="date" name="date" value="{{ selected_date|date:'Y-m-d' }}"
+                                class="w-full md:w-auto border border-gray-300 rounded-lg px-3 py-2 text-sm">
                         </div>
                         {% endif %}
 
                         {% if show_accountant %}
-                        <div class="min-w-0 flex-1 md:flex-none">
+                        <div class="min-w-0 basis-full order-3 md:order-none md:flex-none">
                             <label class="block text-xs text-gray-500 mb-1">{% trans "Пункт выдачи" %}</label>
                             <select name="pickup" class="w-full md:w-auto border border-gray-300 rounded-lg px-3 py-2 text-sm max-w-xs">
                                 <option value="">{% trans "Все ПВЗ" %}</option>
@@ -100,7 +119,7 @@
             {% endif %}
 
             <!-- Итоговые карточки -->
-            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
                 <div class="bg-white border rounded-2xl p-4 shadow-sm">
                     <div class="text-xs text-gray-500 mb-1">{% trans "Всего чеков" %}</div>
                     <div class="text-2xl font-bold text-gray-800">{{ totals.total_receipts }}</div>
@@ -108,17 +127,36 @@
                 <div class="bg-white border rounded-2xl p-4 shadow-sm">
                     <div class="text-xs text-gray-500 mb-1">{% trans "Общая сумма" %}</div>
                     <div class="text-2xl font-bold text-gray-800">{{ totals.total_amount|floatformat:0 }} <span class="text-sm font-normal text-gray-500">₸</span></div>
-                    <div class="text-xs text-gray-400">{{ totals.total_weight|floatformat:3 }} кг</div>
                 </div>
                 <div class="bg-white border border-green-200 rounded-2xl p-4 shadow-sm">
                     <div class="text-xs text-gray-500 mb-1">{% trans "Оплачено" %}</div>
                     <div class="text-2xl font-bold text-green-600">{{ totals.paid_amount|floatformat:0 }} <span class="text-sm font-normal text-gray-500">₸</span></div>
-                    <div class="text-xs text-gray-400">{{ totals.paid_count }} чеков</div>
+                    <div class="text-xs text-gray-400">{{ totals.paid_count }} {% trans "чеков" %}</div>
                 </div>
                 <div class="bg-white border border-red-200 rounded-2xl p-4 shadow-sm">
                     <div class="text-xs text-gray-500 mb-1">{% trans "Не оплачено" %}</div>
                     <div class="text-2xl font-bold text-red-600">{{ totals.unpaid_amount|floatformat:0 }} <span class="text-sm font-normal text-gray-500">₸</span></div>
-                    <div class="text-xs text-gray-400">{{ totals.unpaid_count }} чеков</div>
+                    <div class="text-xs text-gray-400">{{ totals.unpaid_count }} {% trans "чеков" %}</div>
+                </div>
+            </div>
+
+            <!-- Треки и вес: всего / отправлено из Китая -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6" id="finance-track-totals">
+                <div class="bg-white border rounded-2xl p-4 shadow-sm">
+                    <div class="text-xs text-gray-500 mb-1">{% trans "Всего треков" %}</div>
+                    <div class="text-2xl font-bold text-gray-800">{{ totals.total_tracks }}</div>
+                </div>
+                <div class="bg-white border border-blue-200 rounded-2xl p-4 shadow-sm">
+                    <div class="text-xs text-gray-500 mb-1">{% trans "Треков из Китая" %}</div>
+                    <div class="text-2xl font-bold text-blue-700">{{ totals.cn_tracks }}</div>
+                </div>
+                <div class="bg-white border rounded-2xl p-4 shadow-sm">
+                    <div class="text-xs text-gray-500 mb-1">{% trans "Общий вес" %}</div>
+                    <div class="text-2xl font-bold text-gray-800">{{ totals.total_weight|floatformat:3 }} <span class="text-sm font-normal text-gray-500">{% trans "кг" %}</span></div>
+                </div>
+                <div class="bg-white border border-blue-200 rounded-2xl p-4 shadow-sm">
+                    <div class="text-xs text-gray-500 mb-1">{% trans "Вес из Китая" %}</div>
+                    <div class="text-2xl font-bold text-blue-700">{{ totals.cn_weight|floatformat:3 }} <span class="text-sm font-normal text-gray-500">{% trans "кг" %}</span></div>
                 </div>
             </div>
 
@@ -128,8 +166,7 @@
                 <div class="px-4 py-3 bg-gray-50 border-b">
                     <h2 class="font-semibold text-gray-700">
                         <i class="ri-map-pin-line text-primary mr-1"></i>
-                        По пунктам выдачи
-                        {% if view_mode == 'daily' %}за {{ selected_date|date:"d.m.Y" }}{% else %}за {{ selected_month }}{% endif %}
+                        {% trans "По пунктам выдачи за" %} {{ period_label }}
                     </h2>
                 </div>
                 <div class="overflow-x-auto">
@@ -138,6 +175,7 @@
                             <tr class="bg-gray-50 text-gray-600 border-b">
                                 <th class="px-4 py-3 text-left font-medium">{% trans "ПВЗ" %}</th>
                                 <th class="px-4 py-3 text-right font-medium">{% trans "Чеков" %}</th>
+                                <th class="px-4 py-3 text-right font-medium">{% trans "Треков" %}</th>
                                 <th class="px-4 py-3 text-right font-medium">{% trans "Вес (кг)" %}</th>
                                 <th class="px-4 py-3 text-right font-medium">{% trans "Сумма (₸)" %}</th>
                                 <th class="px-4 py-3 text-right font-medium">{% trans "Оплачено (₸)" %}</th>
@@ -160,6 +198,7 @@
                                     {% endif %}
                                 </td>
                                 <td class="px-4 py-3 text-right text-gray-700">{{ row.total_receipts }}</td>
+                                <td class="px-4 py-3 text-right text-gray-700">{{ row.total_tracks }}</td>
                                 <td class="px-4 py-3 text-right text-gray-700">{{ row.total_weight|floatformat:3 }}</td>
                                 <td class="px-4 py-3 text-right text-gray-800 font-medium">{{ row.total_amount|floatformat:0 }}</td>
                                 <td class="px-4 py-3 text-right text-green-600 font-medium">{{ row.paid_amount|floatformat:0 }}</td>
@@ -169,7 +208,7 @@
                             </tr>
                             {% if row.pickup_point == home_pp_name and home_delivery_clients %}
                             <tr id="home-clients-inline" class="hidden">
-                                <td colspan="6" class="p-0">
+                                <td colspan="7" class="p-0">
                                     <div class="bg-purple-50 border-t border-purple-200">
                                         <div class="overflow-x-auto">
                                         <table class="w-full text-sm">
@@ -203,6 +242,17 @@
                             {% endif %}
                             {% endfor %}
                         </tbody>
+                        <tfoot>
+                            <tr class="bg-gray-50 border-t-2 border-gray-200 font-semibold text-gray-800">
+                                <td class="px-4 py-3">{% trans "Итого" %}</td>
+                                <td class="px-4 py-3 text-right">{{ by_pickup_totals.total_receipts }}</td>
+                                <td class="px-4 py-3 text-right">{{ by_pickup_totals.total_tracks }}</td>
+                                <td class="px-4 py-3 text-right">{{ by_pickup_totals.total_weight|floatformat:3 }}</td>
+                                <td class="px-4 py-3 text-right">{{ by_pickup_totals.total_amount|floatformat:0 }}</td>
+                                <td class="px-4 py-3 text-right text-green-600">{{ by_pickup_totals.paid_amount|floatformat:0 }}</td>
+                                <td class="px-4 py-3 text-right text-red-600">{{ by_pickup_totals.unpaid_amount|floatformat:0 }}</td>
+                            </tr>
+                        </tfoot>
                     </table>
                 </div>
             </div>
@@ -244,90 +294,50 @@
             </div>
             {% endif %}
 
-            {% if view_mode == 'daily' %}
-            <!-- Таблица по дням (последние 30 дней) -->
-            <div class="bg-white border rounded-2xl shadow-sm overflow-hidden">
-                <div class="px-4 py-3 bg-gray-50 border-b">
-                    <h2 class="font-semibold text-gray-700">
-                        <i class="ri-calendar-line text-primary mr-1"></i> {% trans "Последние 30 дней" %}
-                    </h2>
+            <!-- Топ клиентов за период -->
+            {% if top_by_weight or top_by_amount %}
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6" id="top-clients">
+                <div class="bg-white border rounded-2xl shadow-sm overflow-hidden">
+                    <div class="px-4 py-3 bg-gray-50 border-b">
+                        <h2 class="font-semibold text-gray-700">
+                            <i class="ri-scales-3-line text-primary mr-1"></i>
+                            {% trans "Топ-20 клиентов по весу за" %} {{ period_label }}
+                        </h2>
+                    </div>
+                    {% include 'desktop/partials/finance_top_clients.html' with rows=top_by_weight highlight='weight' %}
                 </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-sm">
-                        <thead>
-                            <tr class="bg-gray-50 text-gray-600 border-b">
-                                <th class="px-4 py-3 text-left font-medium">{% trans "Дата" %}</th>
-                                <th class="px-4 py-3 text-right font-medium">{% trans "Чеков" %}</th>
-                                <th class="px-4 py-3 text-right font-medium">{% trans "Сумма (₸)" %}</th>
-                                <th class="px-4 py-3 text-right font-medium">{% trans "Оплачено (₸)" %}</th>
-                                <th class="px-4 py-3 text-right font-medium">{% trans "Не оплачено (₸)" %}</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-gray-100">
-                            {% for row in daily_rows %}
-                            <tr class="hover:bg-gray-50 cursor-pointer"
-                                onclick="window.location='{% url 'finance_summary' %}?mode=daily&date={{ row.created_at|date:'Y-m-d' }}{% if selected_pickup %}&pickup={{ selected_pickup }}{% endif %}'">
-                                <td class="px-4 py-3 text-gray-800 font-medium {% if row.created_at == selected_date %}text-primary{% endif %}">
-                                    {{ row.created_at|date:"d.m.Y" }}
-                                </td>
-                                <td class="px-4 py-3 text-right text-gray-700">{{ row.total_receipts }}</td>
-                                <td class="px-4 py-3 text-right text-gray-800 font-medium">{{ row.total_amount|floatformat:0 }}</td>
-                                <td class="px-4 py-3 text-right text-green-600">{{ row.paid_amount|floatformat:0 }}</td>
-                                <td class="px-4 py-3 text-right {% if row.unpaid_amount > 0 %}text-red-600{% else %}text-gray-400{% endif %}">
-                                    {{ row.unpaid_amount|floatformat:0 }}
-                                </td>
-                            </tr>
-                            {% empty %}
-                            <tr>
-                                <td colspan="5" class="px-4 py-8 text-center text-gray-500">{% trans "Нет данных за этот период" %}</td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
+                <div class="bg-white border rounded-2xl shadow-sm overflow-hidden">
+                    <div class="px-4 py-3 bg-gray-50 border-b">
+                        <h2 class="font-semibold text-gray-700">
+                            <i class="ri-money-dollar-circle-line text-primary mr-1"></i>
+                            {% trans "Топ-20 клиентов по сумме за" %} {{ period_label }}
+                        </h2>
+                    </div>
+                    {% include 'desktop/partials/finance_top_clients.html' with rows=top_by_amount highlight='amount' %}
                 </div>
             </div>
+            {% endif %}
 
-            {% else %}
+            {% if view_mode == 'yearly' %}
+            <!-- Годовой режим: месяцы внутри года -->
+            <div class="bg-white border rounded-2xl shadow-sm overflow-hidden mb-6">
+                <div class="px-4 py-3 bg-gray-50 border-b">
+                    <h2 class="font-semibold text-gray-700">
+                        <i class="ri-calendar-2-line text-primary mr-1"></i> {% trans "По месяцам за" %} {{ selected_year }}
+                    </h2>
+                </div>
+                {% include 'desktop/partials/finance_period_table.html' with rows=monthly_rows foot=monthly_rows_totals period='month' %}
+            </div>
+
+            {% elif view_mode == 'monthly' %}
             <!-- Ежемесячный режим: дни внутри месяца -->
             <div class="bg-white border rounded-2xl shadow-sm overflow-hidden mb-6">
                 <div class="px-4 py-3 bg-gray-50 border-b">
                     <h2 class="font-semibold text-gray-700">
-                        <i class="ri-calendar-line text-primary mr-1"></i> По дням за {{ selected_month }}
+                        <i class="ri-calendar-line text-primary mr-1"></i> {% trans "По дням за" %} {{ period_label }}
                     </h2>
                 </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-sm">
-                        <thead>
-                            <tr class="bg-gray-50 text-gray-600 border-b">
-                                <th class="px-4 py-3 text-left font-medium">{% trans "Дата" %}</th>
-                                <th class="px-4 py-3 text-right font-medium">{% trans "Чеков" %}</th>
-                                <th class="px-4 py-3 text-right font-medium">{% trans "Вес (кг)" %}</th>
-                                <th class="px-4 py-3 text-right font-medium">{% trans "Сумма (₸)" %}</th>
-                                <th class="px-4 py-3 text-right font-medium">{% trans "Оплачено (₸)" %}</th>
-                                <th class="px-4 py-3 text-right font-medium">{% trans "Не оплачено (₸)" %}</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-gray-100">
-                            {% for row in daily_rows %}
-                            <tr class="hover:bg-gray-50 cursor-pointer"
-                                onclick="window.location='{% url 'finance_summary' %}?mode=daily&date={{ row.created_at|date:'Y-m-d' }}{% if selected_pickup %}&pickup={{ selected_pickup }}{% endif %}'">
-                                <td class="px-4 py-3 text-gray-800 font-medium">{{ row.created_at|date:"d.m.Y" }}</td>
-                                <td class="px-4 py-3 text-right text-gray-700">{{ row.total_receipts }}</td>
-                                <td class="px-4 py-3 text-right text-gray-700">{{ row.total_weight|floatformat:3 }}</td>
-                                <td class="px-4 py-3 text-right text-gray-800 font-medium">{{ row.total_amount|floatformat:0 }}</td>
-                                <td class="px-4 py-3 text-right text-green-600">{{ row.paid_amount|floatformat:0 }}</td>
-                                <td class="px-4 py-3 text-right {% if row.unpaid_amount > 0 %}text-red-600{% else %}text-gray-400{% endif %}">
-                                    {{ row.unpaid_amount|floatformat:0 }}
-                                </td>
-                            </tr>
-                            {% empty %}
-                            <tr>
-                                <td colspan="6" class="px-4 py-8 text-center text-gray-500">{% trans "Нет данных за этот месяц" %}</td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
+                {% include 'desktop/partials/finance_period_table.html' with rows=daily_rows foot=daily_rows_totals period='day' %}
             </div>
 
             <!-- Сводка по месяцам (последние 12) -->
@@ -338,37 +348,20 @@
                         <i class="ri-calendar-2-line text-primary mr-1"></i> {% trans "Последние 12 месяцев" %}
                     </h2>
                 </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-sm">
-                        <thead>
-                            <tr class="bg-gray-50 text-gray-600 border-b">
-                                <th class="px-4 py-3 text-left font-medium">{% trans "Месяц" %}</th>
-                                <th class="px-4 py-3 text-right font-medium">{% trans "Чеков" %}</th>
-                                <th class="px-4 py-3 text-right font-medium">{% trans "Сумма (₸)" %}</th>
-                                <th class="px-4 py-3 text-right font-medium">{% trans "Оплачено (₸)" %}</th>
-                                <th class="px-4 py-3 text-right font-medium">{% trans "Не оплачено (₸)" %}</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-gray-100">
-                            {% for row in monthly_rows %}
-                            <tr class="hover:bg-gray-50 cursor-pointer"
-                                onclick="window.location='{% url 'finance_summary' %}?mode=monthly&month={{ row.month|date:'Y-m' }}{% if selected_pickup %}&pickup={{ selected_pickup }}{% endif %}'">
-                                <td class="px-4 py-3 text-gray-800 font-medium {% if row.month|date:'Y-m' == selected_month %}text-primary{% endif %}">
-                                    {{ row.month|date:"F Y" }}
-                                </td>
-                                <td class="px-4 py-3 text-right text-gray-700">{{ row.total_receipts }}</td>
-                                <td class="px-4 py-3 text-right text-gray-800 font-medium">{{ row.total_amount|floatformat:0 }}</td>
-                                <td class="px-4 py-3 text-right text-green-600">{{ row.paid_amount|floatformat:0 }}</td>
-                                <td class="px-4 py-3 text-right {% if row.unpaid_amount > 0 %}text-red-600{% else %}text-gray-400{% endif %}">
-                                    {{ row.unpaid_amount|floatformat:0 }}
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
+                {% include 'desktop/partials/finance_period_table.html' with rows=monthly_rows period='month' %}
             </div>
             {% endif %}
+
+            {% else %}
+            <!-- Таблица по дням (последние 30 дней) -->
+            <div class="bg-white border rounded-2xl shadow-sm overflow-hidden">
+                <div class="px-4 py-3 bg-gray-50 border-b">
+                    <h2 class="font-semibold text-gray-700">
+                        <i class="ri-calendar-line text-primary mr-1"></i> {% trans "Последние 30 дней" %}
+                    </h2>
+                </div>
+                {% include 'desktop/partials/finance_period_table.html' with rows=daily_rows foot=daily_rows_totals period='day' %}
+            </div>
             {% endif %}
             {% endif %}
             {% if show_driver %}
@@ -378,7 +371,7 @@
             </h2>
 
             <!-- Итоговые карточки водителя -->
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+            <div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
                 <div class="bg-white border rounded-2xl p-4 shadow-sm">
                     <div class="text-xs text-gray-500 mb-1">{% trans "Доставок" %}</div>
                     <div class="text-2xl font-bold text-gray-800">{{ driver_totals.total_deliveries }}</div>
@@ -387,7 +380,7 @@
                     <div class="text-xs text-gray-500 mb-1">{% trans "Общий вес" %}</div>
                     <div class="text-2xl font-bold text-gray-800">{{ driver_totals.total_weight|floatformat:3 }} <span class="text-sm font-normal text-gray-500">{% trans "кг" %}</span></div>
                 </div>
-                <div class="bg-white border border-green-200 rounded-2xl p-4 shadow-sm">
+                <div class="col-span-2 md:col-span-1 bg-white border border-green-200 rounded-2xl p-4 shadow-sm">
                     <div class="text-xs text-gray-500 mb-1">{% trans "К выплате" %}</div>
                     <div class="text-2xl font-bold text-green-600">{{ driver_totals.total_earnings|floatformat:0 }} <span class="text-sm font-normal text-gray-500">₸</span></div>
                     <div class="text-xs text-gray-400">Ставка: {{ delivery_rate|floatformat:0 }} ₸/кг</div>
@@ -405,6 +398,7 @@
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-sm">
+                        {% if driver_groups %}
                         <thead>
                             <tr class="bg-gray-50 text-gray-600 border-b">
                                 <th class="px-4 py-3 text-left font-medium">{% trans "Дата" %}</th>
@@ -414,6 +408,7 @@
                                 <th class="px-4 py-3 text-right font-medium">{% trans "Сумма (₸)" %}</th>
                             </tr>
                         </thead>
+                        {% endif %}
                         <tbody class="divide-y divide-gray-100">
                             {% for group in driver_groups %}
                             <tr class="hover:bg-gray-50">

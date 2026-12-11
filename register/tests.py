@@ -301,3 +301,29 @@ class SuccessViewTest(TestCase):
     def test_success_page(self):
         response = self.client.get(reverse('success'))
         self.assertEqual(response.status_code, 200)
+
+    def test_success_message_is_one_line_and_button_fits_phone(self):
+        response = self.client.get(reverse('success'))
+        self.assertContains(response, 'Рассмотрим заявку за 24 часа и сообщим на почту.')
+        self.assertNotContains(response, 'Срок рассмотрения заявки')
+        self.assertNotContains(response, 'style="width: 400px;"')
+        self.assertContains(response, 'max-width: 400px')
+
+
+class LoginRegistrationHeadingsTest(TestCase):
+    """A/B-аудит: на входе нет «Авторизация»/«заполните форму ниже»,
+    крупный заголовок входа и регистрации на телефоне скрыт (его заменяет панель)."""
+
+    def test_login_heading(self):
+        response = self.client.get(reverse('login'))
+        self.assertContains(response, 'Вход клиента')
+        self.assertNotContains(response, 'mb-2">Авторизация')
+        self.assertNotContains(response, 'text-center">Авторизация</h1>')
+        self.assertNotContains(response, 'Заполните форму ниже, чтобы войти в свой аккаунт')
+        self.assertContains(response, '<h1 class="text-lg font-bold text-center">Вход</h1>')
+        self.assertContains(response, '<div class="hidden md:block text-center mb-12">')
+
+    def test_registration_heading_hidden_on_phone(self):
+        response = self.client.get(reverse('register'))
+        self.assertContains(response, 'Регистрация нового клиента')
+        self.assertContains(response, '<div class="hidden md:block text-center mb-12">')

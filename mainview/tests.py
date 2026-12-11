@@ -182,6 +182,60 @@ class NavGroupsTest(TestCase):
         self.assertContains(mobile, reverse('support_inbox'))
 
 
+class GuestPagesTrimTest(TestCase):
+    """A/B-аудит (пакет guest): убранные дубли и шум не возвращаются."""
+
+    def _points(self, n):
+        from register.models import PickupPoint
+        return [PickupPoint.objects.create(address=f'Улица {i}', premise_name='Ozon', working_hours='09:00 - 21:00')
+                for i in range(1, n + 1)]
+
+    def test_home_guest_without_eyebrows_and_weight_row(self):
+        resp = self.client.get(reverse('home'))
+        for text in ('КАЛЬКУЛЯТОР', 'F.A.Q', 'id="section-title"', 'ОБУЧЕНИЕ',
+                     'id="total-weight"', 'Напишите количество в кг', 'Быстро и надёжно'):
+            self.assertNotContains(resp, text, msg_prefix=text)
+        self.assertContains(resp, 'Вес, кг')
+        self.assertContains(resp, 'id="total-price"')
+        self.assertContains(resp, 'id="discount-amount"')
+        # Мобильная главная гостя: лого-блок убран, h1 остался (скрытый).
+        self.assertContains(resp, '<h1 class="sr-only">Inter Cargo')
+
+    def test_education_without_videos_subtitle(self):
+        resp = self.client.get(reverse('education'))
+        self.assertNotContains(resp, 'Обучающие видео по работе с сервисом')
+
+    def test_about_without_duplicate_heading(self):
+        resp = self.client.get(reverse('info_page', args=['about']))
+        self.assertNotContains(resp, 'О компании INTER CARGO')
+
+    def test_info_nav_marks_active_section(self):
+        resp = self.client.get(reverse('info_page', args=['payment']))
+        self.assertContains(resp, 'href="%s" aria-current="page"' % reverse('info_page', args=['payment']))
+        self.assertContains(resp, 'id="info-pages-nav"')
+
+    def test_footer_lists_three_pickup_points_for_guest(self):
+        points = self._points(5)
+        resp = self.client.get(reverse('info_page', args=['about']))
+        for pp in points[:3]:
+            self.assertContains(resp, str(pp))
+        for pp in points[3:]:
+            self.assertNotContains(resp, str(pp))
+        self.assertContains(resp, 'Смотреть все пункты', count=2)  # десктопный и мобильный подвал
+        self.assertContains(resp, reverse('info_page', args=['contacts']))
+
+    def test_mobile_menu_links_to_all_pickup_points_for_client(self):
+        from django.contrib.auth.models import User
+        from register.models import UserProfile
+        points = self._points(4)
+        client = User.objects.create_user('CLIENT0200', password='pw')
+        UserProfile.objects.create(user=client, pickup=points[0])
+        self.client.login(username='CLIENT0200', password='pw')
+        resp = self.client.get(reverse('mobile_menu'))
+        self.assertContains(resp, 'Все пункты выдачи')
+        self.assertNotContains(resp, str(points[3]))
+
+
 class DibuyerPartnerTextsTest(TestCase):
     """Di.Buyer — партнёрский сервис: оплату принимает партнёр на свои счета.
     В разделе «Инфо» он упоминается только при включённом сервисе (рубильник

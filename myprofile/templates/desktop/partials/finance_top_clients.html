@@ -1,0 +1,32 @@
+{% load i18n %}
+{# Топ клиентов финсводки. rows — _top_clients; highlight — 'weight' | 'amount' (колонка сортировки) #}
+<div class="overflow-x-auto">
+    <table class="w-full text-sm">
+        <thead>
+            <tr class="bg-gray-50 text-gray-600 border-b">
+                <th class="px-3 py-2 text-left font-medium w-8">#</th>
+                <th class="px-3 py-2 text-left font-medium">{% trans "Клиент" %}</th>
+                <th class="px-3 py-2 text-right font-medium">{% trans "Чеков" %}</th>
+                <th class="px-3 py-2 text-right font-medium {% if highlight == 'weight' %}text-gray-900{% endif %}">{% trans "Вес (кг)" %}</th>
+                <th class="px-3 py-2 text-right font-medium {% if highlight == 'amount' %}text-gray-900{% endif %}">{% trans "Сумма (₸)" %}</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100">
+            {% for row in rows %}
+            <tr class="hover:bg-gray-50">
+                <td class="px-3 py-2 text-gray-400">{{ forloop.counter }}</td>
+                <td class="px-3 py-2 text-gray-800">
+                    {% if row.owner__first_name or row.owner__last_name %}{{ row.owner__last_name }} {{ row.owner__first_name }} {% endif %}<span class="text-gray-400 text-xs">({{ row.owner__username }})</span>
+                </td>
+                <td class="px-3 py-2 text-right text-gray-700">{{ row.total_receipts }}</td>
+                <td class="px-3 py-2 text-right {% if highlight == 'weight' %}font-semibold text-gray-900{% else %}text-gray-700{% endif %}">{{ row.total_weight|floatformat:3 }}</td>
+                <td class="px-3 py-2 text-right {% if highlight == 'amount' %}font-semibold text-gray-900{% else %}text-gray-700{% endif %}">{{ row.total_amount|floatformat:0 }}</td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="5" class="px-4 py-6 text-center text-gray-500">{% trans "Нет данных за этот период" %}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
