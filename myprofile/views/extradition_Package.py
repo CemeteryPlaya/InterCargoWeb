@@ -9,6 +9,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from myprofile.models import Receipt, ExtraditionPackage
 from myprofile.receipt_pickup import receipt_pickup_key
+from myprofile.receipt_money import item_price_for_display, receipt_total
 
 from django.utils.translation import gettext as _
 from myprofile.views.utils import notify_in_user_language
@@ -27,16 +28,15 @@ def extradition_package_view(request):
         package_total = Decimal("0")
         receipts_data = []
         for receipt in pkg.receipts.all():
-            rate = receipt.price_per_kg if receipt.price_per_kg else Decimal("0")
             items_list = list(receipt.items.all())
             computed_weight = Decimal("0")
             for item in items_list:
                 weight = item.display_weight or Decimal("0")
-                item.computed_price = int((weight * rate).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+                item.computed_price = int(item_price_for_display(item))
                 computed_weight += weight
             receipt.items_list = items_list
             receipt.computed_weight = computed_weight
-            receipt.computed_price = int((computed_weight * rate).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+            receipt.computed_price = int(receipt_total(receipt))
             package_total += receipt.computed_price
             # PAYMENT COMMENTED OUT
             # if not receipt.is_paid:

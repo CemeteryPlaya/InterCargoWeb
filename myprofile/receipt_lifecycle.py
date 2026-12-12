@@ -24,6 +24,11 @@
 import logging
 from django.utils import timezone
 
+from myprofile.execution_validator import validate_execution
+from myprofile.execution_validator.receipt_contracts import (
+    RECEIPT_MONEY_CONTRACTS, remember_touched_receipts,
+)
+
 logger = logging.getLogger(__name__)
 
 
@@ -262,16 +267,25 @@ def accept_at_pvz(receipts, actor):
     )
 
 
-def issue_to_client(receipts, actor):
+# Контракты денег (WARNING) журналируют расхождения, не откатывая выдачу/вынос.
+# atomic=False: транзакцию открывают сами функции; лишний atomic вокруг них не нужен.
+# remember_touched_receipts запоминает чеки аргумента до вызова (исходный чек
+# detach_items после переноса из результата не виден).
+@validate_execution(pre=[remember_touched_receipts], post=RECEIPT_MONEY_CONTRACTS, atomic=False)
+def issue_to_client(receipts, actor, *, refund_overpaid=False):
     """
     (delivered_pvz | accepted_pvz | in_delivery) → claimed
     Выдача клиенту. Допускается из нескольких состояний:
     - accepted_pvz — стандартная выдача на ПВЗ
     - delivered_pvz — прямая выдача без приёмки на склад
     - in_delivery — выдача водителем при доставке на дом
-    """
-    from myprofile.models import Receipt
 
+    Деньги — через оплаты по позициям (receipt_money.settle_receipt): остаток
+    каждой позиции записывается как оплата «при выдаче». Переплата — сторно
+    (возврат клиенту наличными) только при refund_overpaid=True: его передаёт
+    экран выдачи пакета, где оператор видит «Вернуть клиенту». Иначе переплата
+    остаётся на позициях, чек — «Требует внимания». is_paid выводится из записей.
+    """
     receipt_list = list(receipts)
     if not receipt_list:
         return
@@ -279,21 +293,64 @@ def issue_to_client(receipts, actor):
     for receipt in receipt_list:
         validate_transition(receipt, 'claimed')
 
-    now = timezone.now()
-    Receipt.objects.filter(
-        id__in=[r.id for r in receipt_list]
-    ).update(
-        status='claimed',
-        is_paid=True,
-        paid_at=now,
-        is_claimed=True,
-        claimed_at=now,
-    )
+    _settle_and_claim(receipt_list, actor, refund_overpaid=refund_overpaid)
 
     logger.info(
         "issue_to_client: %d чеков → claimed, actor=%s",
         len(receipt_list), actor,
     )
+
+
+def force_issue(receipts, actor, *, refund_overpaid=False):
+    """Выдача клиенту без проверки перехода — запасная ветка после
+    ReceiptLifecycleError (чек в неожиданном статусе) и сервисная отметка
+    «Выдано». Деньги — так же, как в issue_to_client."""
+    receipt_list = list(receipts)
+    if not receipt_list:
+        return None
+    _settle_and_claim(receipt_list, actor, refund_overpaid=refund_overpaid)
+    logger.info(
+        "force_issue: %d чеков → claimed, actor=%s",
+        len(receipt_list), actor,
+    )
+    return None
+
+
+def _settle_and_claim(receipt_list, actor, *, refund_overpaid=False):
+    """Расчёт при выдаче + статус «выдан».
+
+    - Чек Inter Cargo с суммой > 0 — settle_receipt(method='on_issue',
+      refund_overpaid): невозвращённая переплата — «Требует внимания».
+    - Бесплатный чек Inter Cargo (сумма 0) и чек Di.Buyer — is_paid=True без
+      записей оплат, как раньше (Di.Buyer выдаётся только после отметки
+      партнёра об оплате — partner_issue_error; другого источника is_paid нет).
+
+    Чеки обрабатываются по возрастанию pk: параллельные выдачи с
+    пересекающимися чеками блокируют строки в одном порядке (без дедлоков).
+    """
+    from django.db import transaction
+    from myprofile.models import Receipt, ReceiptItemPayment
+    from myprofile.receipt_money import (
+        receipt_total, set_paid_flag_without_payments, settle_receipt,
+    )
+
+    created_by = actor if getattr(actor, 'pk', None) else None
+    now = timezone.now()
+    with transaction.atomic():
+        for receipt in sorted(receipt_list, key=lambda r: r.pk):
+            if receipt.source == Receipt.SOURCE_CARGO and receipt_total(receipt) > 0:
+                settle_receipt(receipt, method=ReceiptItemPayment.METHOD_ON_ISSUE,
+                               actor=created_by, refund_overpaid=refund_overpaid)
+            else:
+                set_paid_flag_without_payments(receipt, True)
+
+        Receipt.objects.filter(
+            id__in=[r.id for r in receipt_list]
+        ).update(
+            status='claimed',
+            is_claimed=True,
+            claimed_at=now,
+        )
 
 
 # ─────────────────────────────────────────────────────
@@ -334,6 +391,85 @@ def return_to_sorting(receipts, actor):
         "return_to_sorting: %d чеков → pending, actor=%s",
         len(receipt_list), actor,
     )
+
+
+@validate_execution(pre=[remember_touched_receipts], post=RECEIPT_MONEY_CONTRACTS, atomic=False)
+def detach_items(items, *, reason, actor):
+    """Выносит позиции недовезённых посылок из их чеков (spec §5.5).
+
+    Посылка не поехала со своим чеком (водитель не взял, на ПВЗ её нет):
+    - позиции группируются по исходному чеку; чек pending не меняется — позиция
+      уже в pending-чеке своего ключа;
+    - выносятся все позиции не-pending чека → чек целиком возвращается на
+      сортировку (return_to_sorting), пустой чек не создаётся. Для чека
+      in_delivery такой переход запрещён — ReceiptLifecycleError, ничего не меняется;
+    - иначе каждая позиция уходит в pending-чек ключа receipt_key(трек): старший
+      существующий или новый (номер и QR — при создании). item_rate/item_price не
+      меняются, оплаты (ReceiptItemPayment) едут с позицией. Позиция без трека
+      или владельца остаётся на месте.
+    Оба чека пересчитываются (Σ item_price) и получают refresh_paid_state.
+    Ограничение D4 здесь снято явно: из уехавшего чека позицию вынимать можно.
+
+    Возвращает {item_id: чек, где позиция теперь лежит}.
+    """
+    from collections import defaultdict
+
+    from django.db import transaction
+    from myprofile.models import Receipt
+    from myprofile.receipt_money import refresh_paid_state
+    from myprofile.receipt_pickup import move_item_to_pending_receipt, receipt_key
+    from myprofile.signals import _recalc_receipt_safe
+
+    by_receipt = defaultdict(dict)
+    for item in items:
+        by_receipt[item.receipt_id][item.pk] = item
+    result = {}
+    if not by_receipt:
+        return result
+
+    with transaction.atomic():
+        sources = list(Receipt.objects.select_for_update()
+                       .filter(pk__in=list(by_receipt)).order_by('pk'))
+        touched = set()
+        for receipt in sources:
+            group = by_receipt[receipt.pk]
+            if receipt.status == 'pending':
+                result.update((pk, receipt) for pk in group)
+                continue
+            if receipt.items.count() == len(group):
+                return_to_sorting([receipt], actor)
+                receipt.refresh_from_db()
+                result.update((pk, receipt) for pk in group)
+                logger.info(
+                    "detach_items: чек %s возвращён на сортировку целиком (%d поз.), "
+                    "причина: %s, actor=%s",
+                    receipt.receipt_number, len(group), reason, actor,
+                )
+                continue
+            for item in group.values():
+                track = item.track_code
+                if track is None or track.owner_id is None:
+                    result[item.pk] = receipt
+                    continue
+                date = receipt_key(track, default_date=receipt.created_at)[1]
+                target = move_item_to_pending_receipt(
+                    item, date, receipt.price_per_kg, exclude_ids=(receipt.pk,))
+                result[item.pk] = target
+                touched.update((receipt.pk, target.pk))
+                logger.info(
+                    "detach_items: позиция %s (%s) из чека %s → чек %s, причина: %s, actor=%s",
+                    item.pk, track.track_code, receipt.receipt_number,
+                    target.receipt_number, reason, actor,
+                )
+
+        # Исходный чек не пустеет (иначе — return_to_sorting выше), поэтому
+        # _recalc_receipt_safe не удаляет чек с оплаченными позициями.
+        for receipt in Receipt.objects.filter(pk__in=list(touched)).order_by('pk'):
+            _recalc_receipt_safe(receipt)
+            refresh_paid_state(receipt)
+
+        fresh = Receipt.objects.in_bulk({r.pk for r in result.values()})
+    return {item_pk: fresh[r.pk] for item_pk, r in result.items()}
 
 
 # ─────────────────────────────────────────────────────

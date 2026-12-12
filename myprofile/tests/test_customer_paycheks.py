@@ -1,8 +1,9 @@
 """Тесты клиентских чеков (customer_paycheks): список, генерация, печать, оплата."""
+import re
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -36,7 +37,8 @@ class CustomerPaychecksTests(TestCase):
             weight=Decimal(weight),
         )
         ReceiptItem.objects.create(receipt=receipt, track_code=track,
-                                   weight=Decimal(weight), item_rate=Decimal('1000'))
+                                   weight=Decimal(weight), item_rate=Decimal('1000'),
+                                   item_price=Decimal('2000'))
         return receipt
 
     def test_delivered_posts_renders_with_computed_fields(self):
@@ -83,3 +85,61 @@ class CustomerPaychecksTests(TestCase):
     def test_receipt_list_redirects(self):
         resp = self.client.get(reverse('receipt_list'))
         self.assertRedirects(resp, reverse('delivered_posts'))
+
+
+
+@override_settings(EPAY_ENABLED=True, FREEDOM_ENABLED=False)
+class ClientCardPaymentButtonTests(TestCase):
+    """Кнопка «Оплатить» в «Чеках» — только когда чек ушёл в доставку (spec §5.4)."""
+    HINT = 'Оплата станет доступна после отправки чека на ПВЗ.'
+
+    def setUp(self):
+        GlobalSettings.objects.create(price_per_kg=Decimal('1000'))
+        self.user = User.objects.create_user(username='CLIPAY', password='p')
+        self.client.login(username='CLIPAY', password='p')
+        self.receipt = Receipt.objects.create(
+            owner=self.user, total_weight=Decimal('2.000'), total_price=Decimal('2000'),
+            price_per_kg=Decimal('1000'))
+        self.item = ReceiptItem.objects.create(
+            receipt=self.receipt, track_code_str='PAYBTN1', weight=Decimal('2.000'),
+            item_rate=Decimal('1000'), item_price=Decimal('2000'))
+        self.pay_url = reverse('payment_choose', args=[self.receipt.id])
+
+    def _set_status(self, status):
+        Receipt.objects.filter(pk=self.receipt.pk).update(status=status)
+
+    def _amount_to_pay(self, resp):
+        """Цифры суммы в строке «К оплате: … ₸»."""
+        html = resp.content.decode()
+        start = html.index('К оплате')
+        fragment = re.sub(r'<[^>]+>', '', html[start:html.index('₸', start)])
+        return ''.join(ch for ch in fragment if ch.isdigit())
+
+    def test_pending_receipt_has_no_pay_link(self):
+        resp = self.client.get(reverse('delivered_posts'))
+        self.assertNotContains(resp, self.pay_url)
+        self.assertContains(resp, self.HINT)
+
+    def test_in_delivery_receipt_has_pay_link(self):
+        self._set_status('in_delivery')
+        resp = self.client.get(reverse('delivered_posts'))
+        self.assertContains(resp, self.pay_url)
+        self.assertNotContains(resp, self.HINT)
+
+    def test_claimed_receipt_has_no_pay_block(self):
+        self._set_status('claimed')
+        resp = self.client.get(reverse('delivered_posts'))
+        self.assertNotContains(resp, self.pay_url)
+        self.assertNotContains(resp, self.HINT)
+
+    def test_amount_to_pay_is_amount_due_after_partial_payment(self):
+        from myprofile.models import ReceiptItemPayment
+        from myprofile.receipt_money import record_payment
+        record_payment([(self.item, Decimal('500'))], method=ReceiptItemPayment.METHOD_MANUAL, note='t')
+        self._set_status('in_delivery')
+        resp = self.client.get(reverse('delivered_posts'))
+        shown = resp.context['receipts'][0]
+        self.assertEqual(shown.computed_price, Decimal('2000'))  # сумма чека — без изменений
+        self.assertEqual(shown.amount_due, Decimal('1500'))
+        self.assertEqual(self._amount_to_pay(resp), '1500')
+        self.assertContains(resp, self.pay_url)

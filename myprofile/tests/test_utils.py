@@ -58,7 +58,7 @@ class UserDiscountTests(TestCase):
         )
         self.assertEqual(utils.get_user_discount(self.user), Decimal('300'))
 
-    def test_expired_temp_discount_is_cleaned_and_ignored(self):
+    def test_expired_temp_discount_is_ignored(self):
         d = CustomerDiscount.objects.create(
             user=self.user, amount_per_kg=Decimal('500'), is_temporary=True,
         )
@@ -68,15 +68,16 @@ class UserDiscountTests(TestCase):
         )
         result = utils.get_user_discount(self.user)
         self.assertEqual(result, Decimal('0'))
-        self.assertFalse(CustomerDiscount.objects.filter(pk=d.pk).exists())
+        self.assertTrue(CustomerDiscount.objects.filter(pk=d.pk).exists())
 
     def test_cleanup_keeps_constant_discounts(self):
         const = CustomerDiscount.objects.create(user=self.user, amount_per_kg=Decimal('50'))
         CustomerDiscount.objects.filter(pk=const.pk).update(
             created_at=timezone.now() - timedelta(days=5),
         )
-        utils.cleanup_expired_temp_discounts()
-        self.assertTrue(CustomerDiscount.objects.filter(pk=const.pk).exists())
+        utils.deactivate_expired_temp_discounts()
+        const.refresh_from_db()
+        self.assertTrue(const.active)
 
 
 class RoundPriceTests(TestCase):

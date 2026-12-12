@@ -130,6 +130,89 @@ class WarehouseIssueTests(WarehouseBase):
         self.assertEqual(receipt.attention_reason, 'Возвращено со склада ПВЗ')
 
 
+class WarehouseIssueMoneyTests(WarehouseBase):
+    """Склад ПВЗ: оператор видит «К оплате»; выдача не пишет возврат наличными —
+    переплата остаётся, чек «Требует внимания» (чек всё равно выдан)."""
+
+    def setUp(self):
+        self.client = Client()
+        self.client.login(username='whw', password='p')
+
+    def _priced_cell(self, price='2000', paid='0'):
+        from myprofile.models import ReceiptItemPayment
+        from myprofile.receipt_money import record_payment
+        cell, track, receipt = self._cell_with_track()
+        item = receipt.items.get()
+        ReceiptItem.objects.filter(pk=item.pk).update(item_price=Decimal(price))
+        if Decimal(paid):
+            record_payment([(item, Decimal(paid))], method=ReceiptItemPayment.METHOD_CARD)
+        return cell, track, receipt, item
+
+    def test_page_shows_amount_due(self):
+        self._priced_cell(paid='1500')
+        html = self.client.get(reverse('warehouse')).content.decode()
+        self.assertIn('К оплате: 500 тг', html)
+        self.assertIn('data-amount-due="500"', html)
+        self.assertIn('Оплачено картой: 1500 тг', html)
+
+    def test_issue_keeps_overpaid_and_flags_attention(self):
+        from myprofile.models import ReceiptItemPayment
+        cell, track, receipt, item = self._priced_cell(price='2000', paid='2500')
+
+        self.client.post(reverse('warehouse_issue_to_client'), {'cell_id': cell.id})
+
+        self.assertFalse(ReceiptItemPayment.objects.filter(amount__lt=0).exists())
+        receipt.refresh_from_db()
+        self.assertEqual(receipt.status, 'claimed')
+        self.assertTrue(receipt.needs_attention)
+        self.assertEqual(receipt.attention_reason, 'Переплата 500 ₸ — вернуть клиенту')
+
+    def _rendered_js(self):
+        """(onclick-тела, inline-скрипты) отрендеренной страницы склада."""
+        import html as html_lib
+        import re
+        self._priced_cell(paid='1500')
+        page = self.client.get(reverse('warehouse')).content.decode()
+        onclicks = [html_lib.unescape(m) for m in re.findall(r'onclick="([^"]*)"', page)]
+        scripts = [m for m in re.findall(r'<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>', page, re.S)]
+        return onclicks, scripts
+
+    def test_issue_confirms_are_single_line_js(self):
+        """Строка в confirm(...) без «сырого» перевода строки — иначе SyntaxError:
+        onclick не компилируется (форма уходит без подтверждения), а весь
+        inline-скрипт (быстрая выдача, ячейки) перестаёт работать."""
+        onclicks, scripts = self._rendered_js()
+        issue = [o for o in onclicks if 'Подтвердить выдачу клиенту' in o]
+        self.assertEqual(len(issue), 1)
+        self.assertRegex(issue[0], r"\Areturn confirm\('[^\n]*'\)\Z")
+        self.assertIn('К оплате: 500 тг', issue[0])
+        quick = [s for s in scripts if 'quick-issue-btn' in s]
+        self.assertEqual(len(quick), 1)
+        self.assertRegex(quick[0], r"confirm\('Быстрая выдача чека '[^\n]*\+ dueText\)\)")
+
+    def test_rendered_js_compiles(self):
+        """node --check по отрендеренным onclick и inline-скриптам (если есть node)."""
+        import os
+        import shutil
+        import subprocess
+        import tempfile
+        import unittest
+        node = shutil.which('node')
+        if not node:
+            raise unittest.SkipTest('node не установлен')
+        onclicks, scripts = self._rendered_js()
+        sources = [f'function _h() {{ {o} }}' for o in onclicks] + scripts
+        for src in sources:
+            with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False, encoding='utf-8') as fh:
+                fh.write(src)
+            try:
+                proc = subprocess.run([node, '--check', fh.name], capture_output=True, text=True,
+                                      encoding='utf-8')
+            finally:
+                os.unlink(fh.name)
+            self.assertEqual(proc.returncode, 0, proc.stderr + '\n' + src[:500])
+
+
 class UpdateCellNumberTests(WarehouseBase):
     def setUp(self):
         self.client = Client()

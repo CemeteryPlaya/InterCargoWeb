@@ -3,7 +3,8 @@ from django.views.decorators.http import require_POST
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from myprofile.models import Receipt
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
+from myprofile.receipt_money import amount_due, item_price_for_display, receipt_total
 from myprofile.views.utils import get_user_discount, get_global_price_per_kg, create_receipts_for_user
 from register.models import UserProfile
 from django.utils.translation import gettext as _
@@ -29,6 +30,7 @@ def delivered_trackcodes_by_date(request):
     from myprofile.partner_receipts import unpaid_partner_receipts
     partner_unpaid = {r.id for r in unpaid_partner_receipts(list(receipts))}
 
+    from payments.services import ONLINE_PAYABLE_STATUSES
     for receipt in receipts:
         receipt.has_partner_items = receipt.id in partner_receipt_ids
         receipt.is_partner = receipt.source == Receipt.SOURCE_DIBUYER
@@ -45,22 +47,22 @@ def delivered_trackcodes_by_date(request):
             else:
                 receipt_rate = effective_rate
 
-        # Цена позиции — из сохранённого item_price (учитывает индивидуальные тарифы,
-        # включая товары Di.Buyer). Для старых строк без цены — пересчёт по тарифу чека.
+        # Цена позиции — из сохранённого item_price (единый источник, receipt_money);
+        # тариф receipt_rate нужен только для показа у позиций без item_rate.
         computed_weight = Decimal("0")
-        computed_price = Decimal("0")
         for item in receipt.items_list:
             weight = item.display_weight or Decimal("0")
-            if item.item_price:
-                item.price = item.item_price
-            else:
-                item.price = (weight * receipt_rate).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+            item.price = item_price_for_display(item)
             item.rate = item.item_rate or receipt_rate
             computed_weight += weight
-            computed_price += item.price
 
         receipt.computed_weight = computed_weight
-        receipt.computed_price = computed_price
+        receipt.computed_price = receipt_total(receipt)
+        # Онлайн-оплата: «К оплате» — остаток по позициям; кнопка — только когда
+        # чек ушёл в доставку, в pending — подсказка (payments.card_payment_blocker).
+        receipt.amount_due = amount_due(receipt)
+        receipt.online_payable = receipt.status in ONLINE_PAYABLE_STATUSES
+        receipt.awaiting_dispatch = receipt.status == 'pending'
 
     # Ссылка на оплату из ПВЗ пользователя
     payment_link = None
@@ -135,10 +137,7 @@ def print_receipt(request, receipt_id):
     total_price = Decimal("0")
     for item in receipt.items.select_related('track_code').all():
         weight = item.display_weight or Decimal("0")
-        if item.item_price:
-            price = item.item_price
-        else:
-            price = (weight * receipt_rate).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        price = item_price_for_display(item)
         items.append({
             'track_code': item.display_track_code,
             'weight': weight,

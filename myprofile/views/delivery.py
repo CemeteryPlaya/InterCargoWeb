@@ -20,10 +20,23 @@ from myprofile.views.utils import notify_receipt_claimed_telegram, notify_in_use
 from myprofile.partner_receipts import partner_issue_error
 from myprofile.receipt_lifecycle import (
     take_into_delivery, complete_delivery_to_pvz, issue_to_client,
-    get_receipts_for_tracks, ReceiptLifecycleError,
+    get_receipts_for_tracks, ReceiptLifecycleError, force_issue, detach_items,
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _detach_untaken_items(receipts, actor):
+    """Позиции чеков, ушедших в доставку, чьи посылки водитель не взял (трек
+    остался 'delivered'), выносятся в pending-чек своего ключа вместе с оплатами
+    (spec §5.5) — уехавший чек содержит только то, что реально едет."""
+    untaken = list(
+        ReceiptItem.objects
+        .filter(receipt__in=receipts, track_code__status='delivered')
+        .select_related('track_code__owner__userprofile__pickup', 'track_code__delivery_pickup')
+    )
+    if untaken:
+        detach_items(untaken, reason='Не взято в доставку', actor=actor)
 
 
 from myprofile.permissions import is_driver as _is_driver_perm, role_grants
@@ -308,7 +321,10 @@ def take_delivery(request):
                 )
                 if delivery_receipts:
                     try:
-                        take_into_delivery(delivery_receipts, history, request.user)
+                        # Одна транзакция: сбой выноса откатывает и взятие в доставку
+                        with transaction.atomic():
+                            take_into_delivery(delivery_receipts, history, request.user)
+                            _detach_untaken_items(delivery_receipts, request.user)
                     except ReceiptLifecycleError as e:
                         logger.warning("take_delivery lifecycle: %s", e)
 
@@ -358,7 +374,10 @@ def take_delivery(request):
                 )
                 if home_receipts:
                     try:
-                        take_into_delivery(home_receipts, history, request.user)
+                        # Одна транзакция: сбой выноса откатывает и взятие в доставку
+                        with transaction.atomic():
+                            take_into_delivery(home_receipts, history, request.user)
+                            _detach_untaken_items(home_receipts, request.user)
                     except ReceiptLifecycleError as e:
                         logger.warning("take_delivery (home) lifecycle: %s", e)
 
@@ -610,13 +629,8 @@ def driver_issue(request):
             issue_to_client(receipts, request.user)
         except ReceiptLifecycleError as e:
             logger.warning("driver_issue lifecycle: %s", e)
-            # Fallback: обновляем напрямую для чеков в неожиданном статусе
-            Receipt.objects.filter(
-                id__in=[r.id for r in receipts]
-            ).update(
-                status='claimed', is_paid=True, paid_at=now,
-                is_claimed=True, claimed_at=now,
-            )
+            # Fallback: чеки в неожиданном статусе — выдача без проверки перехода
+            force_issue(receipts, request.user)
 
         for receipt in receipts:
             receipt.refresh_from_db()

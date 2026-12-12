@@ -95,6 +95,59 @@ class TrackSignalRelocationTests(Base):
         self.assertEqual(self._codes(foreign), ["B2"])
 
 
+class TrackSignalRelocationPaidStateTests(Base):
+    """Перенос позиции сигналом (смена владельца/даты) пересчитывает is_paid
+    обоих чеков — флаг не расходится с остатком к оплате."""
+
+    def _pay(self, track):
+        from myprofile.models import ReceiptItemPayment
+        from myprofile.receipt_money import record_payment
+        record_payment([(ReceiptItem.objects.get(track_code=track), Decimal("1000"))],
+                       method=ReceiptItemPayment.METHOD_CARD)
+
+    def test_source_becomes_paid_when_its_unpaid_item_leaves(self):
+        paid, unpaid = self._track("P1", self.u1), self._track("U1", self.u1)
+        source = self._receipt(self.u1, self.pp_a, [paid, unpaid])
+        self._pay(paid)
+        source.refresh_from_db()
+        self.assertFalse(source.is_paid)
+
+        unpaid.delivered_date = D2
+        unpaid.save()
+
+        source.refresh_from_db()
+        self.assertNotEqual(self._receipt_of(unpaid).pk, source.pk)
+        self.assertTrue(source.is_paid)
+        self.assertIsNotNone(source.paid_at)
+
+    def test_target_becomes_unpaid_when_unpaid_item_arrives(self):
+        target_track = self._track("X1", self.u1, date=D2)
+        target = self._receipt(self.u1, self.pp_a, [target_track], date=D2)
+        self._pay(target_track)
+        target.refresh_from_db()
+        self.assertTrue(target.is_paid)
+        moving = self._track("T1", self.u1)
+        self._receipt(self.u1, self.pp_a, [moving, self._track("T2", self.u1)])
+
+        moving.delivered_date = D2
+        moving.save()
+
+        target.refresh_from_db()
+        self.assertEqual(self._receipt_of(moving).pk, target.pk)
+        self.assertFalse(target.is_paid)
+        self.assertIsNone(target.paid_at)
+
+    def test_emptied_source_is_deleted_without_error(self):
+        t = self._track("T1", self.u1)
+        source = self._receipt(self.u1, self.pp_a, [t])
+
+        t.delivered_date = D2
+        t.save()
+
+        self.assertFalse(Receipt.objects.filter(pk=source.pk).exists())
+        self.assertFalse(self._receipt_of(t).is_paid)
+
+
 class RescheduleRelocationTests(Base):
     def setUp(self):
         super().setUp()
@@ -283,3 +336,55 @@ class NormalizeReceiptsTests(Base):
 
         self.assertFalse(Receipt.objects.filter(pk=newer.pk).exists())
         self.assertEqual(self._codes(older), ["T1", "T2"])
+
+
+class NormalizePaidStateTests(Base):
+    """Нормализация переносит позиции с оплатами — is_paid чеков выводится заново
+    (центральный пересчёт _recalc_receipt вызывает refresh_paid_state)."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.login(username="op", password="p")
+
+    def _normalize(self, date=D):
+        resp = self.client.post(reverse("service_normalize_receipts"), {"date": date.isoformat()})
+        self.assertEqual(resp.status_code, 302)
+
+    def _pay(self, track):
+        from myprofile.models import ReceiptItemPayment
+        from myprofile.receipt_money import record_payment
+        record_payment([(ReceiptItem.objects.get(track_code=track), Decimal("1000"))],
+                       method=ReceiptItemPayment.METHOD_CARD)
+
+    def test_merge_paid_and_unpaid_receipts_is_unpaid_with_due(self):
+        from myprofile.receipt_money import amount_due
+        t1, t2 = self._track("T1", self.u1), self._track("T2", self.u1)
+        older = self._receipt(self.u1, self.pp_a, [t1])
+        self._receipt(self.u1, self.pp_a, [t2])
+        self._pay(t1)
+        older.refresh_from_db()
+        self.assertTrue(older.is_paid)
+
+        self._normalize()
+
+        older.refresh_from_db()
+        self.assertEqual(self._codes(older), ["T1", "T2"])
+        self.assertFalse(older.is_paid)
+        self.assertIsNone(older.paid_at)
+        self.assertEqual(amount_due(older), Decimal("1000"))
+
+    def test_split_unpaid_foreign_item_leaves_source_paid(self):
+        from myprofile.receipt_money import amount_due
+        t1, tf = self._track("T1", self.u1), self._track("TF", self.u1, date=D2)
+        source = self._receipt(self.u1, self.pp_a, [t1, tf])
+        self._pay(t1)
+        source.refresh_from_db()
+        self.assertFalse(source.is_paid)
+
+        self._normalize()
+
+        source.refresh_from_db()
+        self.assertEqual(self._codes(source), ["T1"])
+        self.assertTrue(source.is_paid)
+        self.assertEqual(amount_due(source), Decimal("0"))
+        self.assertFalse(self._receipt_of(tf).is_paid)

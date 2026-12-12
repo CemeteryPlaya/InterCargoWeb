@@ -95,6 +95,14 @@ def pay_receipt(request, receipt_id):
     if _amount_changed(request, receipt):
         messages.warning(request, _('Сумма чека изменилась — проверьте новую сумму и оплатите ещё раз.'))
         return back
+    # Прошлая попытка могла уже списать или заблокировать деньги — вторую не начинаем.
+    existing = services.settle_open_attempts(receipt)
+    if existing is not None:
+        if existing.status == EpayPayment.STATUS_PAID:
+            messages.info(request, _('Чек уже оплачен.'))
+        else:
+            messages.info(request, _('Предыдущая оплата ещё обрабатывается банком.'))
+        return back
 
     if provider == providers.FREEDOM:
         return _pay_freedom(request, receipt)

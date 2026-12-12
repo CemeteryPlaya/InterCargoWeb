@@ -21,6 +21,9 @@ document.addEventListener('DOMContentLoaded', function () {
     var receiptsContainer = document.getElementById('receiptsContainer');
     var packageTotalBlock = document.getElementById('packageTotalBlock');
     var packageTotalEl = document.getElementById('packageTotal');
+    var packageDueEl = document.getElementById('packageDue');
+    var packageRefundEl = document.getElementById('packageRefund');
+    var packageRefundRow = document.getElementById('packageRefundRow');
 
     var currentBarcode = '';
     var currentReceipts = []; // храним данные чеков для QR-верификации
@@ -516,7 +519,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
-    function performSearch() {
+    function performSearch(keepMessages) {
         var barcode = ScanNormalize.normalize(barcodeInput.value);
         if (!barcode) {
             showMessage(_ei18n.enterQr || 'Введите QR-код');
@@ -532,7 +535,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 return response.json();
             })
             .then(function (data) {
-                messagesContainer.innerHTML = '';
+                if (keepMessages !== true) messagesContainer.innerHTML = '';
                 currentBarcode = data.barcode;
                 currentReceipts = data.receipts || [];
                 infoOwner.textContent = data.owner_full_name
@@ -559,6 +562,12 @@ document.addEventListener('DOMContentLoaded', function () {
                     packageTotalEl.textContent = data.package_total;
                     packageTotalBlock.classList.remove('hidden');
                 }
+                // Расчёт при выдаче: к оплате / вернуть клиенту (переплата)
+                if (packageDueEl) packageDueEl.textContent = data.package_due || 0;
+                if (packageRefundEl && packageRefundRow) {
+                    packageRefundEl.textContent = data.package_refund || 0;
+                    packageRefundRow.classList.toggle('hidden', !(data.package_refund > 0));
+                }
                 packageInfo.classList.remove('hidden');
                 // «Очистить» нужна только когда пакет найден
                 clearBtn.classList.remove('hidden');
@@ -574,6 +583,30 @@ document.addEventListener('DOMContentLoaded', function () {
             });
     }
 
+    // ==================== «Посылки нет» ====================
+    var missingModal = document.getElementById('missing-item-modal');
+
+    function openMissingModal(track) {
+        if (!missingModal) return;
+        document.getElementById('missing-track-id').value = track.track_id;
+        document.getElementById('missing-track-code').textContent = track.track_code;
+        // После отметки вернуться к этому же пакету
+        var next = document.getElementById('missing-next');
+        next.value = window.location.pathname + '?barcode=' + encodeURIComponent(currentBarcode);
+        var paidRow = document.getElementById('missing-paid-row');
+        var paidNow = document.getElementById('missing-paid-now');
+        paidNow.checked = false;
+        document.getElementById('missing-due').textContent = track.due || 0;
+        paidRow.classList.toggle('hidden', !(track.due > 0));
+        missingModal.classList.remove('hidden');
+    }
+
+    if (missingModal) {
+        missingModal.querySelectorAll('.missing-close').forEach(function (btn) {
+            btn.addEventListener('click', function () { missingModal.classList.add('hidden'); });
+        });
+    }
+
     function renderReceipts(receipts) {
         receiptsContainer.innerHTML = '';
 
@@ -587,7 +620,7 @@ document.addEventListener('DOMContentLoaded', function () {
             header.className = 'flex items-center justify-between px-4 py-3 bg-gray-100 cursor-pointer hover:bg-gray-200 transition';
 
             var headerLeft = document.createElement('div');
-            headerLeft.className = 'flex items-center gap-3';
+            headerLeft.className = 'flex flex-wrap items-center gap-3';
 
             var chevron = document.createElement('i');
             chevron.className = 'ri-arrow-down-s-line text-gray-500 transition-transform';
@@ -603,6 +636,35 @@ document.addEventListener('DOMContentLoaded', function () {
             headerLeft.appendChild(chevron);
             headerLeft.appendChild(title);
             headerLeft.appendChild(weightInfo);
+
+            // Деньги при выдаче: оплачено картой, к оплате, вернуть клиенту
+            var cur = ' ' + (_ei18n.currency || 'тг');
+            var money = document.createElement('span');
+            money.className = 'text-xs flex flex-wrap gap-x-3';
+            if (receipt.paid_card > 0) {
+                var paidCard = document.createElement('span');
+                paidCard.className = 'text-green-700';
+                paidCard.textContent = (_ei18n.paidCard || 'Оплачено картой:') + ' ' + receipt.paid_card + cur;
+                money.appendChild(paidCard);
+            }
+            var due = document.createElement('span');
+            due.className = 'font-semibold text-gray-900';
+            due.textContent = (_ei18n.due || 'К оплате:') + ' ' + (receipt.due || 0) + cur;
+            money.appendChild(due);
+            if (receipt.refund > 0) {
+                var refund = document.createElement('span');
+                refund.className = 'font-semibold text-red-600';
+                refund.textContent = (_ei18n.refund || 'Вернуть клиенту:') + ' ' + receipt.refund + cur;
+                money.appendChild(refund);
+            }
+            // Переплата картой с расхождением — возвращает банк, не наличные ПВЗ
+            if (receipt.bank_refund > 0) {
+                var bankRefund = document.createElement('span');
+                bankRefund.className = 'font-semibold text-orange-600';
+                bankRefund.textContent = _ei18n.bankRefund || 'Переплата картой — вернуть через банк';
+                money.appendChild(bankRefund);
+            }
+            headerLeft.appendChild(money);
 
             /* PAYMENT COMMENTED OUT: payment badge removed from receipt header */
             header.appendChild(headerLeft);
@@ -623,7 +685,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 var headRow = document.createElement('tr');
                 headRow.className = 'bg-gray-200 text-gray-700';
 
-                ['#', 'Трек-код', 'Вес (кг)', 'Стоимость (тг)'].forEach(function (text, i) {
+                // «Посылки нет» — у треков, которые можно вынести перед выдачей
+                var hasMissingAction = receipt.tracks.some(function (t) { return !!t.track_id; });
+                var headers = ['#', 'Трек-код', 'Вес (кг)', 'Стоимость (тг)'];
+                if (hasMissingAction) headers.push(_ei18n.actions || 'Действия');
+                headers.forEach(function (text, i) {
                     var th = document.createElement('th');
                     th.className = 'border border-gray-300 px-3 py-2 ' + (i >= 2 ? 'text-right' : 'text-left');
                     th.textContent = text;
@@ -654,11 +720,34 @@ document.addEventListener('DOMContentLoaded', function () {
                     var td4 = document.createElement('td');
                     td4.className = cellClass + ' text-right';
                     td4.textContent = t.price;
+                    // Оплачено ранее (картой / до переноса позиции) — spec §5.5
+                    if (t.paid > 0) {
+                        var paidNote = document.createElement('div');
+                        paidNote.className = 'text-xs text-green-700';
+                        paidNote.textContent = (t.paid >= t.price && t.price > 0)
+                            ? (_ei18n.paid || 'Оплачено')
+                            : (_ei18n.paidEarlier || 'Оплачено ранее') + ' ' + t.paid + cur;
+                        td4.appendChild(paidNote);
+                    }
 
                     tr.appendChild(td1);
                     tr.appendChild(td2);
                     tr.appendChild(td3);
                     tr.appendChild(td4);
+                    if (hasMissingAction) {
+                        var td5 = document.createElement('td');
+                        td5.className = cellClass + ' text-right';
+                        if (t.track_id) {
+                            var missingBtn = document.createElement('button');
+                            missingBtn.type = 'button';
+                            missingBtn.className = 'inline-flex items-center gap-1 bg-orange-500 text-white px-2 py-1 rounded-lg hover:bg-orange-600 transition text-xs font-medium whitespace-nowrap';
+                            missingBtn.innerHTML = '<i class="ri-error-warning-line"></i> ';
+                            missingBtn.appendChild(document.createTextNode(_ei18n.missingBtn || 'Посылки нет'));
+                            missingBtn.addEventListener('click', function () { openMissingModal(t); });
+                            td5.appendChild(missingBtn);
+                        }
+                        tr.appendChild(td5);
+                    }
                     tbody.appendChild(tr);
                 });
 
@@ -687,6 +776,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 footRow.appendChild(fc2);
                 footRow.appendChild(fc3);
                 footRow.appendChild(fc4);
+                if (hasMissingAction) {
+                    var fc5 = document.createElement('td');
+                    fc5.className = 'border border-gray-300 px-3 py-2';
+                    footRow.appendChild(fc5);
+                }
                 tfoot.appendChild(footRow);
                 table.appendChild(tfoot);
 
@@ -839,6 +933,13 @@ document.addEventListener('DOMContentLoaded', function () {
     // Initial load + auto-refresh every 30s
     loadSessions();
     setInterval(loadSessions, 30000);
+
+    // Возврат после «Посылки нет» (?barcode=…): снова открываем пакет, сообщение сервера оставляем
+    var initialBarcode = new URLSearchParams(window.location.search).get('barcode');
+    if (initialBarcode) {
+        barcodeInput.value = initialBarcode;
+        performSearch(true);
+    }
 
     // ==================== END Sessions ====================
 

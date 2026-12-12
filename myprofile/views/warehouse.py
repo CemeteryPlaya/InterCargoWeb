@@ -16,9 +16,11 @@ from register.models import UserProfile, PickupPoint
 from myprofile.views.utils import notify_receipt_claimed_telegram, notify_in_user_language
 from django.utils.translation import gettext as _
 from myprofile.partner_receipts import partner_issue_error
+from myprofile.models import ReceiptItemPayment
+from myprofile.receipt_money import amount_due, paid_by_method
 from myprofile.receipt_lifecycle import (
     issue_to_client as lifecycle_issue, return_to_sorting as lifecycle_return,
-    ReceiptLifecycleError,
+    ReceiptLifecycleError, force_issue,
 )
 
 import logging
@@ -119,6 +121,9 @@ def warehouse_view(request):
                     'tracks': group['tracks'],
                     'total_weight': group['total_weight'],
                     'track_count': len(group['tracks']),
+                    # К оплате при выдаче — остаток по позициям (оплаты по позициям)
+                    'amount_due': int(amount_due(group['receipt'])),
+                    'paid_card': int(paid_by_method(group['receipt'], ReceiptItemPayment.METHOD_CARD)),
                 })
 
             # Треки без чеков — отдельная подячейка
@@ -144,6 +149,7 @@ def warehouse_view(request):
                 'tracks': tracks_list,
                 'total_weight': sum(float(t.weight or 0) for t in tracks_list),
                 'track_count': len(tracks_list),
+                'amount_due': sum(sub.get('amount_due', 0) for sub in sub_cells),
                 'sub_cells': sub_cells,
                 'has_pending_return': has_pending_return,
             })
@@ -249,13 +255,7 @@ def warehouse_issue_to_client(request):
             lifecycle_issue(receipts, request.user)
         except ReceiptLifecycleError as e:
             logger.warning("warehouse_issue lifecycle: %s", e)
-            now = timezone.now()
-            Receipt.objects.filter(
-                id__in=[r.id for r in receipts]
-            ).update(
-                status='claimed', is_paid=True, paid_at=now,
-                is_claimed=True, claimed_at=now,
-            )
+            force_issue(receipts, request.user)
 
         for receipt in receipts:
             receipt.refresh_from_db()

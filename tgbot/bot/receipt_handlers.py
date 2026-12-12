@@ -48,9 +48,10 @@ async def show_my_receipts(message: Message):
     site_url = getattr(django_settings, 'TELEGRAM_SITE_URL', '')
 
     for r in receipts:
-        # Чек партнёра Di.Buyer оплачивается партнёру — кнопки оплаты Inter Cargo нет
-        pay_link = None if r.get('partner') else (
-            r.get('payment_link') or f"{site_url}/profile/pay-receipt/{r['id']}/")
+        # Кнопка оплаты — только когда есть что платить и оплата открыта (чек ушёл
+        # в доставку). Чек партнёра Di.Buyer оплачивается партнёру — кнопки нет.
+        pay_link = (r.get('payment_link') or f"{site_url}/profile/pay-receipt/{r['id']}/"
+                    ) if r.get('payable') else None
         msg_text, kb = await sync_to_async(_build_receipt_message)(lang, r, pay_link)
 
         try:
@@ -85,7 +86,7 @@ def _build_receipt_message(lang, r, pay_link):
             "",
             ((_("💰 Оплата: <b>партнёру Di.Buyer</b>") if r.get('partner_public')
               else _("💰 Оплата: <b>отдельно</b>")) if r.get('partner')
-             else _("💰 Сумма к оплате: <b>{price} ₸</b>").format(price=r['total_price'])),
+             else _("💰 Сумма к оплате: <b>{price} ₸</b>").format(price=r['amount_due'])),
             "",
             _("📍 Пункт выдачи: <b>{pickup}</b>").format(pickup=pickup_label),
         ]
@@ -104,6 +105,8 @@ def _build_receipt_message(lang, r, pay_link):
 def _get_user_receipts(user_id):
     """Получить чеки пользователя с данными о товарах."""
     from myprofile.models import Receipt
+    from myprofile.receipt_money import amount_due
+    from payments.services import ONLINE_PAYABLE_STATUSES
     from decimal import Decimal
 
     receipts = (
@@ -151,12 +154,18 @@ def _get_user_receipts(user_id):
             price = int(receipt.total_price) if receipt.total_price is not None else 0
         except (ValueError, TypeError):
             price = 0
+        partner = receipt.source == receipt.SOURCE_DIBUYER
+        # К оплате — остаток по позициям (оплаченное картой/ранее не берётся повторно)
+        due = int(amount_due(receipt))
 
         result.append({
             'id': receipt.id,
             'receipt_number': receipt.receipt_number,
             'total_price': price,
-            'partner': receipt.source == receipt.SOURCE_DIBUYER,
+            'amount_due': due,
+            'payable': (not partner and due > 0
+                        and receipt.status in ONLINE_PAYABLE_STATUSES),
+            'partner': partner,
             'partner_public': partner_public,
             'total_weight': float(total_weight),
             'items_count': len(items),

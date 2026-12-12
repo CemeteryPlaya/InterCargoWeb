@@ -135,6 +135,35 @@
                                             {% endif %}
                                         </div>
                                     </div>
+                                    {% if can_mark_missing and client.missing_candidates %}
+                                    <!-- «Посылки нет»: трек возвращается на сортировку, позиция с оплатой — в новый чек -->
+                                    {% trans "Посылки нет на ПВЗ? Трек вернётся на сортировочный склад, позиция с оплатой перейдёт в новый чек клиента." as missing_confirm %}
+                                    <div class="px-5 pb-3 -mt-1">
+                                        <div class="rounded-lg border border-gray-200 divide-y divide-gray-100">
+                                            {% for track in client.missing_candidates %}
+                                            <div class="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+                                                <div class="flex items-center gap-2 min-w-0">
+                                                    <span class="font-mono text-xs text-gray-800">{{ track.code }}</span>
+                                                    <span class="text-xs text-gray-400">{{ track.receipt_number }}</span>
+                                                    {% if track.not_accepted %}
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-700">{% trans "не принят" %}</span>
+                                                    {% endif %}
+                                                </div>
+                                                <form method="post" action="{% url 'mark_items_missing' %}" class="inline">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="track_ids" value="{{ track.id }}">
+                                                    <input type="hidden" name="next" value="{% url 'attention_required' %}">
+                                                    <button type="submit"
+                                                        class="inline-flex items-center gap-1 bg-orange-500 text-white px-2.5 py-1 rounded-lg hover:bg-orange-600 transition text-xs font-medium whitespace-nowrap"
+                                                        onclick="return confirm('{{ missing_confirm|escapejs }}')">
+                                                        <i class="ri-error-warning-line"></i> {% trans "Посылки нет" %}
+                                                    </button>
+                                                </form>
+                                            </div>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                    {% endif %}
                                     {% endfor %}
                                 </div>
                             </div>

@@ -363,6 +363,9 @@ URLNAME_TO_PAGE = {
     'extradition_toggle_payment': 'extradition', 'extradition_sessions': 'extradition',
     'extradition_close_session': 'extradition', 'warehouse_get_receipts': 'extradition',
     'warehouse_quick_issue_receipt': 'extradition',
+    # «Посылки нет»: при приёмке (кнопка на «Требует внимания») и при выдаче;
+    # во view дополнительно can(pp_acceptance|extradition, 'edit')
+    'mark_items_missing': ('pp_acceptance', 'extradition', 'attention_required'),
     'warehouse': 'warehouse', 'warehouse_issue_to_client': 'warehouse',
     'warehouse_not_arrived': 'warehouse', 'update_cell_number': 'warehouse',
     'warehouse_inventory': 'warehouse', 'warehouse_restructure': 'warehouse',

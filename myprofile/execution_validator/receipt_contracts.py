@@ -268,6 +268,124 @@ def owner_pending_receipts_follow_pickup_rule(ctx):
 
 
 # ─────────────────────────────────────────────────────
+# Контракты денег чека (spec §5.9): сумма = Σ позиций, is_paid ⇔ к оплате 0
+# ─────────────────────────────────────────────────────
+#
+# Уровень WARNING: нарушение журналируется (ContractViolation), но операция не
+# откатывается. Под эти контракты попадают запись оплаты картой (колбэк банка) и
+# выдача на ПВЗ — откатить их из-за расхождения, оставшегося в чеке со старых
+# данных, хуже, чем зафиксировать его для разбора (audit_receipt_amounts).
+
+TOUCHED_RECEIPTS_KEY = "touched_receipt_ids"
+
+
+def _receipt_ids_of(objects):
+    """pk чеков, на которые ссылаются объекты: чек, позиция, оплата позиции,
+    пара (позиция, сумма). Позиции/оплаты — по текущему чеку позиции в БД."""
+    from myprofile.models import Receipt, ReceiptItem, ReceiptItemPayment
+
+    receipt_ids, item_ids = set(), set()
+    for obj in objects:
+        if isinstance(obj, tuple) and obj:
+            obj = obj[0]
+        if isinstance(obj, Receipt):
+            receipt_ids.add(obj.pk)
+        elif isinstance(obj, ReceiptItem):
+            item_ids.add(obj.pk)
+        elif isinstance(obj, ReceiptItemPayment):
+            item_ids.add(obj.item_id)
+    if item_ids:
+        receipt_ids.update(ReceiptItem.objects.filter(pk__in=item_ids)
+                           .values_list("receipt_id", flat=True))
+    receipt_ids.discard(None)
+    return receipt_ids
+
+
+@contract(severity=Severity.WARNING)
+def remember_touched_receipts(ctx):
+    """Pre-шаг (не проверка, не нарушается): запоминает чеки из первого аргумента
+    (чеки / позиции) ДО вызова. detach_items переносит позиции, и после вызова
+    исходный чек уже не виден ни из позиций, ни из результата.
+
+    Итератор-однодневка (генератор) не читается — его съела бы проверка, а не
+    функция; тогда остаётся только результат."""
+    from django.db.models import QuerySet
+
+    first = ctx.args[0] if ctx.args else None
+    if isinstance(first, (list, tuple, set, frozenset, QuerySet)):
+        ctx.extra[TOUCHED_RECEIPTS_KEY] = _receipt_ids_of(first)
+
+
+def _touched_receipts(ctx):
+    """Чеки, затронутые вызовом (свежие из БД): запомненные до вызова +
+    из ctx.result — чек, {ключ: чек}, список чеков или оплат позиций."""
+    from myprofile.models import Receipt
+
+    ids = set(ctx.extra.get(TOUCHED_RECEIPTS_KEY, ()))
+    result = ctx.result
+    if isinstance(result, dict):
+        result = result.values()
+    elif not isinstance(result, (list, tuple, set, frozenset)):
+        result = [result]
+    ids |= _receipt_ids_of(result)
+    return list(Receipt.objects.filter(pk__in=ids).order_by("pk"))
+
+
+@contract(severity=Severity.WARNING)
+def receipt_total_matches_items(ctx):
+    """Сумма чека Inter Cargo = Σ item_price его позиций.
+
+    Чеки Di.Buyer не проверяются: их сумма — 0 по правилу receipt_total
+    (оплату принимает партнёр)."""
+    from myprofile.models import Receipt
+    from myprofile.receipt_money import receipt_total
+
+    bad = []
+    for r in _touched_receipts(ctx):
+        if r.source != Receipt.SOURCE_CARGO:
+            continue
+        items_sum = receipt_total(r)
+        if r.total_price != items_sum:
+            bad.append({"receipt_id": r.pk, "receipt_number": r.receipt_number,
+                        "total_price": str(r.total_price), "items_sum": str(items_sum)})
+    require(
+        not bad,
+        "Сумма чека ≠ Σ цен позиций: "
+        + ", ".join(f"{b['receipt_number']} ({b['total_price']} ≠ {b['items_sum']})" for b in bad),
+        receipts=bad,
+    )
+
+
+@contract(severity=Severity.WARNING)
+def receipt_paid_flag_matches_due(ctx):
+    """is_paid чека Inter Cargo ⇔ к оплате 0 ₸ (amount_due по позициям).
+
+    Не проверяются (is_paid у них не выводится из оплат, см.
+    receipt_money.refresh_paid_state): чеки Di.Buyer и чеки с нулевой суммой."""
+    from myprofile.models import Receipt
+    from myprofile.receipt_money import amount_due, receipt_total
+
+    bad = []
+    for r in _touched_receipts(ctx):
+        if r.source != Receipt.SOURCE_CARGO or receipt_total(r) <= 0:
+            continue
+        due = amount_due(r)
+        if r.is_paid != (due == 0):
+            bad.append({"receipt_id": r.pk, "receipt_number": r.receipt_number,
+                        "is_paid": r.is_paid, "amount_due": str(due)})
+    require(
+        not bad,
+        "Флаг «оплачен» расходится с остатком к оплате: "
+        + ", ".join(f"{b['receipt_number']} (is_paid={b['is_paid']}, к оплате {b['amount_due']})"
+                    for b in bad),
+        receipts=bad,
+    )
+
+
+RECEIPT_MONEY_CONTRACTS = [receipt_total_matches_items, receipt_paid_flag_matches_due]
+
+
+# ─────────────────────────────────────────────────────
 # Контракт печати
 # ─────────────────────────────────────────────────────
 

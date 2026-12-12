@@ -178,11 +178,16 @@
                                     </div>
                                     <div class="flex items-center gap-3">
                                         <span class="text-xs text-gray-500">{{ sub.track_count }} шт. / {{ sub.total_weight|floatformat:2 }} кг</span>
+                                        {% if sub.receipt %}
+                                        {% if sub.paid_card %}<span class="text-xs text-green-700">{% trans "Оплачено картой:" %} {{ sub.paid_card }} {% trans "тг" %}</span>{% endif %}
+                                        <span class="text-xs font-semibold text-gray-900">{% trans "К оплате:" %} {{ sub.amount_due }} {% trans "тг" %}</span>
+                                        {% endif %}
                                         {% if sub.receipt and not sub.receipt.is_claimed %}
                                         <button type="button"
                                             class="quick-issue-btn text-xs bg-emerald-100 text-emerald-700 px-3 py-1 rounded hover:bg-emerald-200 transition font-medium"
                                             data-receipt-id="{{ sub.receipt.id }}"
                                             data-receipt-number="{{ sub.receipt.receipt_number }}"
+                                            data-amount-due="{{ sub.amount_due }}"
                                             data-client-name="{{ item.cell.client_name }}">
                                             <i class="ri-flashlight-line"></i> {% trans "Быстрая выдача" %}
                                         </button>
@@ -221,10 +226,13 @@
                                     {% csrf_token %}
                                     <input type="hidden" name="cell_id" value="{{ item.cell.id }}">
                                     <button type="submit" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700 transition text-sm font-medium"
-                                        onclick="return confirm('Подтвердить выдачу клиенту {{ item.cell.client_name }}? ({{ item.track_count }} посылок)')">
+                                        onclick="return confirm('Подтвердить выдачу клиенту {{ item.cell.client_name }}? ({{ item.track_count }} посылок)\n{% trans "К оплате:" as due_label %}{{ due_label|escapejs }} {{ item.amount_due }} {% trans "тг" as cur_label %}{{ cur_label|escapejs }}')">
                                         <i class="ri-hand-coin-line mr-1"></i> {% trans "Выдано клиенту" %}
                                     </button>
                                 </form>
+                                <span class="inline-flex items-center px-2 py-2 text-sm font-semibold text-gray-900">
+                                    {% trans "К оплате:" %} {{ item.amount_due }} {% trans "тг" %}
+                                </span>
                                 {% if item.has_pending_return %}
                                 <span class="inline-flex items-center gap-1 bg-orange-100 text-orange-700 px-4 py-2 rounded text-sm font-medium">
                                     <i class="ri-time-line mr-1"></i> {% trans "Ожидает подтверждения возврата" %}
@@ -315,8 +323,10 @@
             var receiptId = btn.dataset.receiptId;
             var receiptNumber = btn.dataset.receiptNumber;
             var clientName = btn.dataset.clientName;
+            var dueText = '{% trans "К оплате:" as due_label %}{{ due_label|escapejs }} ' + (btn.dataset.amountDue || 0) +
+                ' {% trans "тг" as cur_label %}{{ cur_label|escapejs }}';
 
-            if (!confirm('Быстрая выдача чека ' + receiptNumber + ' клиенту ' + clientName + '?')) return;
+            if (!confirm('Быстрая выдача чека ' + receiptNumber + ' клиенту ' + clientName + '?\n' + dueText)) return;
 
             btn.disabled = true;
             btn.innerHTML = '<i class="ri-loader-4-line animate-spin"></i>';

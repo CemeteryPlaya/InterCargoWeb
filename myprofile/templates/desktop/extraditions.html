@@ -49,6 +49,14 @@
          data-status-error="{% trans 'Ошибка: {msg}' %}"
          data-qr-no-code="{% trans 'Ошибка: QR-код пакета не указан' %}"
          data-click-to-pay="{% trans 'Нажмите, чтобы отметить как оплачено' %}"
+         data-due="{% trans 'К оплате:' %}"
+         data-refund="{% trans 'Вернуть клиенту:' %}"
+         data-bank-refund="{% trans 'Переплата картой — вернуть через банк' %}"
+         data-paid-earlier="{% trans 'Оплачено ранее' %}"
+         data-paid-card="{% trans 'Оплачено картой:' %}"
+         data-currency="{% trans 'тг' %}"
+         data-missing-btn="{% trans 'Посылки нет' %}"
+         data-actions="{% trans 'Действия' %}"
     ></div>
 
     {% block content %}
@@ -156,6 +164,13 @@
                             <div id="packageTotalBlock" class="hidden mt-3 pt-3 border-t border-gray-300">
                                 <p class="text-right font-bold text-gray-800">
                                     {% trans "Общая сумма выдачи:" %} <span id="packageTotal">0</span> {% trans "тг" %}
+                                </p>
+                                <!-- Расчёт при выдаче: оплаты по позициям (оплачено картой, остаток, переплата) -->
+                                <p class="text-right text-lg font-bold text-gray-900 mt-1">
+                                    {% trans "К оплате:" %} <span id="packageDue">0</span> {% trans "тг" %}
+                                </p>
+                                <p id="packageRefundRow" class="hidden text-right text-lg font-bold text-red-600 mt-1">
+                                    {% trans "Вернуть клиенту:" %} <span id="packageRefund">0</span> {% trans "тг" %}
                                 </p>
                             </div>
                         </div>
@@ -281,6 +296,45 @@
                     <i class="ri-check-line mr-1"></i> {% trans "Оформить выдачу" %}
                 </button>
             </div>
+        </div>
+    </div>
+
+    <!-- Модалка «Посылки нет»: посылка возвращается на сортировку, позиция с оплатой — в новый чек -->
+    <div id="missing-item-modal" class="hidden fixed inset-0 z-50 flex items-start justify-center bg-black bg-opacity-60 overflow-y-auto py-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 overflow-hidden">
+            <form method="post" action="{% url 'mark_items_missing' %}" id="missing-item-form">
+                {% csrf_token %}
+                <input type="hidden" name="track_ids" id="missing-track-id" value="">
+                <input type="hidden" name="next" id="missing-next" value="{% url 'extradition' %}">
+                <div class="flex items-center justify-between px-5 py-4 border-b">
+                    <h3 class="text-lg font-semibold text-gray-800">
+                        <i class="ri-error-warning-line text-orange-500 mr-1"></i> {% trans "Посылки нет" %}
+                    </h3>
+                    <button type="button" class="missing-close text-gray-400 hover:text-gray-700 text-2xl leading-none">&times;</button>
+                </div>
+                <div class="px-5 py-4 space-y-3 text-sm text-gray-700">
+                    <p>{% trans "Трек-код:" %} <strong class="font-mono" id="missing-track-code"></strong></p>
+                    <p>{% trans "Посылка вернётся на сортировочный склад и приедет со следующей доставкой. Позиция и её оплата перейдут в новый чек клиента." %}</p>
+                    <label id="missing-paid-row" class="hidden flex items-start gap-2 p-3 rounded-lg bg-gray-50 border border-gray-200 cursor-pointer">
+                        <input type="checkbox" name="paid_now" value="1" id="missing-paid-now" class="mt-0.5">
+                        <span>
+                            {% trans "Клиент оплатил эту посылку сейчас" %}
+                            (<span id="missing-due"></span> {% trans "тг" %})
+                        </span>
+                    </label>
+                </div>
+                <div class="px-5 py-4 border-t bg-gray-50 flex gap-3">
+                    <button type="button" class="missing-close flex-1 px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition">
+                        {% trans "Отмена" %}
+                    </button>
+                    {% trans "Отметить, что посылки нет на ПВЗ? Посылка вернётся на сортировочный склад." as missing_confirm %}
+                    <button type="submit"
+                        class="flex-1 px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 transition"
+                        onclick="return confirm('{{ missing_confirm|escapejs }}')">
+                        <i class="ri-arrow-go-back-line mr-1"></i> {% trans "Посылки нет" %}
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 

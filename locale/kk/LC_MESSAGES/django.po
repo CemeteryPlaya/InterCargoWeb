@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-08 23:50+0500\n"
+"POT-Creation-Date: 2026-12-11 18:30+0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -45,12 +45,12 @@ msgstr "Планшет"
 msgid "Не определено"
 msgstr "Анықталмаған"
 
-#: .\analytics\audience.py:24 .\cargo\settings.py:177
+#: .\analytics\audience.py:24 .\cargo\settings.py:179
 #: .\myprofile\templates\desktop\settings.html:186
 msgid "Русский"
 msgstr "Орысша"
 
-#: .\analytics\audience.py:24 .\cargo\settings.py:178
+#: .\analytics\audience.py:24 .\cargo\settings.py:180
 #: .\myprofile\templates\desktop\settings.html:194
 msgid "Қазақша"
 msgstr "Қазақша"
@@ -112,8 +112,8 @@ msgstr "Жол"
 msgid "Имя маршрута"
 msgstr "Маршрут атауы"
 
-#: .\analytics\models.py:13 .\myprofile\models.py:568 .\myprofile\models.py:826
-#: .\myprofile\models.py:997 .\myprofile\templates\desktop\blocks.html:72
+#: .\analytics\models.py:13 .\myprofile\models.py:616 .\myprofile\models.py:874
+#: .\myprofile\models.py:1045 .\myprofile\templates\desktop\blocks.html:72
 #: .\myprofile\templates\desktop\goods_arrival_history.html:148
 #: .\myprofile\templates\desktop\notification_logs.html:116
 #: .\myprofile\templates\desktop\notification_logs.html:252
@@ -125,8 +125,8 @@ msgstr "Маршрут атауы"
 msgid "Пользователь"
 msgstr "Пайдаланушы"
 
-#: .\analytics\models.py:15 .\myprofile\models.py:939 .\myprofile\models.py:985
-#: .\myprofile\models.py:1085
+#: .\analytics\models.py:15 .\myprofile\models.py:987
+#: .\myprofile\models.py:1033 .\myprofile\models.py:1133
 msgid "Сессия"
 msgstr "Сеанс"
 
@@ -138,8 +138,9 @@ msgstr "Авторизацияланған"
 msgid "Время на странице (мс)"
 msgstr "Беттегі уақыт (мс)"
 
-#: .\analytics\models.py:18 .\analytics\models.py:108 .\myprofile\models.py:999
-#: .\myprofile\models.py:1247 .\myprofile\templates\desktop\blocks.html:137
+#: .\analytics\models.py:18 .\analytics\models.py:108
+#: .\myprofile\models.py:1047 .\myprofile\models.py:1295
+#: .\myprofile\templates\desktop\blocks.html:137
 #: .\myprofile\templates\desktop\goods_arrival_history.html:143
 #: .\myprofile\templates\desktop\inventory_session.html:121
 #: .\register\models.py:187
@@ -171,7 +172,8 @@ msgstr "Қызметкер"
 msgid "Раздел"
 msgstr "Бөлім"
 
-#: .\analytics\models.py:31 .\myprofile\models.py:325 .\myprofile\models.py:990
+#: .\analytics\models.py:31 .\myprofile\models.py:325
+#: .\myprofile\models.py:1038
 #: .\myprofile\templates\desktop\goods_arrival_history.html:147
 msgid "Источник"
 msgstr "Көзі"
@@ -180,7 +182,7 @@ msgstr "Көзі"
 msgid "Сайт-источник"
 msgstr "Дереккөз сайт"
 
-#: .\analytics\models.py:36 .\myprofile\models.py:994
+#: .\analytics\models.py:36 .\myprofile\models.py:1042
 msgid "Устройство"
 msgstr "Құрылғы"
 
@@ -211,7 +213,7 @@ msgstr "Бет қаралымдары"
 
 #: .\analytics\models.py:63 .\analytics\models.py:122
 #: .\myprofile\client_transfer.py:174 .\myprofile\client_transfer.py:186
-#: .\myprofile\models.py:546
+#: .\myprofile\models.py:594
 #: .\myprofile\templates\desktop\finance_summary.html:87
 #: .\myprofile\templates\desktop\finance_summary.html:404
 #: .\myprofile\templates\desktop\finance_summary.html:454
@@ -861,7 +863,7 @@ msgstr "Жарнамалық сілтемелер (UTM)"
 msgid "Внутренние переходы"
 msgstr "Ішкі өтулер"
 
-#: .\cargo\settings.py:179
+#: .\cargo\settings.py:181
 msgid "English"
 msgstr "Ағылшынша"
 
@@ -961,7 +963,7 @@ msgstr "Жұмыста"
 msgid "Выкуплено"
 msgstr "Сатып алынды"
 
-#: .\dibuyer\models.py:91 .\myprofile\models.py:823
+#: .\dibuyer\models.py:91 .\myprofile\models.py:871
 msgid "Отклонена"
 msgstr "Қабылданбады"
 
@@ -969,7 +971,7 @@ msgstr "Қабылданбады"
 #: .\dibuyer\templates\dibuyer\_ws_payment_table.html:5
 #: .\dibuyer\templates\dibuyer\ws_parcels.html:29
 #: .\dibuyer\templates\dibuyer\ws_report.html:35 .\dibuyer\workspace.py:202
-#: .\myprofile\models.py:475 .\myprofile\models.py:746
+#: .\myprofile\models.py:523 .\myprofile\models.py:794
 #: .\myprofile\templates\desktop\arrival_summary.html:140
 #: .\myprofile\templates\desktop\arrival_summary.html:203
 #: .\myprofile\templates\desktop\arrival_summary.html:365
@@ -1000,9 +1002,9 @@ msgstr "Клиент"
 #: .\myprofile\client_transfer.py:167 .\myprofile\client_transfer.py:174
 #: .\myprofile\client_transfer.py:180 .\myprofile\client_transfer.py:192
 #: .\myprofile\client_transfer.py:195 .\myprofile\models.py:232
-#: .\myprofile\models.py:829 .\myprofile\models.py:886
-#: .\myprofile\models.py:1020 .\myprofile\models.py:1049
-#: .\myprofile\models.py:1130 .\myprofile\models.py:1274
+#: .\myprofile\models.py:877 .\myprofile\models.py:934
+#: .\myprofile\models.py:1068 .\myprofile\models.py:1097
+#: .\myprofile\models.py:1178 .\myprofile\models.py:1322
 #: .\myprofile\templates\desktop\notification_logs.html:115
 #: .\myprofile\templates\desktop\notification_logs.html:251
 #: .\myprofile\templates\desktop\notification_logs.html:438
@@ -1056,7 +1058,7 @@ msgstr "Өтінім"
 
 #: .\dibuyer\models.py:147
 #: .\myprofile\templates\shared\client_transfer_card.html:19
-#: .\news\models.py:95 .\payments\models.py:70 .\support\models.py:38
+#: .\news\models.py:95 .\payments\models.py:72 .\support\models.py:38
 #: .\tgbot\models.py:74
 msgid "Создан"
 msgstr "Жасалды"
@@ -1101,7 +1103,7 @@ msgstr "Автор рөлі"
 msgid "Текст"
 msgstr "Мәтін"
 
-#: .\dibuyer\models.py:226 .\myprofile\models.py:538 .\myprofile\models.py:1123
+#: .\dibuyer\models.py:226 .\myprofile\models.py:586 .\myprofile\models.py:1171
 #: .\myprofile\templates\desktop\notification_logs.html:199
 #: .\myprofile\templates\desktop\notification_logs.html:222
 #: .\myprofile\templates\desktop\notification_logs.html:256
@@ -1146,13 +1148,13 @@ msgstr "Саны"
 
 #: .\dibuyer\models.py:253 .\mainview\templates\desktop\index.html:275
 #: .\mainview\templates\desktop\index.html:343 .\myprofile\models.py:238
-#: .\myprofile\models.py:426 .\myprofile\models.py:948
+#: .\myprofile\models.py:426 .\myprofile\models.py:996
 #: .\myprofile\templates\desktop\arrival_history.html:302
 #: .\myprofile\templates\desktop\arrival_summary.html:143
 #: .\myprofile\templates\desktop\arrival_summary.html:206
 #: .\myprofile\templates\desktop\arrival_summary.html:270
 #: .\myprofile\templates\desktop\arrival_summary.html:368
-#: .\myprofile\templates\desktop\delivered_posts.html:180
+#: .\myprofile\templates\desktop\delivered_posts.html:185
 #: .\myprofile\templates\desktop\delivery.html:330
 #: .\myprofile\templates\desktop\extradition_package.html:109
 #: .\myprofile\templates\desktop\finance_summary.html:179
@@ -1294,7 +1296,7 @@ msgid "Оплаты"
 msgstr "Төлемдер"
 
 #: .\dibuyer\templates\dibuyer\_ws_tabs.html:10
-#: .\dibuyer\templates\dibuyer\ws_report.html:3 .\myprofile\models.py:1055
+#: .\dibuyer\templates\dibuyer\ws_report.html:3 .\myprofile\models.py:1103
 msgid "Отчёт"
 msgstr "Есеп"
 
@@ -1423,9 +1425,9 @@ msgstr "бағам"
 #: .\dibuyer\templates\dibuyer\manage_detail.html:39
 #: .\dibuyer\templates\dibuyer\ws_parcels.html:29
 #: .\myprofile\client_transfer.py:167 .\myprofile\client_transfer.py:180
-#: .\myprofile\models.py:220 .\myprofile\models.py:941
+#: .\myprofile\models.py:220 .\myprofile\models.py:989
 #: .\myprofile\templates\desktop\arrival_history.html:301
-#: .\myprofile\templates\desktop\delivered_posts.html:179
+#: .\myprofile\templates\desktop\delivered_posts.html:184
 #: .\myprofile\templates\desktop\extradition_package.html:108
 #: .\myprofile\templates\desktop\goods_arrival_history.html:117
 #: .\myprofile\templates\desktop\goods_arrival_session.html:213
@@ -1435,7 +1437,7 @@ msgstr "бағам"
 #: .\myprofile\templates\desktop\unidentified.html:188
 #: .\myprofile\templates\desktop\unidentified.html:254
 #: .\myprofile\templates\desktop\update_tracks.html:105
-#: .\myprofile\templates\desktop\warehouse.html:196
+#: .\myprofile\templates\desktop\warehouse.html:201
 #: .\myprofile\templates\shared\print\receipt_print.html:366
 #: .\tgbot\models.py:223
 msgid "Трек-код"
@@ -1592,9 +1594,9 @@ msgstr "Төлем белгіленбеген"
 msgid "Показать"
 msgstr "Көрсету"
 
-#: .\dibuyer\templates\dibuyer\ws_parcels.html:31
+#: .\dibuyer\templates\dibuyer\ws_parcels.html:31 .\myprofile\admin.py:348
 #: .\myprofile\client_transfer.py:167 .\myprofile\models.py:329
-#: .\myprofile\models.py:469 .\myprofile\models.py:1088
+#: .\myprofile\models.py:517 .\myprofile\models.py:1136
 #: .\myprofile\templates\desktop\inventory_report.html:68
 #: .\myprofile\templates\desktop\inventory_report.html:130
 #: .\myprofile\templates\desktop\inventory_session.html:115
@@ -1695,7 +1697,7 @@ msgstr "өтінім"
 
 #: .\dibuyer\templates\dibuyer\ws_report.html:21
 #: .\myprofile\templates\desktop\warehouse.html:159
-#: .\myprofile\templates\desktop\warehouse.html:273
+#: .\myprofile\templates\desktop\warehouse.html:282
 msgid "посылок"
 msgstr "жіберілім"
 
@@ -1716,7 +1718,7 @@ msgid "оплата получена"
 msgstr "төлем алынды"
 
 #: .\dibuyer\templates\dibuyer\ws_report.html:35 .\dibuyer\workspace.py:202
-#: .\myprofile\models.py:1278
+#: .\myprofile\models.py:1326
 msgid "Создана"
 msgstr "Жасалды"
 
@@ -1733,14 +1735,14 @@ msgstr "Берілді"
 msgid "За период заявок нет."
 msgstr "Кезеңде өтінімдер жоқ."
 
-#: .\dibuyer\views\chat.py:25 .\myprofile\views\delivery.py:671
-#: .\myprofile\views\extraditions.py:219 .\myprofile\views\extraditions.py:330
-#: .\myprofile\views\extraditions.py:369 .\myprofile\views\extraditions.py:395
-#: .\myprofile\views\extraditions.py:467 .\myprofile\views\goods_arrival.py:250
+#: .\dibuyer\views\chat.py:25 .\myprofile\views\delivery.py:685
+#: .\myprofile\views\extraditions.py:227 .\myprofile\views\extraditions.py:360
+#: .\myprofile\views\extraditions.py:399 .\myprofile\views\extraditions.py:425
+#: .\myprofile\views\extraditions.py:495 .\myprofile\views\goods_arrival.py:250
 #: .\myprofile\views\goods_arrival.py:296
 #: .\myprofile\views\notification_mutes.py:151
-#: .\myprofile\views\pp_acceptance.py:115
-#: .\myprofile\views\pp_acceptance.py:247
+#: .\myprofile\views\pp_acceptance.py:116
+#: .\myprofile\views\pp_acceptance.py:248
 #: .\myprofile\views\role_management.py:191
 #: .\myprofile\views\role_management.py:256
 #: .\myprofile\views\role_management.py:283 .\support\views\inbox.py:24
@@ -1933,7 +1935,7 @@ msgstr ""
 "оларды бермейді."
 
 #: .\mainview\admin.py:40 .\mainview\templates\desktop\index.html:180
-#: .\myprofile\models.py:1128
+#: .\myprofile\models.py:1176
 #: .\myprofile\templates\desktop\notification_logs.html:440
 msgid "Тема"
 msgstr "Тақырып"
@@ -1991,7 +1993,7 @@ msgstr "Қытайдан"
 msgid "Приход товаров"
 msgstr "Тауар келуі"
 
-#: .\mainview\context_processors.py:52 .\myprofile\models.py:867
+#: .\mainview\context_processors.py:52 .\myprofile\models.py:915
 msgid "Приход"
 msgstr "Келу"
 
@@ -2055,9 +2057,9 @@ msgstr "Басып шығару"
 
 #: .\mainview\context_processors.py:63
 #: .\mainview\templates\info\_pickup_points.html:5 .\myprofile\models.py:304
-#: .\myprofile\models.py:612 .\myprofile\models.py:738
-#: .\myprofile\models.py:791 .\myprofile\models.py:1018
-#: .\myprofile\models.py:1048
+#: .\myprofile\models.py:660 .\myprofile\models.py:786
+#: .\myprofile\models.py:839 .\myprofile\models.py:1066
+#: .\myprofile\models.py:1096
 #: .\myprofile\templates\desktop\finance_summary.html:95
 #: .\myprofile\templates\desktop\finance_summary.html:405
 #: .\myprofile\templates\desktop\profile.html:226
@@ -2080,7 +2082,7 @@ msgid "Приёмка"
 msgstr "Қабылдау"
 
 #: .\mainview\context_processors.py:65
-#: .\myprofile\templates\desktop\extraditions.html:61
+#: .\myprofile\templates\desktop\extraditions.html:69
 msgid "Выдача посылок"
 msgstr "Жіберілімдерді беру"
 
@@ -2136,7 +2138,7 @@ msgstr "Пайдаланушыларды растау"
 msgid "Подтв. польз."
 msgstr "Пайд. растау"
 
-#: .\mainview\context_processors.py:75 .\myprofile\models.py:836
+#: .\mainview\context_processors.py:75 .\myprofile\models.py:884
 #: .\myprofile\templates\desktop\pickup_change_requests.html:33
 #: .\myprofile\templates\desktop\pickup_change_requests.html:37
 msgid "Заявки на смену ПВЗ"
@@ -2291,6 +2293,7 @@ msgid "Одновременно может быть включена тольк�
 msgstr "Бір уақытта тек бір мерекелік тақырып қосулы тұра алады."
 
 #: .\mainview\models.py:15 .\mainview\models.py:25
+#: .\mainview\test_holiday.py:776
 msgctxt "holiday"
 msgid "Нет"
 msgstr "Жоқ"
@@ -2439,10 +2442,6 @@ msgstr "Жолақты көрсету үшін жолақ мәтінін оры�
 msgid "Подробнее"
 msgstr "Толығырақ"
 
-#: .\mainview\templates\desktop\education.html:9
-msgid "Inter Cargo - Обучение"
-msgstr "Inter Cargo - Оқыту"
-
 #: .\mainview\templates\desktop\education.html:32
 msgid "ОБУЧЕНИЕ"
 msgstr "ОҚЫТУ"
@@ -2540,10 +2539,6 @@ msgstr ""
 "Жіберілімдеріңіздің мәртебесін Қытайдан Қазақстанға жеткізудің әр кезеңінде "
 "қалай бақылауды үйреніңіз."
 
-#: .\mainview\templates\desktop\index.html:12
-msgid "Inter Cargo - доставка из Китая в Казахстан"
-msgstr "Inter Cargo — Қытайдан Қазақстанға жеткізу"
-
 #: .\mainview\templates\desktop\index.html:112
 msgid "Добро пожаловать"
 msgstr "Қош келдіңіз"
@@ -2568,10 +2563,10 @@ msgstr "QR-код"
 #: .\mainview\templates\mobile\m_sidebar.html:39
 #: .\mainview\templates\mobile\sidebar.html:32
 #: .\myprofile\client_transfer.py:174 .\myprofile\models.py:330
-#: .\myprofile\models.py:660
+#: .\myprofile\models.py:708
 #: .\myprofile\templates\desktop\delivered_posts.html:53
 #: .\myprofile\templates\desktop\delivered_posts.html:55
-#: .\myprofile\templates\mobile\mobile_menu.html:88
+#: .\myprofile\templates\mobile\mobile_menu.html:83
 msgid "Чеки"
 msgstr "Чектер"
 
@@ -2580,9 +2575,9 @@ msgstr "Чектер"
 #: .\mainview\templates\mobile\sidebar.html:35
 #: .\myprofile\templates\desktop\extradition_package.html:56
 #: .\myprofile\templates\desktop\extradition_package.html:58
-#: .\myprofile\templates\mobile\mobile_menu.html:94
-#: .\myprofile\templates\mobile\mobile_qr.html:94
-#: .\myprofile\templates\mobile\mobile_qr.html:203
+#: .\myprofile\templates\mobile\mobile_menu.html:89
+#: .\myprofile\templates\mobile\mobile_qr.html:95
+#: .\myprofile\templates\mobile\mobile_qr.html:207
 msgid "История выдачи"
 msgstr "Беру тарихы"
 
@@ -2662,7 +2657,7 @@ msgstr "Тіркелу"
 #: .\mainview\templates\shared\footer.html:27
 #: .\mainview\templates\shared\header.html:42
 #: .\mainview\templates\shared\header.html:183
-#: .\myprofile\templates\mobile\mobile_menu.html:106
+#: .\myprofile\templates\mobile\mobile_menu.html:101
 msgid "Обучение"
 msgstr "Оқыту"
 
@@ -2822,8 +2817,8 @@ msgstr "Тариф: %(p)s₸/кг"
 #: .\mainview\templates\mobile\m_sidebar.html:31
 #: .\mainview\templates\mobile\sidebar.html:24
 #: .\myprofile\templates\desktop\profile.html:37
-#: .\myprofile\templates\mobile\mobile_menu.html:74
-#: .\myprofile\templates\mobile\mobile_menu.html:196
+#: .\myprofile\templates\mobile\mobile_menu.html:69
+#: .\myprofile\templates\mobile\mobile_menu.html:191
 msgid "Личный кабинет"
 msgstr "Жеке кабинет"
 
@@ -3375,12 +3370,12 @@ msgstr "Мәзірді жабу"
 #: .\mainview\templates\mobile\m_sidebar.html:36
 #: .\mainview\templates\mobile\sidebar.html:29
 #: .\myprofile\client_transfer.py:167 .\myprofile\models.py:221
-#: .\myprofile\models.py:856 .\myprofile\models.py:1111
+#: .\myprofile\models.py:904 .\myprofile\models.py:1159
 #: .\myprofile\templates\desktop\profile.html:131
 #: .\myprofile\templates\desktop\shipped_cn.html:58
 #: .\myprofile\templates\desktop\shipped_cn.html:155
 #: .\myprofile\templates\desktop\track_codes.html:39
-#: .\myprofile\templates\mobile\mobile_menu.html:82
+#: .\myprofile\templates\mobile\mobile_menu.html:77
 #: .\myprofile\templates\mobile\mobile_parcels.html:243
 msgid "Трек-коды"
 msgstr "Трек-кодтар"
@@ -3388,7 +3383,7 @@ msgstr "Трек-кодтар"
 #: .\mainview\templates\mobile\m_sidebar.html:45
 #: .\mainview\templates\mobile\sidebar.html:38
 #: .\mainview\templates\shared\header.html:87
-#: .\mainview\templates\shared\header.html:115 .\myprofile\models.py:558
+#: .\mainview\templates\shared\header.html:115 .\myprofile\models.py:606
 #: .\myprofile\templates\desktop\notifications.html:51
 #: .\myprofile\templates\desktop\notifications.html:54
 #: .\myprofile\templates\desktop\settings.html:210
@@ -3400,21 +3395,21 @@ msgstr "Хабарламалар"
 #: .\mainview\templates\mobile\sidebar.html:49
 #: .\myprofile\templates\desktop\profile.html:56
 #: .\myprofile\templates\desktop\settings.html:37
-#: .\myprofile\templates\mobile\mobile_menu.html:112
+#: .\myprofile\templates\mobile\mobile_menu.html:107
 msgid "Настройки"
 msgstr "Параметрлер"
 
 #: .\mainview\templates\mobile\m_sidebar.html:56
 #: .\mainview\templates\shared\header.html:142
 #: .\mainview\templates\shared\header.html:212
-#: .\myprofile\templates\mobile\mobile_qr.html:206
+#: .\myprofile\templates\mobile\mobile_qr.html:210
 msgid "Профиль"
 msgstr "Профиль"
 
 #: .\mainview\templates\mobile\m_sidebar.html:62
 #: .\mainview\templates\shared\header.html:149
 #: .\mainview\templates\shared\header.html:218
-#: .\myprofile\templates\mobile\mobile_menu.html:182
+#: .\myprofile\templates\mobile\mobile_menu.html:177
 msgid "Выйти"
 msgstr "Шығу"
 
@@ -3451,7 +3446,7 @@ msgid "— менеджер"
 msgstr "— менеджер"
 
 #: .\mainview\templates\mobile\mobile_footer.html:58
-#: .\mainview\templates\shared\footer.html:42 .\myprofile\models.py:1110
+#: .\mainview\templates\shared\footer.html:42 .\myprofile\models.py:1158
 #: .\myprofile\templates\desktop\delivery.html:88
 #: .\myprofile\templates\desktop\delivery.html:182
 #: .\myprofile\templates\desktop\print_documents.html:64
@@ -3534,14 +3529,14 @@ msgstr "Көшірілді!"
 #: .\mainview\templates\shared\header.html:5
 #: .\myprofile\templates\desktop\extradition_package.html:182
 #: .\myprofile\templates\desktop\profile.html:278
-#: .\myprofile\templates\mobile\mobile_qr.html:227
+#: .\myprofile\templates\mobile\mobile_qr.html:231
 msgid "Копировать код"
 msgstr "Кодты көшіру"
 
-#: .\mainview\templates\shared\header.html:6 .\myprofile\models.py:539
-#: .\myprofile\models.py:980 .\myprofile\models.py:1124
-#: .\myprofile\models.py:1131 .\myprofile\models.py:1269
-#: .\myprofile\models.py:1283 .\myprofile\templates\desktop\bulk_job.html:42
+#: .\mainview\templates\shared\header.html:6 .\myprofile\models.py:587
+#: .\myprofile\models.py:1028 .\myprofile\models.py:1172
+#: .\myprofile\models.py:1179 .\myprofile\models.py:1317
+#: .\myprofile\models.py:1331 .\myprofile\templates\desktop\bulk_job.html:42
 #: .\myprofile\templates\desktop\inventory_session.html:345
 #: .\myprofile\templates\desktop\inventory_session.html:424
 #: .\myprofile\templates\desktop\inventory_session.html:480
@@ -3618,7 +3613,7 @@ msgstr "Құпия сөзді енгізіңіз."
 #: .\myprofile\templates\desktop\delivery.html:159
 #: .\myprofile\templates\desktop\delivery.html:210
 #: .\myprofile\templates\desktop\delivery.html:409
-#: .\myprofile\templates\desktop\extraditions.html:278
+#: .\myprofile\templates\desktop\extraditions.html:293
 #: .\myprofile\templates\desktop\pp_acceptance_detail.html:140
 #: .\myprofile\templates\desktop\print_documents.html:71
 #: .\myprofile\templates\desktop\print_documents.html:127
@@ -3677,13 +3672,13 @@ msgstr "Мәзірді ашу"
 
 #: .\mainview\templates\shared\header.html:278
 #: .\mainview\templates\shared\header.html:299
-#: .\myprofile\templates\mobile\mobile_menu.html:100
+#: .\myprofile\templates\mobile\mobile_menu.html:95
 #: .\myprofile\templates\mobile\mobile_notifications.html:40
 msgid "Сообщения"
 msgstr "Хабарламалар"
 
 #: .\mainview\templates\shared\holiday_banner.html:12
-#: .\myprofile\templates\desktop\extraditions.html:229
+#: .\myprofile\templates\desktop\extraditions.html:244
 #: .\myprofile\templates\desktop\inventory_session.html:136
 #: .\myprofile\templates\desktop\inventory_session.html:179
 #: .\myprofile\templates\desktop\inventory_session.html:205
@@ -3691,24 +3686,80 @@ msgstr "Хабарламалар"
 msgid "Закрыть"
 msgstr "Жабу"
 
-#: .\myprofile\admin.py:137
+#: .\myprofile\admin.py:126
+#, python-format
+msgid ""
+"Оплаты картой не сторнированы (возврат — только через банк): чеки %(numbers)s"
+msgstr ""
+"Картамен төлемдер сторноланбады (қайтару — тек банк арқылы): чектер "
+"%(numbers)s"
+
+#: .\myprofile\admin.py:135
 #: .\myprofile\templates\admin\myprofile\trackcode\mass_update.html:15
 msgid "Mass Status Update"
 msgstr "Mass Status Update"
 
-#: .\myprofile\admin.py:241
+#: .\myprofile\admin.py:207
+msgid "К оплате (₸)"
+msgstr "Төлеуге (₸)"
+
+#: .\myprofile\admin.py:212
+msgid "Переплата к возврату (₸)"
+msgstr "Қайтарылатын артық төлем (₸)"
+
+#: .\myprofile\admin.py:250
+msgid "Причина правки цены"
+msgstr "Бағаны түзету себебі"
+
+#: .\myprofile\admin.py:251
+msgid "Обязательна для позиции с оплатами; попадает в журнал изменений."
+msgstr "Төлемдері бар позиция үшін міндетті; өзгерістер журналына жазылады."
+
+#: .\myprofile\admin.py:263
+msgid "Укажите причину: у позиции есть оплаты."
+msgstr "Себебін көрсетіңіз: позицияда төлемдер бар."
+
+#: .\myprofile\admin.py:334 .\myprofile\models.py:1222
+#: .\myprofile\templates\desktop\notification_mutes.html:143
+#: .\payments\models.py:63
+msgid "Причина"
+msgstr "Себеп"
+
+#: .\myprofile\admin.py:365
+msgid "Сторнировать выбранные оплаты"
+msgstr "Таңдалған төлемдерді сторнолау"
+
+#: .\myprofile\admin.py:372
+#, python-format
+msgid "Сторно записано: %(n)s"
+msgstr "Сторно жазылды: %(n)s"
+
+#: .\myprofile\admin.py:376
+#: .\myprofile\templates\admin\myprofile\receiptitempayment\storno.html:14
+msgid "Сторно оплат"
+msgstr "Төлемдерді сторнолау"
+
+#: .\myprofile\admin.py:434
 #, python-format
 msgid "%(user)s: пересчитаны чеки %(numbers)s — перепечатайте их."
 msgstr ""
 "%(user)s: %(numbers)s чектері қайта есептелді — оларды қайта басып шығарыңыз."
 
-#: .\myprofile\admin.py:244
+#: .\myprofile\admin.py:437
 #, python-format
 msgid "%(user)s: чеки уже отправлены, скидка в них не применена: %(numbers)s."
 msgstr ""
 "%(user)s: чектер жіберіліп қойған, оларға жеңілдік қолданылмады: %(numbers)s."
 
-#: .\myprofile\admin.py:567
+#: .\myprofile\admin.py:440
+#, python-format
+msgid ""
+"%(user)s: в чеках %(numbers)s есть оплаченные позиции — их цена не изменена."
+msgstr ""
+"%(user)s: %(numbers)s чектерінде төленген позициялар бар — олардың бағасы "
+"өзгертілмеді."
+
+#: .\myprofile\admin.py:763
 msgid "Отметить как разобранные"
 msgstr "Қаралды деп белгілеу"
 
@@ -3814,7 +3865,7 @@ msgstr "Қабылдау сессиясы: деректерді жоғалту �
 #: .\myprofile\templates\desktop\unidentified.html:117
 #: .\myprofile\templates\desktop\unidentified.html:190
 #: .\myprofile\templates\desktop\unidentified.html:255
-#: .\myprofile\templates\desktop\warehouse.html:200
+#: .\myprofile\templates\desktop\warehouse.html:205
 #: .\myprofile\templates\desktop\warehouse_reassign.html:149
 #: .\myprofile\templates\shared\print\client_check_pdf.html:135
 #: .\myprofile\templates\shared\print\client_check_pdf.html:153
@@ -3832,7 +3883,7 @@ msgid "Номер"
 msgstr "Нөмір"
 
 #: .\myprofile\client_transfer.py:174 .\myprofile\client_transfer.py:186
-#: .\myprofile\client_transfer.py:189 .\myprofile\models.py:1214
+#: .\myprofile\client_transfer.py:189 .\myprofile\models.py:1262
 #: .\myprofile\templates\desktop\arrival_summary.html:204
 #: .\myprofile\templates\desktop\finance_summary.html:176
 #: .\myprofile\templates\shared\print\client_check_pdf.html:127
@@ -3851,7 +3902,7 @@ msgstr "жеткізу"
 msgid "Архивные трек-коды (старая таблица)"
 msgstr "Мұрағаттағы трек-кодтар (ескі кесте)"
 
-#: .\myprofile\client_transfer.py:183 .\myprofile\models.py:671
+#: .\myprofile\client_transfer.py:183 .\myprofile\models.py:719
 msgid "Пакеты выдачи"
 msgstr "Беру пакеттері"
 
@@ -3861,7 +3912,7 @@ msgstr "Штрихкод"
 
 #: .\myprofile\client_transfer.py:183
 #: .\myprofile\templates\desktop\extradition_package.html:76
-#: .\myprofile\templates\mobile\mobile_qr.html:152 .\tgbot\signals.py:20
+#: .\myprofile\templates\mobile\mobile_qr.html:156 .\tgbot\signals.py:20
 msgid "Выдан"
 msgstr "Берілді"
 
@@ -3877,7 +3928,7 @@ msgstr "Берулер"
 msgid "№"
 msgstr "№"
 
-#: .\myprofile\client_transfer.py:189 .\myprofile\models.py:753
+#: .\myprofile\client_transfer.py:189 .\myprofile\models.py:801
 msgid "Ячейки хранения"
 msgstr "Сақтау ұяшықтары"
 
@@ -3910,10 +3961,11 @@ msgstr "Бастапқы аккаунт пен алушы бірдей."
 msgid "Перенос возможен только между клиентскими аккаунтами."
 msgstr "Тасымалдау тек клиент аккаунттары арасында мүмкін."
 
-#: .\myprofile\middleware.py:32 .\myprofile\permissions.py:668
-#: .\myprofile\views\inventory_session.py:188
-#: .\myprofile\views\inventory_session.py:278
-#: .\myprofile\views\inventory_session.py:388
+#: .\myprofile\middleware.py:32 .\myprofile\permissions.py:671
+#: .\myprofile\views\inventory_session.py:191
+#: .\myprofile\views\inventory_session.py:281
+#: .\myprofile\views\inventory_session.py:395
+#: .\myprofile\views\missing_items.py:107
 #: .\myprofile\views\profile_setting.py:214
 #: .\myprofile\views\reschedule_arrival.py:78
 #: .\myprofile\views\reschedule_arrival.py:137
@@ -3934,7 +3986,7 @@ msgstr "Қол жеткізу жоқ."
 msgid "Активен"
 msgstr "Белсенді"
 
-#: .\myprofile\models.py:31 .\myprofile\models.py:852 .\myprofile\models.py:893
+#: .\myprofile\models.py:31 .\myprofile\models.py:900 .\myprofile\models.py:941
 #: .\myprofile\templates\desktop\goods_arrival.html:64
 #: .\myprofile\templates\desktop\unidentified.html:78
 #: .\myprofile\templates\desktop\unidentified.html:118
@@ -3964,14 +4016,14 @@ msgid "Отправлено со склада (Китай)"
 msgstr "Қоймадан жіберілді (Қытай)"
 
 #: .\myprofile\models.py:50 .\myprofile\templates\desktop\settings.html:261
-#: .\tgbot\bot\workers\notifications.py:449 .\tgbot\models.py:166
+#: .\tgbot\bot\workers\notifications.py:442 .\tgbot\models.py:166
 #: .\tgbot\signals.py:15
 msgid "Прибыло на таможню (Китай-Казахстан)"
 msgstr "Кеденге келді (Қытай-Қазақстан)"
 
 #: .\myprofile\models.py:51 .\myprofile\templates\desktop\settings.html:266
 #: .\myprofile\views\mobile_parcels.py:83 .\tgbot\bot\settings_handlers.py:45
-#: .\tgbot\bot\workers\notifications.py:451 .\tgbot\models.py:167
+#: .\tgbot\bot\workers\notifications.py:444 .\tgbot\models.py:167
 #: .\tgbot\signals.py:16
 msgid "Прибыло в Алматы"
 msgstr "Алматыға келді"
@@ -3996,8 +4048,8 @@ msgstr "Жеткізілуде"
 msgid "Доставлен на ПВЗ"
 msgstr "ПВЗ-ге жеткізілді"
 
-#: .\myprofile\models.py:56 .\myprofile\models.py:278 .\myprofile\models.py:667
-#: .\myprofile\templates\desktop\warehouse.html:225
+#: .\myprofile\models.py:56 .\myprofile\models.py:278 .\myprofile\models.py:715
+#: .\myprofile\templates\desktop\warehouse.html:231
 msgid "Выдано клиенту"
 msgstr "Клиентке берілді"
 
@@ -4129,8 +4181,8 @@ msgstr "Мұрағаттық трек-код"
 msgid "Архивные трек-коды"
 msgstr "Мұрағаттық трек-кодтар"
 
-#: .\myprofile\models.py:264 .\myprofile\models.py:845
-#: .\myprofile\models.py:1108
+#: .\myprofile\models.py:264 .\myprofile\models.py:893
+#: .\myprofile\models.py:1156
 msgid "Дата создания"
 msgstr "Жасалған күні"
 
@@ -4166,7 +4218,7 @@ msgstr "Назар ПВЗ"
 msgid "Дата установки «Требует внимания»"
 msgstr "«Назар аударуды қажет етеді» орнатылған күні"
 
-#: .\myprofile\models.py:299 .\myprofile\models.py:801
+#: .\myprofile\models.py:299 .\myprofile\models.py:849
 #: .\myprofile\templates\desktop\inventory_session.html:167
 msgid "Общий вес (кг)"
 msgstr "Жалпы салмақ (кг)"
@@ -4207,7 +4259,7 @@ msgstr "Позиция құны (₸)"
 msgid "Тариф за кг (₸/кг)"
 msgstr "Кг тарифі (₸/кг)"
 
-#: .\myprofile\models.py:431
+#: .\myprofile\models.py:431 .\myprofile\models.py:471
 msgid "Позиция чека"
 msgstr "Чек позициясы"
 
@@ -4215,56 +4267,115 @@ msgstr "Чек позициясы"
 msgid "Позиции чеков"
 msgstr "Чек позициялары"
 
+#: .\myprofile\models.py:463
+msgid "Картой онлайн"
+msgstr "Картамен онлайн"
+
+#: .\myprofile\models.py:464
+msgid "При выдаче"
+msgstr "Беру кезінде"
+
+#: .\myprofile\models.py:465 .\myprofile\templates\desktop\extraditions.html:44
+#: .\myprofile\templates\desktop\warehouse_reassign.html:83
+msgid "Вручную"
+msgstr "Қолмен"
+
 #: .\myprofile\models.py:466
-msgid "Код (содержимое QR)"
-msgstr "Код (QR мазмұны)"
+msgid "Перенос старой отметки"
+msgstr "Ескі белгіні көшіру"
 
-#: .\myprofile\models.py:472
-msgid "Заменён чеком"
-msgstr "Чекпен ауыстырылған"
+#: .\myprofile\models.py:475
+#: .\myprofile\templates\desktop\finance_summary.html:180
+#: .\myprofile\templates\desktop\finance_summary.html:220
+#: .\myprofile\templates\desktop\finance_summary.html:277
+#: .\myprofile\templates\desktop\finance_summary.html:408
+#: .\myprofile\templates\desktop\finance_summary.html:457
+#: .\myprofile\templates\desktop\inventory_report.html:70
+#: .\myprofile\templates\desktop\inventory_session.html:119
+#: .\myprofile\templates\desktop\partials\finance_period_table.html:13
+#: .\myprofile\templates\desktop\partials\finance_top_clients.html:11
+msgid "Сумма (₸)"
+msgstr "Сомасы (₸)"
 
-#: .\myprofile\models.py:476 .\myprofile\models.py:623
-#: .\myprofile\models.py:665 .\myprofile\models.py:808
-#: .\myprofile\models.py:864 .\myprofile\models.py:900
-#: .\myprofile\templates\desktop\bulk_job.html:46
+#: .\myprofile\models.py:475
+msgid "Отрицательная — сторно"
+msgstr "Теріс мән — сторно"
+
+#: .\myprofile\models.py:477 .\payments\templates\payments\choose.html:87
+msgid "Способ оплаты"
+msgstr "Төлем тәсілі"
+
+#: .\myprofile\models.py:480 .\payments\models.py:77
+msgid "Онлайн-платёж"
+msgstr "Онлайн төлем"
+
+#: .\myprofile\models.py:482 .\myprofile\models.py:524
+#: .\myprofile\models.py:671 .\myprofile\models.py:713
+#: .\myprofile\models.py:856 .\myprofile\models.py:912
+#: .\myprofile\models.py:948 .\myprofile\templates\desktop\bulk_job.html:46
 #: .\myprofile\templates\desktop\notification_logs.html:255
 #: .\tgbot\models.py:123 .\tgbot\models.py:203
 msgid "Создано"
 msgstr "Жасалды"
 
-#: .\myprofile\models.py:477
-msgid "Архивировано"
-msgstr "Мұрағатталды"
+#: .\myprofile\models.py:485
+msgid "Кто внёс"
+msgstr "Кім енгізді"
 
-#: .\myprofile\models.py:478 .\myprofile\templates\desktop\unidentified.html:88
+#: .\myprofile\models.py:487 .\myprofile\models.py:526
+#: .\myprofile\templates\desktop\unidentified.html:88
 #: .\myprofile\templates\desktop\unidentified.html:257
 msgid "Примечание"
 msgstr "Ескерту"
 
-#: .\myprofile\models.py:481
+#: .\myprofile\models.py:492
+msgid "Отменяет оплату"
+msgstr "Төлемді болдырмайды"
+
+#: .\myprofile\models.py:496
+msgid "Оплата позиции"
+msgstr "Позиция төлемі"
+
+#: .\myprofile\models.py:497
+msgid "Оплаты позиций"
+msgstr "Позициялар төлемдері"
+
+#: .\myprofile\models.py:514
+msgid "Код (содержимое QR)"
+msgstr "Код (QR мазмұны)"
+
+#: .\myprofile\models.py:520
+msgid "Заменён чеком"
+msgstr "Чекпен ауыстырылған"
+
+#: .\myprofile\models.py:525
+msgid "Архивировано"
+msgstr "Мұрағатталды"
+
+#: .\myprofile\models.py:529
 msgid "QR-код чека"
 msgstr "Чектің QR-коды"
 
-#: .\myprofile\models.py:482
+#: .\myprofile\models.py:530
 msgid "QR-коды чеков (реестр)"
 msgstr "Чек QR-кодтары (тізілім)"
 
-#: .\myprofile\models.py:537
+#: .\myprofile\models.py:585
 msgid "Ожидает отправки"
 msgstr "Жіберілуді күтуде"
 
-#: .\myprofile\models.py:540 .\myprofile\templates\desktop\bulk_job.html:47
+#: .\myprofile\models.py:588 .\myprofile\templates\desktop\bulk_job.html:47
 msgid "Пропущено"
 msgstr "Өткізіп жіберілді"
 
-#: .\myprofile\models.py:544 .\myprofile\models.py:1245
+#: .\myprofile\models.py:592 .\myprofile\models.py:1293
 #: .\myprofile\templates\desktop\notification_logs.html:117
 #: .\myprofile\templates\desktop\notification_logs.html:254
 #: .\tgbot\models.py:112
 msgid "Сообщение"
 msgstr "Хабарлама"
 
-#: .\myprofile\models.py:545
+#: .\myprofile\models.py:593
 #: .\myprofile\templates\desktop\notification_logs.html:96
 #: .\myprofile\templates\desktop\notification_logs.html:127
 #: .\myprofile\templates\desktop\notification_logs.html:159
@@ -4273,113 +4384,113 @@ msgstr "Хабарлама"
 msgid "Прочитано"
 msgstr "Оқылды"
 
-#: .\myprofile\models.py:552
+#: .\myprofile\models.py:600
 msgid "Push-статус"
 msgstr "Push-мәртебесі"
 
-#: .\myprofile\models.py:554
+#: .\myprofile\models.py:602
 msgid "Попыток push"
 msgstr "Push әрекеттер саны"
 
-#: .\myprofile\models.py:557
+#: .\myprofile\models.py:605
 msgid "Уведомление"
 msgstr "Хабарлама"
 
-#: .\myprofile\models.py:575
+#: .\myprofile\models.py:623
 #: .\myprofile\templates\desktop\arrival_summary.html:456
 msgid "Скидка (₸/кг)"
 msgstr "Жеңілдік (₸/кг)"
 
-#: .\myprofile\models.py:577
+#: .\myprofile\models.py:625
 msgid "Разовая скидка"
 msgstr "Бір реттік жеңілдік"
 
-#: .\myprofile\models.py:578
+#: .\myprofile\models.py:626
 msgid "Активная скидка"
 msgstr "Белсенді жеңілдік"
 
-#: .\myprofile\models.py:579 .\myprofile\models.py:622
-#: .\myprofile\models.py:664
+#: .\myprofile\models.py:627 .\myprofile\models.py:670
+#: .\myprofile\models.py:712
 msgid "Комментарий"
 msgstr "Пікір"
 
-#: .\myprofile\models.py:583
+#: .\myprofile\models.py:631
 msgid "Скидка клиента"
 msgstr "Клиент жеңілдігі"
 
-#: .\myprofile\models.py:584
+#: .\myprofile\models.py:632
 msgid "Скидки клиентов"
 msgstr "Клиент жеңілдіктері"
 
-#: .\myprofile\models.py:596
+#: .\myprofile\models.py:644
 msgid "Push-подписка"
 msgstr "Push-жазылым"
 
-#: .\myprofile\models.py:597
+#: .\myprofile\models.py:645
 msgid "Push-подписки"
 msgstr "Push-жазылымдар"
 
-#: .\myprofile\models.py:604 .\myprofile\models.py:670
-#: .\myprofile\models.py:1207
+#: .\myprofile\models.py:652 .\myprofile\models.py:718
+#: .\myprofile\models.py:1255
 msgid "Пакет выдачи"
 msgstr "Беру пакеті"
 
-#: .\myprofile\models.py:610 .\myprofile\models.py:654
-#: .\myprofile\models.py:1127
+#: .\myprofile\models.py:658 .\myprofile\models.py:702
+#: .\myprofile\models.py:1175
 #: .\myprofile\templates\desktop\notification_logs.html:439
 msgid "Получатель"
 msgstr "Алушы"
 
-#: .\myprofile\models.py:619
+#: .\myprofile\models.py:667
 msgid "Сотрудник, выдавший посылку"
 msgstr "Жіберілімді берген қызметкер"
 
-#: .\myprofile\models.py:621
+#: .\myprofile\models.py:669
 msgid "Подтверждено получателем"
 msgstr "Алушы растады"
 
-#: .\myprofile\models.py:626
+#: .\myprofile\models.py:674
 msgid "Выдача посылки"
 msgstr "Жіберілімді беру"
 
-#: .\myprofile\models.py:627
+#: .\myprofile\models.py:675
 msgid "Выдачи посылок"
 msgstr "Жіберілімдерді беру"
 
-#: .\myprofile\models.py:647
+#: .\myprofile\models.py:695
 msgid "Штрихкод выдачи"
 msgstr "Беру штрих-коды"
 
-#: .\myprofile\models.py:666 .\myprofile\models.py:863
+#: .\myprofile\models.py:714 .\myprofile\models.py:911
 #: .\myprofile\templates\desktop\bulk_job.html:45 .\register\models.py:224
 msgid "Обновлено"
 msgstr "Жаңартылды"
 
-#: .\myprofile\models.py:702
+#: .\myprofile\models.py:750
 msgid "Цена за кг (₸/кг)"
 msgstr "Кг бағасы (₸/кг)"
 
-#: .\myprofile\models.py:708
+#: .\myprofile\models.py:756
 msgid "Порог веса для скидки (кг)"
 msgstr "Жеңілдік үшін салмақ шегі (кг)"
 
-#: .\myprofile\models.py:712
+#: .\myprofile\models.py:760
 msgid "Лимит: Главный администратор"
 msgstr "Лимит: Бас әкімші"
 
-#: .\myprofile\models.py:714
+#: .\myprofile\models.py:762
 msgid "Лимит: Директор"
 msgstr "Лимит: Директор"
 
-#: .\myprofile\models.py:716
+#: .\myprofile\models.py:764
 msgid "Лимит: Менеджер тех.поддержки"
 msgstr "Лимит: Техқолдау менеджері"
 
-#: .\myprofile\models.py:721
+#: .\myprofile\models.py:769
 msgid "Дней до автоперевода «Отправлено» → «На таможне»"
 msgstr "«Жөнелтілді» → «Кеденде» автоауысуға дейінгі күндер"
 
-#: .\myprofile\models.py:722
+#: .\myprofile\models.py:770
 msgid ""
 "Через сколько дней после даты отправки со склада в Китае посылки "
 "автоматически получают статус «Прибыло на таможню»."
@@ -4387,75 +4498,75 @@ msgstr ""
 "Қытайдағы қоймадан жөнелтілген күннен кейін неше күннен соң сәлемдемелер "
 "автоматты түрде «Кеденге келді» мәртебесін алады."
 
-#: .\myprofile\models.py:726 .\myprofile\models.py:727
+#: .\myprofile\models.py:774 .\myprofile\models.py:775
 msgid "Глобальные настройки"
 msgstr "Жаһандық баптаулар"
 
-#: .\myprofile\models.py:740 .\myprofile\models.py:1089
+#: .\myprofile\models.py:788 .\myprofile\models.py:1137
 msgid "Номер ячейки"
 msgstr "Ұяшық нөмірі"
 
-#: .\myprofile\models.py:752
+#: .\myprofile\models.py:800
 msgid "Ячейка хранения"
 msgstr "Сақтау ұяшығы"
 
-#: .\myprofile\models.py:785 .\register\models.py:65
+#: .\myprofile\models.py:833 .\register\models.py:65
 msgid "Доставщик"
 msgstr "Жеткізуші"
 
-#: .\myprofile\models.py:797
+#: .\myprofile\models.py:845
 msgid "Трек-коды в доставке"
 msgstr "Жеткізудегі трек-кодтар"
 
-#: .\myprofile\models.py:803
+#: .\myprofile\models.py:851
 msgid "Время принятия в доставку"
 msgstr "Жеткізуге қабылдау уақыты"
 
-#: .\myprofile\models.py:806
+#: .\myprofile\models.py:854
 msgid "Время доставки до пункта"
 msgstr "Нүктеге жеткізу уақыты"
 
-#: .\myprofile\models.py:811
+#: .\myprofile\models.py:859
 msgid "История доставки"
 msgstr "Жеткізу тарихы"
 
-#: .\myprofile\models.py:812 .\myprofile\templates\desktop\delivery.html:76
+#: .\myprofile\models.py:860 .\myprofile\templates\desktop\delivery.html:76
 msgid "История доставок"
 msgstr "Жеткізулер тарихы"
 
-#: .\myprofile\models.py:821
+#: .\myprofile\models.py:869
 msgid "На рассмотрении"
 msgstr "Қарауда"
 
-#: .\myprofile\models.py:822
+#: .\myprofile\models.py:870
 msgid "Одобрена"
 msgstr "Мақұлданды"
 
-#: .\myprofile\models.py:827
+#: .\myprofile\models.py:875
 msgid "Текущий ПВЗ"
 msgstr "Ағымдағы ПВЗ"
 
-#: .\myprofile\models.py:828
+#: .\myprofile\models.py:876
 msgid "Запрашиваемый ПВЗ"
 msgstr "Сұралатын ПВЗ"
 
-#: .\myprofile\models.py:830
+#: .\myprofile\models.py:878
 msgid "Дата заявки"
 msgstr "Өтінім күні"
 
-#: .\myprofile\models.py:831
+#: .\myprofile\models.py:879
 msgid "Дата рассмотрения"
 msgstr "Қарау күні"
 
-#: .\myprofile\models.py:832
+#: .\myprofile\models.py:880
 msgid "Рассмотрел"
 msgstr "Қарады"
 
-#: .\myprofile\models.py:835
+#: .\myprofile\models.py:883
 msgid "Заявка на смену ПВЗ"
 msgstr "ПВЗ ауыстыру өтінімі"
 
-#: .\myprofile\models.py:844 .\myprofile\models.py:885
+#: .\myprofile\models.py:892 .\myprofile\models.py:933
 #: .\myprofile\templates\desktop\goods_arrival.html:59
 #: .\myprofile\templates\desktop\reschedule_arrival.html:113
 #: .\myprofile\templates\desktop\reschedule_arrival.html:218
@@ -4466,438 +4577,432 @@ msgstr "ПВЗ ауыстыру өтінімі"
 msgid "Дата прихода"
 msgstr "Келу күні"
 
-#: .\myprofile\models.py:848 .\myprofile\models.py:889
-#: .\myprofile\models.py:1023 .\myprofile\models.py:1052
+#: .\myprofile\models.py:896 .\myprofile\models.py:937
+#: .\myprofile\models.py:1071 .\myprofile\models.py:1100
 msgid "Создал"
 msgstr "Жасады"
 
-#: .\myprofile\models.py:860
+#: .\myprofile\models.py:908
 msgid "Исходные данные (трек-коды, владельцы, веса)"
 msgstr "Бастапқы деректер (трек-кодтар, иелер, салмақтар)"
 
-#: .\myprofile\models.py:862
+#: .\myprofile\models.py:910
 msgid "Всего трек-кодов"
 msgstr "Барлық трек-код"
 
-#: .\myprofile\models.py:868
+#: .\myprofile\models.py:916
 msgid "Приходы"
 msgstr "Келулер"
 
-#: .\myprofile\models.py:878 .\myprofile\models.py:1013
-#: .\myprofile\models.py:1042
+#: .\myprofile\models.py:926 .\myprofile\models.py:1061
+#: .\myprofile\models.py:1090
 #: .\myprofile\templates\desktop\goods_arrival.html:91
 msgid "Активная"
 msgstr "Белсенді"
 
-#: .\myprofile\models.py:879
+#: .\myprofile\models.py:927
 #: .\myprofile\templates\desktop\goods_arrival.html:119
 #: .\myprofile\templates\desktop\goods_arrival.html:127
 #: .\myprofile\templates\desktop\goods_arrival_session.html:44
 msgid "На паузе"
 msgstr "Тоқтатылды"
 
-#: .\myprofile\models.py:880
+#: .\myprofile\models.py:928
 #: .\myprofile\templates\desktop\goods_arrival.html:167
 #: .\myprofile\templates\desktop\goods_arrival_session.html:48
 msgid "Неактивная"
 msgstr "Белсенді емес"
 
-#: .\myprofile\models.py:881 .\myprofile\models.py:1014
-#: .\myprofile\models.py:1043 .\myprofile\models.py:1268
+#: .\myprofile\models.py:929 .\myprofile\models.py:1062
+#: .\myprofile\models.py:1091 .\myprofile\models.py:1316
 #: .\myprofile\templates\desktop\bulk_job.html:41
 #: .\myprofile\templates\desktop\goods_arrival.html:214
 msgid "Завершена"
 msgstr "Аяқталды"
 
-#: .\myprofile\models.py:898
+#: .\myprofile\models.py:946
 msgid "Приход (после завершения)"
 msgstr "Келу (аяқтаудан кейін)"
 
-#: .\myprofile\models.py:901
+#: .\myprofile\models.py:949
 msgid "Поставлена на паузу"
 msgstr "Тоқтатылды"
 
-#: .\myprofile\models.py:902 .\myprofile\models.py:1027
-#: .\myprofile\models.py:1054
+#: .\myprofile\models.py:950 .\myprofile\models.py:1075
+#: .\myprofile\models.py:1102
 msgid "Завершено"
 msgstr "Аяқталды"
 
-#: .\myprofile\models.py:905
+#: .\myprofile\models.py:953
 msgid "Черновик (резерв)"
 msgstr "Қаралама (резерв)"
 
-#: .\myprofile\models.py:906
+#: .\myprofile\models.py:954
 msgid "Черновик сохранён"
 msgstr "Қаралама сақталды"
 
-#: .\myprofile\models.py:909
+#: .\myprofile\models.py:957
 msgid "Версия строк"
 msgstr "Жолдар нұсқасы"
 
-#: .\myprofile\models.py:910
+#: .\myprofile\models.py:958
 msgid "Хеш содержимого"
 msgstr "Мазмұн хеші"
 
-#: .\myprofile\models.py:913
+#: .\myprofile\models.py:961
 msgid "Записано строк"
 msgstr "Жазылған жолдар"
 
-#: .\myprofile\models.py:914
+#: .\myprofile\models.py:962
 msgid "Последний клиент"
 msgstr "Соңғы клиент"
 
-#: .\myprofile\models.py:915
+#: .\myprofile\models.py:963
 msgid "Порядковый номер клиента"
 msgstr "Клиенттің реттік нөмірі"
 
-#: .\myprofile\models.py:917
+#: .\myprofile\models.py:965
 msgid "Последняя активность"
 msgstr "Соңғы белсенділік"
 
-#: .\myprofile\models.py:921
+#: .\myprofile\models.py:969
 msgid "Редактирует"
 msgstr "Өңдеп жатыр"
 
-#: .\myprofile\models.py:923
+#: .\myprofile\models.py:971
 msgid "Устройство редактора"
 msgstr "Өңдеушінің құрылғысы"
 
-#: .\myprofile\models.py:924
+#: .\myprofile\models.py:972
 msgid "Редактор был в сети"
 msgstr "Өңдеуші желіде болған уақыт"
 
-#: .\myprofile\models.py:927
+#: .\myprofile\models.py:975
 #: .\myprofile\templates\desktop\goods_arrival_session.html:35
 msgid "Сессия прихода"
 msgstr "Келу сеансы"
 
-#: .\myprofile\models.py:928
+#: .\myprofile\models.py:976
 msgid "Сессии прихода"
 msgstr "Келу сеанстары"
 
-#: .\myprofile\models.py:945
+#: .\myprofile\models.py:993
 msgid "Трек (объект)"
 msgstr "Трек (объект)"
 
-#: .\myprofile\models.py:947
+#: .\myprofile\models.py:995
 msgid "Владелец (логин)"
 msgstr "Иесі (логин)"
 
-#: .\myprofile\models.py:949
+#: .\myprofile\models.py:997
 msgid "Номер строки"
 msgstr "Жол нөмірі"
 
-#: .\myprofile\models.py:953
+#: .\myprofile\models.py:1001
 msgid "Строка сессии прихода"
 msgstr "Келу сеансы жолы"
 
-#: .\myprofile\models.py:954
+#: .\myprofile\models.py:1002
 msgid "Строки сессии прихода"
 msgstr "Келу сеансы жолдары"
 
-#: .\myprofile\models.py:965
+#: .\myprofile\models.py:1013
 msgid "Автосохранение"
 msgstr "Автосақтау"
 
-#: .\myprofile\models.py:966
+#: .\myprofile\models.py:1014
 msgid "Уход со страницы"
 msgstr "Беттен шығу"
 
-#: .\myprofile\models.py:967
+#: .\myprofile\models.py:1015
 msgid "Досылка из фона"
 msgstr "Фоннан қайта жіберу"
 
-#: .\myprofile\models.py:968
+#: .\myprofile\models.py:1016
 msgid "Перед завершением"
 msgstr "Аяқтау алдында"
 
-#: .\myprofile\models.py:969
+#: .\myprofile\models.py:1017
 msgid "Восстановление"
 msgstr "Қалпына келтіру"
 
-#: .\myprofile\models.py:970
+#: .\myprofile\models.py:1018
 msgid "Старая версия страницы"
 msgstr "Беттің ескі нұсқасы"
 
-#: .\myprofile\models.py:973
+#: .\myprofile\models.py:1021
 msgid "Получен"
 msgstr "Алынды"
 
-#: .\myprofile\models.py:974
+#: .\myprofile\models.py:1022
 msgid "Применён"
 msgstr "Қолданылды"
 
-#: .\myprofile\models.py:975
+#: .\myprofile\models.py:1023
 msgid "Устаревший (есть новее)"
 msgstr "Ескірген (жаңасы бар)"
 
-#: .\myprofile\models.py:976
+#: .\myprofile\models.py:1024
 msgid "Конфликт версий"
 msgstr "Нұсқалар қайшылығы"
 
-#: .\myprofile\models.py:977
+#: .\myprofile\models.py:1025
 msgid "Резкое сокращение строк"
 msgstr "Жолдардың күрт азаюы"
 
-#: .\myprofile\models.py:978
+#: .\myprofile\models.py:1026
 msgid "Редактирует другое устройство"
 msgstr "Басқа құрылғы өңдеп жатыр"
 
-#: .\myprofile\models.py:979
+#: .\myprofile\models.py:1027
 msgid "Сессия не активна"
 msgstr "Сессия белсенді емес"
 
-#: .\myprofile\models.py:987
+#: .\myprofile\models.py:1035
 msgid "Строки"
 msgstr "Жолдар"
 
-#: .\myprofile\models.py:988
+#: .\myprofile\models.py:1036
 #: .\myprofile\templates\desktop\goods_arrival_history.html:144
 msgid "Строк"
 msgstr "Жол саны"
 
-#: .\myprofile\models.py:991 .\myprofile\models.py:1282
+#: .\myprofile\models.py:1039 .\myprofile\models.py:1330
 #: .\myprofile\templates\desktop\goods_arrival_history.html:146
 msgid "Результат"
 msgstr "Нәтиже"
 
-#: .\myprofile\models.py:992
+#: .\myprofile\models.py:1040
 msgid "Базовая версия"
 msgstr "Негізгі нұсқа"
 
-#: .\myprofile\models.py:993
+#: .\myprofile\models.py:1041
 msgid "Версия после сохранения"
 msgstr "Сақтаудан кейінгі нұсқа"
 
-#: .\myprofile\models.py:1002
+#: .\myprofile\models.py:1050
 msgid "Снимок сессии прихода"
 msgstr "Қабылдау сессиясының көшірмесі"
 
-#: .\myprofile\models.py:1003
+#: .\myprofile\models.py:1051
 msgid "Снимки сессий прихода"
 msgstr "Қабылдау сессияларының көшірмелері"
 
-#: .\myprofile\models.py:1025
+#: .\myprofile\models.py:1073
 msgid "Бэкап ячеек"
 msgstr "Ұяшықтар сақтық көшірмесі"
 
-#: .\myprofile\models.py:1026 .\myprofile\models.py:1053
+#: .\myprofile\models.py:1074 .\myprofile\models.py:1101
 msgid "Начало"
 msgstr "Басталу"
 
-#: .\myprofile\models.py:1030
+#: .\myprofile\models.py:1078
 msgid "Сессия реструктуризации"
 msgstr "Қайта құрылымдау сеансы"
 
-#: .\myprofile\models.py:1031
+#: .\myprofile\models.py:1079
 msgid "Сессии реструктуризации"
 msgstr "Қайта құрылымдау сеанстары"
 
-#: .\myprofile\models.py:1044
+#: .\myprofile\models.py:1092
 msgid "Отменена"
 msgstr "Тоқтатылды"
 
-#: .\myprofile\models.py:1057
+#: .\myprofile\models.py:1105
 msgid "Созданные аккаунты"
 msgstr "Жасалған аккаунттар"
 
-#: .\myprofile\models.py:1058
+#: .\myprofile\models.py:1106
 msgid "Авто-принято чеков"
 msgstr "Автоматты қабылданған чектер"
 
-#: .\myprofile\models.py:1059
+#: .\myprofile\models.py:1107
 msgid "Тихо выдано чеков"
 msgstr "Үнсіз берілген чектер"
 
-#: .\myprofile\models.py:1061
+#: .\myprofile\models.py:1109
 msgid "Сумма тихо выданного (₸)"
 msgstr "Үнсіз берілген сома (₸)"
 
-#: .\myprofile\models.py:1064
+#: .\myprofile\models.py:1112
 msgid "Сессия инвентаризации"
 msgstr "Түгендеу сессиясы"
 
-#: .\myprofile\models.py:1065
+#: .\myprofile\models.py:1113
 msgid "Сессии инвентаризации"
 msgstr "Түгендеу сессиялары"
 
-#: .\myprofile\models.py:1080
+#: .\myprofile\models.py:1128
 msgid "ОК"
 msgstr "ОК"
 
-#: .\myprofile\models.py:1081
+#: .\myprofile\models.py:1129
 msgid "Чек другого ПВЗ"
 msgstr "Басқа ПВЗ чегі"
 
-#: .\myprofile\models.py:1090
+#: .\myprofile\models.py:1138
 msgid "Введён вручную (legacy)"
 msgstr "Қолмен енгізілген (legacy)"
 
-#: .\myprofile\models.py:1091
+#: .\myprofile\models.py:1139
 msgid "Отметка"
 msgstr "Белгі"
 
-#: .\myprofile\models.py:1094
+#: .\myprofile\models.py:1142
 msgid "Кто сканировал"
 msgstr "Кім сканерледі"
 
-#: .\myprofile\models.py:1095
+#: .\myprofile\models.py:1143
 msgid "Когда"
 msgstr "Қашан"
 
-#: .\myprofile\models.py:1098
+#: .\myprofile\models.py:1146
 msgid "Скан инвентаризации"
 msgstr "Түгендеу сканы"
 
-#: .\myprofile\models.py:1099
+#: .\myprofile\models.py:1147
 msgid "Сканы инвентаризации"
 msgstr "Түгендеу скандары"
 
-#: .\myprofile\models.py:1109
+#: .\myprofile\models.py:1157
 msgid "Дата реестра"
 msgstr "Тізім күні"
 
-#: .\myprofile\models.py:1114
+#: .\myprofile\models.py:1162
 msgid "Реестр клиентов"
 msgstr "Клиенттер тізімі"
 
-#: .\myprofile\models.py:1115
+#: .\myprofile\models.py:1163
 msgid "Реестры клиентов"
 msgstr "Клиенттер тізімдері"
 
-#: .\myprofile\models.py:1129
+#: .\myprofile\models.py:1177
 msgid "Текст письма"
 msgstr "Хат мәтіні"
 
-#: .\myprofile\models.py:1132 .\myprofile\templates\desktop\shipped_cn.html:51
+#: .\myprofile\models.py:1180 .\myprofile\templates\desktop\shipped_cn.html:51
 #: .\myprofile\templates\desktop\shipped_cn.html:127
 msgid "Дата отправки"
 msgstr "Жіберілу күні"
 
-#: .\myprofile\models.py:1135
+#: .\myprofile\models.py:1183
 msgid "Лог email"
 msgstr "Email журналы"
 
-#: .\myprofile\models.py:1136
+#: .\myprofile\models.py:1184
 msgid "Логи email"
 msgstr "Email журналдары"
 
-#: .\myprofile\models.py:1145
+#: .\myprofile\models.py:1193
 msgid "Telegram"
 msgstr "Telegram"
 
-#: .\myprofile\models.py:1146 .\register\models.py:97 .\register\models.py:134
+#: .\myprofile\models.py:1194 .\register\models.py:97 .\register\models.py:134
 msgid "Email"
 msgstr "Email"
 
-#: .\myprofile\models.py:1147
+#: .\myprofile\models.py:1195
 #: .\myprofile\templates\desktop\notification_mutes.html:97
 #: .\myprofile\templates\desktop\notification_mutes.html:193
 msgid "Все каналы"
 msgstr "Барлық арналар"
 
-#: .\myprofile\models.py:1155
+#: .\myprofile\models.py:1203
 msgid "Клиент (пусто = все клиенты)"
 msgstr "Клиент (бос = барлық клиенттер)"
 
-#: .\myprofile\models.py:1159
+#: .\myprofile\models.py:1207
 #: .\myprofile\templates\desktop\notification_mutes.html:93
 msgid "Канал"
 msgstr "Арна"
 
-#: .\myprofile\models.py:1166
+#: .\myprofile\models.py:1214
 msgid "Кто отключил"
 msgstr "Кім өшірді"
 
-#: .\myprofile\models.py:1168
+#: .\myprofile\models.py:1216
 msgid "Время отключения"
 msgstr "Өшіру уақыты"
 
-#: .\myprofile\models.py:1171
+#: .\myprofile\models.py:1219
 msgid "Истекает (пусто = только вручную)"
 msgstr "Мерзімі бітеді (бос = тек қолмен)"
 
-#: .\myprofile\models.py:1173 .\news\models.py:36
+#: .\myprofile\models.py:1221 .\news\models.py:36
 #: .\news\templates\news\manage\list.html:116
 #: .\news\templates\news\manage\list.html:159
 msgid "Активна"
 msgstr "Белсенді"
 
-#: .\myprofile\models.py:1174
-#: .\myprofile\templates\desktop\notification_mutes.html:143
-#: .\payments\models.py:63
-msgid "Причина"
-msgstr "Себеп"
-
-#: .\myprofile\models.py:1177
+#: .\myprofile\models.py:1225
 msgid "Заглушка уведомлений"
 msgstr "Хабарлама өшіргіші"
 
-#: .\myprofile\models.py:1178
+#: .\myprofile\models.py:1226
 msgid "Заглушки уведомлений"
 msgstr "Хабарлама өшіргіштері"
 
-#: .\myprofile\models.py:1221
+#: .\myprofile\models.py:1269
 msgid "Открыл"
 msgstr "Ашты"
 
-#: .\myprofile\models.py:1223
+#: .\myprofile\models.py:1271
 msgid "Открыта в"
 msgstr "Ашылды"
 
-#: .\myprofile\models.py:1226
+#: .\myprofile\models.py:1274
 msgid "Сессия выдачи"
 msgstr "Беру сеансы"
 
-#: .\myprofile\models.py:1227
+#: .\myprofile\models.py:1275
 msgid "Сессии выдачи"
 msgstr "Беру сеанстары"
 
-#: .\myprofile\models.py:1238
+#: .\myprofile\models.py:1286
 msgid "Критично"
 msgstr "Критикалық"
 
-#: .\myprofile\models.py:1239 .\tgbot\models.py:100
+#: .\myprofile\models.py:1287 .\tgbot\models.py:100
 msgid "Предупреждение"
 msgstr "Ескерту"
 
-#: .\myprofile\models.py:1242
+#: .\myprofile\models.py:1290
 msgid "Функция"
 msgstr "Функция"
 
-#: .\myprofile\models.py:1243
+#: .\myprofile\models.py:1291
 msgid "Контракт"
 msgstr "Келісімшарт"
 
-#: .\myprofile\models.py:1244
+#: .\myprofile\models.py:1292
 msgid "Серьёзность"
 msgstr "Маңыздылығы"
 
-#: .\myprofile\models.py:1246
+#: .\myprofile\models.py:1294
 msgid "Контекст"
 msgstr "Контекст"
 
-#: .\myprofile\models.py:1248
+#: .\myprofile\models.py:1296
 msgid "Разобрано"
 msgstr "Қаралды"
 
-#: .\myprofile\models.py:1251
+#: .\myprofile\models.py:1299
 msgid "Нарушение контракта"
 msgstr "Келісімшартты бұзу"
 
-#: .\myprofile\models.py:1252
+#: .\myprofile\models.py:1300
 msgid "Нарушения контрактов"
 msgstr "Келісімшарт бұзушылықтары"
 
-#: .\myprofile\models.py:1262
+#: .\myprofile\models.py:1310
 msgid "Импорт «Отправлено из Китая»"
 msgstr "«Қытайдан жіберілді» импорты"
 
-#: .\myprofile\models.py:1263
+#: .\myprofile\models.py:1311
 msgid "Генерация чеков за день"
 msgstr "Күндік чектерді қалыптастыру"
 
-#: .\myprofile\models.py:1266 .\myprofile\templates\desktop\bulk_job.html:39
+#: .\myprofile\models.py:1314 .\myprofile\templates\desktop\bulk_job.html:39
 #: .\myprofile\templates\desktop\notification_logs.html:203
 #: .\myprofile\templates\desktop\notification_logs.html:227
 #: .\myprofile\templates\desktop\notification_logs.html:275
@@ -4905,39 +5010,39 @@ msgstr "Күндік чектерді қалыптастыру"
 msgid "В очереди"
 msgstr "Кезекте"
 
-#: .\myprofile\models.py:1267 .\myprofile\templates\desktop\bulk_job.html:40
+#: .\myprofile\models.py:1315 .\myprofile\templates\desktop\bulk_job.html:40
 msgid "Выполняется"
 msgstr "Орындалуда"
 
-#: .\myprofile\models.py:1272 .\myprofile\templates\desktop\blocks.html:70
+#: .\myprofile\models.py:1320 .\myprofile\templates\desktop\blocks.html:70
 #: .\myprofile\templates\desktop\blocks.html:138
 #: .\myprofile\templates\desktop\inventory_report.html:129
 msgid "Тип"
 msgstr "Түрі"
 
-#: .\myprofile\models.py:1277
+#: .\myprofile\models.py:1325
 msgid "Запустил"
 msgstr "Іске қосқан"
 
-#: .\myprofile\models.py:1279
+#: .\myprofile\models.py:1327
 msgid "Завершена в"
 msgstr "Аяқталған уақыты"
 
-#: .\myprofile\models.py:1280
+#: .\myprofile\models.py:1328
 #: .\myprofile\templates\desktop\notification_logs.html:195
 #: .\myprofile\templates\desktop\track_codes.html:84
 msgid "Всего"
 msgstr "Барлығы"
 
-#: .\myprofile\models.py:1281
+#: .\myprofile\models.py:1329
 msgid "Обработано"
 msgstr "Өңделді"
 
-#: .\myprofile\models.py:1286
+#: .\myprofile\models.py:1334
 msgid "Фоновая операция"
 msgstr "Фондық операция"
 
-#: .\myprofile\models.py:1287
+#: .\myprofile\models.py:1335
 msgid "Фоновые операции"
 msgstr "Фондық операциялар"
 
@@ -4987,9 +5092,43 @@ msgstr " %(filter_title)s бойынша "
 msgid "Показать за период"
 msgstr "Кезең бойынша көрсету"
 
+#: .\myprofile\templates\admin\myprofile\receiptitempayment\storno.html:11
 #: .\myprofile\templates\admin\myprofile\trackcode\mass_update.html:12
 msgid "Home"
 msgstr "Home"
+
+#: .\myprofile\templates\admin\myprofile\receiptitempayment\storno.html:20
+msgid ""
+"Для каждой выбранной оплаты будет записано сторно (исходная запись не "
+"удаляется). Уже сторнированные пропускаются."
+msgstr ""
+"Әр таңдалған төлем үшін сторно жазылады (бастапқы жазба жойылмайды). Бұрын "
+"сторноланғандар өткізіліп жіберіледі."
+
+#: .\myprofile\templates\admin\myprofile\receiptitempayment\storno.html:35
+msgid "Сторнировать"
+msgstr "Сторнолау"
+
+#: .\myprofile\templates\admin\myprofile\receiptitempayment\storno.html:36
+#: .\myprofile\templates\desktop\arrival_summary.html:256
+#: .\myprofile\templates\desktop\arrival_summary.html:335
+#: .\myprofile\templates\desktop\arrival_summary.html:462
+#: .\myprofile\templates\desktop\delivered_posts.html:254
+#: .\myprofile\templates\desktop\delivery.html:405
+#: .\myprofile\templates\desktop\extraditions.html:290
+#: .\myprofile\templates\desktop\extraditions.html:329
+#: .\myprofile\templates\desktop\profile.html:307
+#: .\myprofile\templates\desktop\role_management_edit.html:163
+#: .\myprofile\templates\desktop\track_codes.html:155
+#: .\myprofile\templates\desktop\track_codes.html:296
+#: .\myprofile\templates\desktop\unidentified.html:337
+#: .\myprofile\templates\mobile\mobile_parcels.html:419
+#: .\news\templates\news\manage\form.html:146
+#: .\register\templates\desktop\register_confirmation.html:140
+#: .\support\templates\support\_mobile_messages.html:156
+#: .\support\templates\support\inbox.html:131
+msgid "Отмена"
+msgstr "Болдырмау"
 
 #: .\myprofile\templates\admin\myprofile\trackcode\mass_update.html:22
 #, python-format
@@ -5058,7 +5197,7 @@ msgstr "Трек-кодтар:"
 
 #: .\myprofile\templates\desktop\arrival_history.html:285
 #: .\myprofile\templates\desktop\delivered_posts.html:129
-#: .\payments\models.py:24 .\payments\models.py:72
+#: .\payments\models.py:24 .\payments\models.py:74
 #: .\payments\templates\payments\choose.html:62
 msgid "Оплачен"
 msgstr "Төленді"
@@ -5142,6 +5281,12 @@ msgstr "Құны (₸)"
 msgid "Действие"
 msgstr "Әрекет"
 
+#: .\myprofile\templates\desktop\arrival_summary.html:165
+#: .\myprofile\templates\desktop\arrival_summary.html:308
+#: .\myprofile\templates\desktop\arrival_summary.html:390
+msgid "предварительно"
+msgstr "алдын ала"
+
 #: .\myprofile\templates\desktop\arrival_summary.html:173
 #: .\myprofile\templates\desktop\arrival_summary.html:400
 msgid "Вернуть на ПВЗ"
@@ -5192,25 +5337,6 @@ msgstr "Барлығын таңдау"
 #: .\myprofile\templates\desktop\arrival_summary.html:321
 msgid "Назначить ПВЗ"
 msgstr "ПВЗ тағайындау"
-
-#: .\myprofile\templates\desktop\arrival_summary.html:256
-#: .\myprofile\templates\desktop\arrival_summary.html:335
-#: .\myprofile\templates\desktop\arrival_summary.html:462
-#: .\myprofile\templates\desktop\delivered_posts.html:249
-#: .\myprofile\templates\desktop\delivery.html:405
-#: .\myprofile\templates\desktop\extraditions.html:275
-#: .\myprofile\templates\desktop\profile.html:307
-#: .\myprofile\templates\desktop\role_management_edit.html:163
-#: .\myprofile\templates\desktop\track_codes.html:155
-#: .\myprofile\templates\desktop\track_codes.html:296
-#: .\myprofile\templates\desktop\unidentified.html:337
-#: .\myprofile\templates\mobile\mobile_parcels.html:419
-#: .\news\templates\news\manage\form.html:146
-#: .\register\templates\desktop\register_confirmation.html:140
-#: .\support\templates\support\_mobile_messages.html:156
-#: .\support\templates\support\inbox.html:131
-msgid "Отмена"
-msgstr "Болдырмау"
 
 #: .\myprofile\templates\desktop\arrival_summary.html:301
 #: .\myprofile\templates\desktop\arrival_summary.html:338
@@ -5275,7 +5401,26 @@ msgstr "Қайтаруды растау"
 msgid "Проблемы устранены"
 msgstr "Мәселелер шешілді"
 
+#: .\myprofile\templates\desktop\attention_required.html:140
+msgid ""
+"Посылки нет на ПВЗ? Трек вернётся на сортировочный склад, позиция с оплатой "
+"перейдёт в новый чек клиента."
+msgstr ""
+"Сәлемдеме беру нүктесінде жоқ па? Трек сұрыптау қоймасына қайтарылады, "
+"төлемі бар позиция клиенттің жаңа чегіне ауысады."
+
 #: .\myprofile\templates\desktop\attention_required.html:149
+msgid "не принят"
+msgstr "қабылданбады"
+
+#: .\myprofile\templates\desktop\attention_required.html:159
+#: .\myprofile\templates\desktop\extraditions.html:58
+#: .\myprofile\templates\desktop\extraditions.html:312
+#: .\myprofile\templates\desktop\extraditions.html:335
+msgid "Посылки нет"
+msgstr "Сәлемдеме жоқ"
+
+#: .\myprofile\templates\desktop\attention_required.html:178
 msgid "Все посылки приняты. Нет проблем, требующих внимания."
 msgstr ""
 "Барлық жіберілімдер қабылданды. Назар аударуды қажет ететін мәселе жоқ."
@@ -5373,10 +5518,10 @@ msgid "Inter Cargo - Чеки"
 msgstr "Inter Cargo - Чектер"
 
 #: .\myprofile\templates\desktop\delivered_posts.html:61
-#: .\myprofile\templates\desktop\delivered_posts.html:146
+#: .\myprofile\templates\desktop\delivered_posts.html:148
 #: .\myprofile\templates\desktop\profile.html:163
 #: .\myprofile\templates\desktop\profile.html:273
-#: .\tgbot\bot\workers\notifications.py:426
+#: .\tgbot\bot\workers\notifications.py:419
 msgid "Оплатить"
 msgstr "Төлеу"
 
@@ -5405,16 +5550,21 @@ msgstr "серіктеске төленді"
 msgid "оплата — партнёру Di.Buyer"
 msgstr "төлем — Di.Buyer серіктесіне"
 
-#: .\myprofile\templates\desktop\delivered_posts.html:143
+#: .\myprofile\templates\desktop\delivered_posts.html:144
 #: .\payments\templates\payments\choose.html:71
 msgid "К оплате"
 msgstr "Төлеуге"
 
-#: .\myprofile\templates\desktop\delivered_posts.html:169
+#: .\myprofile\templates\desktop\delivered_posts.html:151
+#: .\payments\services.py:150
+msgid "Оплата станет доступна после отправки чека на ПВЗ."
+msgstr "Төлем чек беру нүктесіне жіберілгеннен кейін қолжетімді болады."
+
+#: .\myprofile\templates\desktop\delivered_posts.html:174
 msgid "Оплата подтверждена — посылки можно получить на пункте выдачи."
 msgstr "Төлем расталды — сәлемдемелерді беру пунктінен алуға болады."
 
-#: .\myprofile\templates\desktop\delivered_posts.html:169
+#: .\myprofile\templates\desktop\delivered_posts.html:174
 msgid ""
 "Эти посылки оплачиваются отдельно; пункт выдачи выдаст их после "
 "подтверждения оплаты."
@@ -5422,7 +5572,7 @@ msgstr ""
 "Бұл сәлемдемелер бөлек төленеді; беру пункті оларды төлем расталғаннан кейін "
 "береді."
 
-#: .\myprofile\templates\desktop\delivered_posts.html:169
+#: .\myprofile\templates\desktop\delivered_posts.html:174
 msgid ""
 "Посылки Di.Buyer: партнёр подтвердил оплату — их можно получить на пункте "
 "выдачи."
@@ -5430,7 +5580,7 @@ msgstr ""
 "Di.Buyer сәлемдемелері: серіктес төлемді растады — оларды беру пунктінен "
 "алуға болады."
 
-#: .\myprofile\templates\desktop\delivered_posts.html:169
+#: .\myprofile\templates\desktop\delivered_posts.html:174
 msgid ""
 "Посылки Di.Buyer оплачиваются партнёру напрямую. Пункт выдачи выдаст их "
 "после того, как партнёр подтвердит оплату."
@@ -5438,8 +5588,8 @@ msgstr ""
 "Di.Buyer сәлемдемелері серіктеске тікелей төленеді. Серіктес төлемді "
 "растағаннан кейін беру пункті оларды береді."
 
-#: .\myprofile\templates\desktop\delivered_posts.html:171
-#: .\payments\services.py:147
+#: .\myprofile\templates\desktop\delivered_posts.html:176
+#: .\payments\services.py:146
 msgid ""
 "В чеке есть товары партнёрского сервиса Di.Buyer — их оплачивают партнёру "
 "напрямую, поэтому онлайн-оплата этого чека недоступна."
@@ -5447,12 +5597,12 @@ msgstr ""
 "Чекте Di.Buyer серіктес сервисінің тауарлары бар — олар серіктеске тікелей "
 "төленеді, сондықтан бұл чекті онлайн төлеу мүмкін емес."
 
-#: .\myprofile\templates\desktop\delivered_posts.html:181
+#: .\myprofile\templates\desktop\delivered_posts.html:186
 #: .\myprofile\templates\shared\print\receipt_print.html:368
 msgid "Цена (₸)"
 msgstr "Баға (₸)"
 
-#: .\myprofile\templates\desktop\delivered_posts.html:195
+#: .\myprofile\templates\desktop\delivered_posts.html:200
 #: .\myprofile\templates\desktop\finance_summary.html:247
 #: .\myprofile\templates\desktop\finance_summary.html:430
 #: .\myprofile\templates\desktop\inventory_report.html:83
@@ -5461,20 +5611,20 @@ msgstr "Баға (₸)"
 msgid "Итого"
 msgstr "Барлығы"
 
-#: .\myprofile\templates\desktop\delivered_posts.html:215
+#: .\myprofile\templates\desktop\delivered_posts.html:220
 msgid "Печатная форма (PDF)"
 msgstr "Басып шығару (PDF)"
 
-#: .\myprofile\templates\desktop\delivered_posts.html:223
+#: .\myprofile\templates\desktop\delivered_posts.html:228
 msgid "Чеки ещё не сформированы."
 msgstr "Чектер әлі қалыптастырылмаған."
 
-#: .\myprofile\templates\desktop\delivered_posts.html:238
+#: .\myprofile\templates\desktop\delivered_posts.html:243
 #: .\myprofile\templates\desktop\profile.html:296
 msgid "Обратите внимание"
 msgstr "Назар аударыңыз"
 
-#: .\myprofile\templates\desktop\delivered_posts.html:241
+#: .\myprofile\templates\desktop\delivered_posts.html:246
 #: .\myprofile\templates\desktop\profile.html:299
 msgid ""
 "Данная функция предназначена только для удобства оплаты при получении "
@@ -5484,12 +5634,12 @@ msgstr ""
 "Бұл функция жіберілімді алу кезінде төлем ыңғайлылығы үшін ғана, сізге беру "
 "нүктесінде төлем чегіңізді көрсету қажет болады."
 
-#: .\myprofile\templates\desktop\delivered_posts.html:245
+#: .\myprofile\templates\desktop\delivered_posts.html:250
 #: .\myprofile\templates\desktop\profile.html:303
 msgid "Больше не показывать"
 msgstr "Енді көрсетпеу"
 
-#: .\myprofile\templates\desktop\delivered_posts.html:253
+#: .\myprofile\templates\desktop\delivered_posts.html:258
 #: .\myprofile\templates\desktop\goods_arrival.html:107
 #: .\myprofile\templates\desktop\goods_arrival.html:146
 #: .\myprofile\templates\desktop\profile.html:311
@@ -5627,7 +5777,7 @@ msgid "Сканирование"
 msgstr "Сканерлеу"
 
 #: .\myprofile\templates\desktop\delivery.html:385
-#: .\myprofile\templates\desktop\extraditions.html:260
+#: .\myprofile\templates\desktop\extraditions.html:275
 #: .\myprofile\templates\desktop\pp_acceptance_detail.html:118
 msgid "Отсканировано:"
 msgstr "Сканерленді:"
@@ -5653,14 +5803,14 @@ msgstr "Рәсімделген пакеттер жоқ."
 #: .\myprofile\templates\desktop\profile.html:264
 #: .\myprofile\templates\desktop\profile.html:268
 #: .\myprofile\templates\mobile\mobile_qr.html:44
-#: .\myprofile\templates\mobile\mobile_qr.html:219
 #: .\myprofile\templates\mobile\mobile_qr.html:223
+#: .\myprofile\templates\mobile\mobile_qr.html:227
 msgid "QR-код"
 msgstr "QR-код"
 
 #: .\myprofile\templates\desktop\extradition_package.html:185
 #: .\myprofile\templates\desktop\profile.html:281
-#: .\myprofile\templates\mobile\mobile_qr.html:230
+#: .\myprofile\templates\mobile\mobile_qr.html:234
 msgid "Скачать PNG"
 msgstr "PNG жүктеу"
 
@@ -5714,6 +5864,7 @@ msgstr "Сервер қатесі"
 
 #: .\myprofile\templates\desktop\extraditions.html:41
 #: .\myprofile\templates\desktop\finance_summary.html:132
+#: .\myprofile\templates\mobile\mobile_qr.html:121
 msgid "Оплачено"
 msgstr "Төленді"
 
@@ -5725,11 +5876,6 @@ msgstr "Төленбеді"
 #: .\myprofile\templates\desktop\extraditions.html:43
 msgid "Отметить без сканирования"
 msgstr "Сканерлеусіз белгілеу"
-
-#: .\myprofile\templates\desktop\extraditions.html:44
-#: .\myprofile\templates\desktop\warehouse_reassign.html:83
-msgid "Вручную"
-msgstr "Қолмен"
 
 #: .\myprofile\templates\desktop\extraditions.html:45
 #, python-brace-format
@@ -5761,104 +5907,178 @@ msgstr "Қате: Пакеттің QR-коды көрсетілмеген"
 msgid "Нажмите, чтобы отметить как оплачено"
 msgstr "Төленді деп белгілеу үшін басыңыз"
 
-#: .\myprofile\templates\desktop\extraditions.html:80
+#: .\myprofile\templates\desktop\extraditions.html:52
+#: .\myprofile\templates\desktop\extraditions.html:171
+#: .\myprofile\templates\desktop\warehouse.html:183
+#: .\myprofile\templates\desktop\warehouse.html:230
+#: .\myprofile\templates\desktop\warehouse.html:235
+#: .\myprofile\templates\desktop\warehouse.html:327
+#: .\myprofile\templates\mobile\mobile_qr.html:47
+#: .\myprofile\templates\mobile\mobile_qr.html:113
+msgid "К оплате:"
+msgstr "Төлеуге:"
+
+#: .\myprofile\templates\desktop\extraditions.html:53
+#: .\myprofile\templates\desktop\extraditions.html:174
+msgid "Вернуть клиенту:"
+msgstr "Клиентке қайтару:"
+
+#: .\myprofile\templates\desktop\extraditions.html:54
+msgid "Переплата картой — вернуть через банк"
+msgstr "Картамен артық төленген — банк арқылы қайтару"
+
+#: .\myprofile\templates\desktop\extraditions.html:55
+#: .\myprofile\templates\mobile\mobile_qr.html:121
+msgid "Оплачено ранее"
+msgstr "Бұрын төленген"
+
+#: .\myprofile\templates\desktop\extraditions.html:56
+#: .\myprofile\templates\desktop\warehouse.html:182
+msgid "Оплачено картой:"
+msgstr "Картамен төленді:"
+
+#: .\myprofile\templates\desktop\extraditions.html:57
+#: .\myprofile\templates\desktop\extraditions.html:167
+#: .\myprofile\templates\desktop\extraditions.html:171
+#: .\myprofile\templates\desktop\extraditions.html:174
+#: .\myprofile\templates\desktop\extraditions.html:323
+#: .\myprofile\templates\desktop\warehouse.html:182
+#: .\myprofile\templates\desktop\warehouse.html:183
+#: .\myprofile\templates\desktop\warehouse.html:230
+#: .\myprofile\templates\desktop\warehouse.html:235
+#: .\myprofile\templates\desktop\warehouse.html:328
+msgid "тг"
+msgstr "тг"
+
+#: .\myprofile\templates\desktop\extraditions.html:59
+#: .\myprofile\templates\desktop\notification_logs.html:443
+#: .\myprofile\templates\desktop\unidentified.html:120
+#: .\myprofile\templates\desktop\unidentified.html:193
+#: .\myprofile\templates\desktop\unidentified.html:259
+#: .\myprofile\templates\desktop\warehouse_reassign.html:151
+#: .\register\templates\desktop\register_confirmation.html:67
+msgid "Действия"
+msgstr "Әрекеттер"
+
+#: .\myprofile\templates\desktop\extraditions.html:88
 msgid "Оформление выдачи посылок"
 msgstr "Жіберілімдерді беруді рәсімдеу"
 
-#: .\myprofile\templates\desktop\extraditions.html:84
+#: .\myprofile\templates\desktop\extraditions.html:92
 msgid "ПВЗ:"
 msgstr "ПВЗ:"
 
-#: .\myprofile\templates\desktop\extraditions.html:92
+#: .\myprofile\templates\desktop\extraditions.html:100
 msgid "Выберите ПВЗ"
 msgstr "ПВЗ таңдаңыз"
 
-#: .\myprofile\templates\desktop\extraditions.html:96
+#: .\myprofile\templates\desktop\extraditions.html:104
 msgid "-- Все ПВЗ --"
 msgstr "-- Барлық ПВЗ --"
 
-#: .\myprofile\templates\desktop\extraditions.html:110
+#: .\myprofile\templates\desktop\extraditions.html:118
 msgid "QR-код пакета"
 msgstr "Пакеттің QR-коды"
 
-#: .\myprofile\templates\desktop\extraditions.html:115
+#: .\myprofile\templates\desktop\extraditions.html:123
 msgid "Например, PKG-…"
 msgstr "Мысалы, PKG-…"
 
-#: .\myprofile\templates\desktop\extraditions.html:125
+#: .\myprofile\templates\desktop\extraditions.html:133
 msgid "Информация о пакете"
 msgstr "Пакет туралы ақпарат"
 
-#: .\myprofile\templates\desktop\extraditions.html:128
+#: .\myprofile\templates\desktop\extraditions.html:136
 msgid "Владелец:"
 msgstr "Иесі:"
 
-#: .\myprofile\templates\desktop\extraditions.html:132
+#: .\myprofile\templates\desktop\extraditions.html:140
 #: .\myprofile\templates\desktop\profile.html:64
 #: .\myprofile\templates\shared\print\client_registry_pdf.html:43
 msgid "Пункт выдачи:"
 msgstr "Беру нүктесі:"
 
-#: .\myprofile\templates\desktop\extraditions.html:136
+#: .\myprofile\templates\desktop\extraditions.html:144
 msgid "Ячейка на складе:"
 msgstr "Қоймадағы ұяшық:"
 
-#: .\myprofile\templates\desktop\extraditions.html:159
+#: .\myprofile\templates\desktop\extraditions.html:167
 msgid "Общая сумма выдачи:"
 msgstr "Беру жалпы сомасы:"
 
-#: .\myprofile\templates\desktop\extraditions.html:159
-msgid "тг"
-msgstr "тг"
-
-#: .\myprofile\templates\desktop\extraditions.html:167
-#: .\myprofile\templates\desktop\extraditions.html:282
+#: .\myprofile\templates\desktop\extraditions.html:182
+#: .\myprofile\templates\desktop\extraditions.html:297
 msgid "Оформить выдачу"
 msgstr "Беруді рәсімдеу"
 
-#: .\myprofile\templates\desktop\extraditions.html:172
+#: .\myprofile\templates\desktop\extraditions.html:187
 msgid "Проверить и выдать"
 msgstr "Тексеріп беру"
 
-#: .\myprofile\templates\desktop\extraditions.html:177
+#: .\myprofile\templates\desktop\extraditions.html:192
 msgid "Очистить"
 msgstr "Тазалау"
 
-#: .\myprofile\templates\desktop\extraditions.html:182
+#: .\myprofile\templates\desktop\extraditions.html:197
 msgid "Сканировать"
 msgstr "Сканерлеу"
 
-#: .\myprofile\templates\desktop\extraditions.html:193
+#: .\myprofile\templates\desktop\extraditions.html:208
 msgid "Открытые сессии"
 msgstr "Ашық сессиялар"
 
-#: .\myprofile\templates\desktop\extraditions.html:194
+#: .\myprofile\templates\desktop\extraditions.html:209
 msgid "Открытые сессии выдачи"
 msgstr "Ашық беру сеанстары"
 
-#: .\myprofile\templates\desktop\extraditions.html:199
+#: .\myprofile\templates\desktop\extraditions.html:214
 msgid "Обновить"
 msgstr "Жаңарту"
 
-#: .\myprofile\templates\desktop\extraditions.html:203
+#: .\myprofile\templates\desktop\extraditions.html:218
 msgid "Нет открытых сессий"
 msgstr "Ашық сеанстар жоқ"
 
-#: .\myprofile\templates\desktop\extraditions.html:217
+#: .\myprofile\templates\desktop\extraditions.html:232
 msgid "Сканирование QR-кода"
 msgstr "QR-кодты сканерлеу"
 
-#: .\myprofile\templates\desktop\extraditions.html:240
+#: .\myprofile\templates\desktop\extraditions.html:255
 msgid "Проверка чеков для выдачи"
 msgstr "Беру үшін чектерді тексеру"
 
-#: .\myprofile\templates\desktop\extraditions.html:249
+#: .\myprofile\templates\desktop\extraditions.html:264
 msgid "Ввод сканером или вручную"
 msgstr "Сканер немесе қолмен енгізу"
 
-#: .\myprofile\templates\desktop\extraditions.html:253
+#: .\myprofile\templates\desktop\extraditions.html:268
 msgid "Нажмите сюда и отсканируйте QR-код сканером..."
 msgstr "Мұнда басыңыз және QR-кодты сканерлеңіз..."
+
+#: .\myprofile\templates\desktop\extraditions.html:317
+#: .\myprofile\templates\desktop\track_codes.html:135
+#: .\myprofile\templates\desktop\unidentified.html:322
+msgid "Трек-код:"
+msgstr "Трек-код:"
+
+#: .\myprofile\templates\desktop\extraditions.html:318
+msgid ""
+"Посылка вернётся на сортировочный склад и приедет со следующей доставкой. "
+"Позиция и её оплата перейдут в новый чек клиента."
+msgstr ""
+"Сәлемдеме сұрыптау қоймасына қайтарылып, келесі жеткізумен келеді. Позиция "
+"және оның төлемі клиенттің жаңа чегіне ауысады."
+
+#: .\myprofile\templates\desktop\extraditions.html:322
+msgid "Клиент оплатил эту посылку сейчас"
+msgstr "Клиент бұл сәлемдеменің ақысын қазір төледі"
+
+#: .\myprofile\templates\desktop\extraditions.html:331
+msgid ""
+"Отметить, что посылки нет на ПВЗ? Посылка вернётся на сортировочный склад."
+msgstr ""
+"Сәлемдеме беру нүктесінде жоқ деп белгілеу керек пе? Сәлемдеме сұрыптау "
+"қоймасына қайтарылады."
 
 #: .\myprofile\templates\desktop\finance_summary.html:9
 msgid "Inter Cargo - Финансовая сводка"
@@ -5927,18 +6147,6 @@ msgstr "Чек"
 #: .\myprofile\templates\desktop\partials\finance_period_table.html:9
 msgid "Треков"
 msgstr "Тректер"
-
-#: .\myprofile\templates\desktop\finance_summary.html:180
-#: .\myprofile\templates\desktop\finance_summary.html:220
-#: .\myprofile\templates\desktop\finance_summary.html:277
-#: .\myprofile\templates\desktop\finance_summary.html:408
-#: .\myprofile\templates\desktop\finance_summary.html:457
-#: .\myprofile\templates\desktop\inventory_report.html:70
-#: .\myprofile\templates\desktop\inventory_session.html:119
-#: .\myprofile\templates\desktop\partials\finance_period_table.html:13
-#: .\myprofile\templates\desktop\partials\finance_top_clients.html:11
-msgid "Сумма (₸)"
-msgstr "Сомасы (₸)"
 
 #: .\myprofile\templates\desktop\finance_summary.html:181
 #: .\myprofile\templates\desktop\finance_summary.html:221
@@ -6609,15 +6817,6 @@ msgstr "Қате:"
 #: .\myprofile\templates\desktop\notification_logs.html:391
 msgid "Всего писем"
 msgstr "Барлық хат"
-
-#: .\myprofile\templates\desktop\notification_logs.html:443
-#: .\myprofile\templates\desktop\unidentified.html:120
-#: .\myprofile\templates\desktop\unidentified.html:193
-#: .\myprofile\templates\desktop\unidentified.html:259
-#: .\myprofile\templates\desktop\warehouse_reassign.html:151
-#: .\register\templates\desktop\register_confirmation.html:67
-msgid "Действия"
-msgstr "Әрекеттер"
 
 #: .\myprofile\templates\desktop\notification_logs.html:481
 #: .\myprofile\templates\desktop\notification_logs.html:536
@@ -7663,11 +7862,6 @@ msgstr "Мұрағаттау үшін трек-кодтарды таңдап б�
 msgid "Добавить трек-код"
 msgstr "Трек-код қосу"
 
-#: .\myprofile\templates\desktop\track_codes.html:135
-#: .\myprofile\templates\desktop\unidentified.html:322
-msgid "Трек-код:"
-msgstr "Трек-код:"
-
 #: .\myprofile\templates\desktop\track_codes.html:136
 #: .\myprofile\templates\desktop\unidentified.html:69
 #: .\myprofile\templates\mobile\mobile_parcels.html:264
@@ -7860,27 +8054,27 @@ msgstr "Қайтару өтінімі — растауды күтуде"
 msgid "Без чека"
 msgstr "Чексіз"
 
-#: .\myprofile\templates\desktop\warehouse.html:187
+#: .\myprofile\templates\desktop\warehouse.html:192
 msgid "Быстрая выдача"
 msgstr "Жылдам беру"
 
-#: .\myprofile\templates\desktop\warehouse.html:198
+#: .\myprofile\templates\desktop\warehouse.html:203
 msgid "Описание"
 msgstr "Сипаттама"
 
-#: .\myprofile\templates\desktop\warehouse.html:230
+#: .\myprofile\templates\desktop\warehouse.html:239
 msgid "Ожидает подтверждения возврата"
 msgstr "Қайтаруды растауды күтуде"
 
-#: .\myprofile\templates\desktop\warehouse.html:238
+#: .\myprofile\templates\desktop\warehouse.html:247
 msgid "Не доехал до склада"
 msgstr "Қоймаға жетпеді"
 
-#: .\myprofile\templates\desktop\warehouse.html:252
+#: .\myprofile\templates\desktop\warehouse.html:261
 msgid "Без ячейки"
 msgstr "Ұяшықсыз"
 
-#: .\myprofile\templates\desktop\warehouse.html:283
+#: .\myprofile\templates\desktop\warehouse.html:292
 msgid "Назначить ячейку"
 msgstr "Ұяшық тағайындау"
 
@@ -7984,10 +8178,10 @@ msgstr "Өзгерту"
 msgid "Inter Cargo - Меню"
 msgstr "Inter Cargo - Мәзір"
 
-#: .\myprofile\templates\mobile\mobile_menu.html:194
+#: .\myprofile\templates\mobile\mobile_menu.html:189
 #: .\myprofile\templates\mobile\mobile_notifications.html:141
 #: .\myprofile\templates\mobile\mobile_parcels.html:241
-#: .\myprofile\templates\mobile\mobile_qr.html:200
+#: .\myprofile\templates\mobile\mobile_qr.html:204
 msgid "Эта страница оптимизирована для мобильных устройств"
 msgstr "Бұл бет мобильді құрылғылар үшін оңтайландырылған"
 
@@ -8038,32 +8232,32 @@ msgstr "Мұрағаттау..."
 msgid "Inter Cargo - Выдача"
 msgstr "Inter Cargo - Беру"
 
-#: .\myprofile\templates\mobile\mobile_qr.html:53
+#: .\myprofile\templates\mobile\mobile_qr.html:54
 msgid "Нет активного пакета выдачи"
 msgstr "Белсенді беру пакеті жоқ"
 
-#: .\myprofile\templates\mobile\mobile_qr.html:71
 #: .\myprofile\templates\mobile\mobile_qr.html:72
+#: .\myprofile\templates\mobile\mobile_qr.html:73
 msgid "Получить посылки"
 msgstr "Сәлемдемелерді алу"
 
-#: .\myprofile\templates\mobile\mobile_qr.html:127
+#: .\myprofile\templates\mobile\mobile_qr.html:131
 msgid "Нет посылок, готовых к получению"
 msgstr "Алуға дайын жіберілімдер жоқ"
 
-#: .\myprofile\templates\mobile\mobile_qr.html:128
+#: .\myprofile\templates\mobile\mobile_qr.html:132
 msgid "Когда посылки прибудут на ПВЗ, они появятся здесь"
 msgstr "Жіберілімдер ПВЗ-ге келгенде, олар осында пайда болады"
 
-#: .\myprofile\templates\mobile\mobile_qr.html:183
+#: .\myprofile\templates\mobile\mobile_qr.html:187
 msgid "Показать все"
 msgstr "Барлығын көрсету"
 
-#: .\myprofile\templates\mobile\mobile_qr.html:190
+#: .\myprofile\templates\mobile\mobile_qr.html:194
 msgid "Нет истории выдачи"
 msgstr "Беру тарихы жоқ"
 
-#: .\myprofile\templates\mobile\mobile_qr.html:191
+#: .\myprofile\templates\mobile\mobile_qr.html:195
 msgid "Выданные посылки будут отображаться здесь"
 msgstr "Берілген жіберілімдер осында көрсетіледі"
 
@@ -8199,32 +8393,32 @@ msgid "Итого к оплате:"
 msgstr "Төленетін барлығы:"
 
 #: .\myprofile\views\arrival_history.py:26
-#: .\myprofile\views\arrival_summary.py:57 .\myprofile\views\blocks.py:79
+#: .\myprofile\views\arrival_summary.py:72 .\myprofile\views\blocks.py:79
 #: .\myprofile\views\bulk_jobs.py:14 .\myprofile\views\client_transfer.py:58
-#: .\myprofile\views\delivery.py:152 .\myprofile\views\extraditions.py:69
+#: .\myprofile\views\delivery.py:165 .\myprofile\views\extraditions.py:79
 #: .\myprofile\views\finance_summary.py:187
 #: .\myprofile\views\goods_arrival.py:100
 #: .\myprofile\views\notification_logs.py:23
 #: .\myprofile\views\notification_mutes.py:28
-#: .\myprofile\views\pp_acceptance.py:45 .\myprofile\views\pp_acceptance.py:499
-#: .\myprofile\views\pp_acceptance.py:562
+#: .\myprofile\views\pp_acceptance.py:46 .\myprofile\views\pp_acceptance.py:500
+#: .\myprofile\views\pp_acceptance.py:563
 #: .\myprofile\views\pp_extradition_history.py:26
 #: .\myprofile\views\reschedule_arrival.py:35 .\myprofile\views\service.py:39
 #: .\myprofile\views\shipped_cn.py:43 .\myprofile\views\shipped_cn.py:134
 #: .\myprofile\views\shipped_cn.py:172 .\myprofile\views\unidentified.py:28
-#: .\myprofile\views\warehouse.py:45 .\support\views\inbox.py:60
+#: .\myprofile\views\warehouse.py:47 .\support\views\inbox.py:60
 msgid "У вас нет доступа к этой странице."
 msgstr "Сізде бұл бетке қол жеткізу жоқ."
 
-#: .\myprofile\views\arrival_summary.py:301
-#: .\myprofile\views\arrival_summary.py:365
-#: .\myprofile\views\arrival_summary.py:408
-#: .\myprofile\views\arrival_summary.py:496
-#: .\myprofile\views\arrival_summary.py:517
-#: .\myprofile\views\arrival_summary.py:620 .\myprofile\views\blocks.py:149
+#: .\myprofile\views\arrival_summary.py:328
+#: .\myprofile\views\arrival_summary.py:392
+#: .\myprofile\views\arrival_summary.py:435
+#: .\myprofile\views\arrival_summary.py:529
+#: .\myprofile\views\arrival_summary.py:550
+#: .\myprofile\views\arrival_summary.py:653 .\myprofile\views\blocks.py:149
 #: .\myprofile\views\bulk_jobs.py:22 .\myprofile\views\client_transfer.py:113
-#: .\myprofile\views\delivery.py:217 .\myprofile\views\delivery.py:438
-#: .\myprofile\views\delivery.py:563 .\myprofile\views\email_logs.py:25
+#: .\myprofile\views\delivery.py:230 .\myprofile\views\delivery.py:457
+#: .\myprofile\views\delivery.py:582 .\myprofile\views\email_logs.py:25
 #: .\myprofile\views\goods_arrival.py:149
 #: .\myprofile\views\goods_arrival.py:186
 #: .\myprofile\views\goods_arrival.py:317
@@ -8234,118 +8428,124 @@ msgstr "Сізде бұл бетке қол жеткізу жоқ."
 #: .\myprofile\views\goods_arrival_history.py:60
 #: .\myprofile\views\goods_arrival_history.py:81
 #: .\myprofile\views\goods_arrival_history.py:111
-#: .\myprofile\views\inventory_session.py:410
-#: .\myprofile\views\inventory_session.py:435
-#: .\myprofile\views\inventory_session.py:564
-#: .\myprofile\views\inventory_session.py:587
-#: .\myprofile\views\inventory_session.py:619
+#: .\myprofile\views\inventory_session.py:417
+#: .\myprofile\views\inventory_session.py:442
+#: .\myprofile\views\inventory_session.py:569
+#: .\myprofile\views\inventory_session.py:596
+#: .\myprofile\views\inventory_session.py:641
 #: .\myprofile\views\notification_mutes.py:64
 #: .\myprofile\views\notification_mutes.py:128
-#: .\myprofile\views\pp_acceptance.py:301
-#: .\myprofile\views\pp_acceptance.py:405
-#: .\myprofile\views\pp_acceptance.py:645 .\myprofile\views\service.py:52
+#: .\myprofile\views\pp_acceptance.py:302
+#: .\myprofile\views\pp_acceptance.py:406
+#: .\myprofile\views\pp_acceptance.py:654 .\myprofile\views\service.py:52
 #: .\myprofile\views\service.py:122 .\myprofile\views\service.py:182
-#: .\myprofile\views\service.py:283 .\myprofile\views\service.py:410
-#: .\myprofile\views\service.py:500 .\myprofile\views\warehouse.py:202
+#: .\myprofile\views\service.py:284 .\myprofile\views\service.py:404
+#: .\myprofile\views\service.py:494 .\myprofile\views\warehouse.py:208
 #: .\myprofile\views\warehouse.py:300 .\myprofile\views\warehouse.py:409
 #: .\myprofile\views\warehouse.py:497 .\myprofile\views\warehouse.py:552
 #: .\myprofile\views\warehouse.py:675 .\myprofile\views\warehouse.py:789
 msgid "У вас нет доступа."
 msgstr "Сізде қол жеткізу жоқ."
 
-#: .\myprofile\views\arrival_summary.py:308
-#: .\myprofile\views\arrival_summary.py:372
+#: .\myprofile\views\arrival_summary.py:335
+#: .\myprofile\views\arrival_summary.py:399
 msgid "Недостаточно данных."
 msgstr "Деректер жеткіліксіз."
 
-#: .\myprofile\views\arrival_summary.py:321
+#: .\myprofile\views\arrival_summary.py:348
 msgid "Нет посылок, которые можно перенаправить: ПВЗ уже закреплён."
 msgstr "Қайта бағыттауға болатын жіберілімдер жоқ: ПВЗ бекітіліп қойған."
 
-#: .\myprofile\views\arrival_summary.py:330
+#: .\myprofile\views\arrival_summary.py:357
 msgid "Пункт 'Доставка на дом' не найден."
 msgstr "«Үйге жеткізу» нүктесі табылмады."
 
-#: .\myprofile\views\arrival_summary.py:334
+#: .\myprofile\views\arrival_summary.py:361
 msgid "Клиент назначен на доставку на дом."
 msgstr "Клиент үйге жеткізуге тағайындалды."
 
-#: .\myprofile\views\arrival_summary.py:338
-#: .\myprofile\views\pp_acceptance.py:312
-#: .\myprofile\views\pp_acceptance.py:411
+#: .\myprofile\views\arrival_summary.py:365
+#: .\myprofile\views\pp_acceptance.py:313
+#: .\myprofile\views\pp_acceptance.py:412
 msgid "Не указан пункт выдачи."
 msgstr "Беру нүктесі көрсетілмеген."
 
-#: .\myprofile\views\arrival_summary.py:343
-#: .\myprofile\views\arrival_summary.py:378
-#: .\myprofile\views\pp_acceptance.py:318
-#: .\myprofile\views\pp_acceptance.py:417
-#: .\myprofile\views\pp_acceptance.py:506 .\myprofile\views\warehouse.py:557
+#: .\myprofile\views\arrival_summary.py:370
+#: .\myprofile\views\arrival_summary.py:405
+#: .\myprofile\views\pp_acceptance.py:319
+#: .\myprofile\views\pp_acceptance.py:418
+#: .\myprofile\views\pp_acceptance.py:507 .\myprofile\views\warehouse.py:557
 msgid "Пункт выдачи не найден."
 msgstr "Беру нүктесі табылмады."
 
-#: .\myprofile\views\arrival_summary.py:351
+#: .\myprofile\views\arrival_summary.py:378
 msgid "Клиент возвращён на свой ПВЗ."
 msgstr "Клиент өз ПВЗ-іне қайтарылды."
 
-#: .\myprofile\views\arrival_summary.py:393
+#: .\myprofile\views\arrival_summary.py:420
 msgid "Нет клиентов для назначения."
 msgstr "Тағайындайтын клиенттер жоқ."
 
-#: .\myprofile\views\arrival_summary.py:418
-#: .\myprofile\views\arrival_summary.py:419
+#: .\myprofile\views\arrival_summary.py:445
+#: .\myprofile\views\arrival_summary.py:446
 msgid "Укажите размер скидки."
 msgstr "Жеңілдік мөлшерін көрсетіңіз."
 
-#: .\myprofile\views\arrival_summary.py:428
-#: .\myprofile\views\arrival_summary.py:429
+#: .\myprofile\views\arrival_summary.py:455
+#: .\myprofile\views\arrival_summary.py:456
 msgid "Некорректный размер скидки."
 msgstr "Жеңілдік мөлшері қате."
 
-#: .\myprofile\views\arrival_summary.py:434
-#: .\myprofile\views\arrival_summary.py:435 .\myprofile\views\delivery.py:567
-#: .\myprofile\views\pp_acceptance.py:652 .\myprofile\views\warehouse.py:679
+#: .\myprofile\views\arrival_summary.py:461
+#: .\myprofile\views\arrival_summary.py:462 .\myprofile\views\delivery.py:586
+#: .\myprofile\views\pp_acceptance.py:661 .\myprofile\views\warehouse.py:679
 msgid "Не указан клиент."
 msgstr "Клиент көрсетілмеген."
 
-#: .\myprofile\views\arrival_summary.py:442
-#: .\myprofile\views\arrival_summary.py:443
+#: .\myprofile\views\arrival_summary.py:469
+#: .\myprofile\views\arrival_summary.py:470
 #: .\myprofile\views\notification_mutes.py:80
 #: .\myprofile\views\unidentified.py:162 .\myprofile\views\warehouse.py:652
 #: .\register\views\password_reset.py:55 .\register\views\password_reset.py:173
 msgid "Пользователь не найден."
 msgstr "Пайдаланушы табылмады."
 
-#: .\myprofile\views\arrival_summary.py:472
+#: .\myprofile\views\arrival_summary.py:501
 #, python-format
 msgid "Пересчитаны чеки: %(numbers)s — перепечатайте накладные."
 msgstr ""
 "Чектер қайта есептелді: %(numbers)s — жүкқұжаттарды қайта басып шығарыңыз."
 
-#: .\myprofile\views\arrival_summary.py:476
+#: .\myprofile\views\arrival_summary.py:505
 #, python-format
 msgid "Чеки уже отправлены, скидка в них не применена: %(numbers)s."
 msgstr "Чектер жіберіліп қойған, оларға жеңілдік қолданылмады: %(numbers)s."
 
-#: .\myprofile\views\arrival_summary.py:500
-#: .\myprofile\views\arrival_summary.py:628 .\myprofile\views\service.py:126
+#: .\myprofile\views\arrival_summary.py:509
+#, python-format
+msgid "В чеках %(numbers)s есть оплаченные позиции — их цена не изменена."
+msgstr ""
+"%(numbers)s чектерінде төленген позициялар бар — олардың бағасы өзгертілмеді."
+
+#: .\myprofile\views\arrival_summary.py:533
+#: .\myprofile\views\arrival_summary.py:661 .\myprofile\views\service.py:126
 #: .\myprofile\views\service.py:186
 msgid "Не указана дата."
 msgstr "Күн көрсетілмеген."
 
-#: .\myprofile\views\arrival_summary.py:508
+#: .\myprofile\views\arrival_summary.py:541
 msgid "Генерация чеков запущена в фоне."
 msgstr "Чектерді қалыптастыру фонда іске қосылды."
 
-#: .\myprofile\views\arrival_summary.py:527
+#: .\myprofile\views\arrival_summary.py:560
 msgid "Нет исходных данных для актуализации."
 msgstr "Жаңарту үшін бастапқы деректер жоқ."
 
-#: .\myprofile\views\arrival_summary.py:535
+#: .\myprofile\views\arrival_summary.py:568
 msgid "Некорректные исходные данные прихода."
 msgstr "Келудің бастапқы деректері қате."
 
-#: .\myprofile\views\arrival_summary.py:608
+#: .\myprofile\views\arrival_summary.py:641
 msgid "Данные прихода актуальны, изменений не требуется."
 msgstr "Келу деректері өзекті, өзгерту қажет емес."
 
@@ -8419,49 +8619,49 @@ msgstr ""
 msgid "Аккаунт %(login)s деактивирован."
 msgstr "%(login)s аккаунты өшірілді."
 
-#: .\myprofile\views\customer_paycheks.py:83
+#: .\myprofile\views\customer_paycheks.py:85
 msgid "Нет новых доставленных посылок для формирования чека."
 msgstr "Чек қалыптастыру үшін жаңа жеткізілген жіберілімдер жоқ."
 
-#: .\myprofile\views\delivery.py:231
+#: .\myprofile\views\delivery.py:244
 msgid "Выберите хотя бы один пункт выдачи или клиента."
 msgstr "Кем дегенде бір беру нүктесін немесе клиентті таңдаңыз."
 
-#: .\myprofile\views\delivery.py:368
+#: .\myprofile\views\delivery.py:387
 msgid "🚚 Ваш трек-код отправлен на ПВЗ"
 msgstr "🚚 Сіздің трек-код ТБН-ге жіберілді"
 
-#: .\myprofile\views\delivery.py:370
+#: .\myprofile\views\delivery.py:389
 #, python-format
 msgid "🚚 Отправлено на ПВЗ: %(count)s трек-кодов"
 msgstr "🚚 ТБН-ге жіберілді: %(count)s трек-код"
 
-#: .\myprofile\views\delivery.py:398
+#: .\myprofile\views\delivery.py:417
 msgid "Нет посылок для доставки в выбранных пунктах."
 msgstr "Таңдалған нүктелерде жеткізетін жіберілімдер жоқ."
 
-#: .\myprofile\views\delivery.py:443
+#: .\myprofile\views\delivery.py:462
 msgid "Выберите хотя бы один пункт выдачи."
 msgstr "Кем дегенде бір беру нүктесін таңдаңыз."
 
-#: .\myprofile\views\delivery.py:539
+#: .\myprofile\views\delivery.py:558
 msgid "📦 Ваш трек-код доставлен на ПВЗ"
 msgstr "📦 Сіздің трек-код ТБН-ге жеткізілді"
 
-#: .\myprofile\views\delivery.py:541
+#: .\myprofile\views\delivery.py:560
 #, python-format
 msgid "📦 Доставлено на ПВЗ: %(count)s трек-кодов"
 msgstr "📦 ТБН-ге жеткізілді: %(count)s трек-код"
 
-#: .\myprofile\views\delivery.py:553
+#: .\myprofile\views\delivery.py:572
 msgid "Нет посылок для завершения доставки в выбранных пунктах."
 msgstr "Таңдалған нүктелерде жеткізуді аяқтайтын жіберілімдер жоқ."
 
-#: .\myprofile\views\delivery.py:572
+#: .\myprofile\views\delivery.py:591
 msgid "Пункт 'Доставка на дом' не настроен."
 msgstr "«Үйге жеткізу» нүктесі бапталмаған."
 
-#: .\myprofile\views\delivery.py:578 .\myprofile\views\inventory_session.py:293
+#: .\myprofile\views\delivery.py:597 .\myprofile\views\inventory_session.py:296
 #: .\myprofile\views\reschedule_arrival.py:178
 #: .\myprofile\views\reschedule_arrival.py:235
 #: .\myprofile\views\reschedule_arrival.py:380
@@ -8469,11 +8669,11 @@ msgstr "«Үйге жеткізу» нүктесі бапталмаған."
 msgid "Клиент не найден."
 msgstr "Клиент табылмады."
 
-#: .\myprofile\views\delivery.py:588
+#: .\myprofile\views\delivery.py:607
 msgid "Нет посылок для выдачи этому клиенту."
 msgstr "Бұл клиентке беретін жіберілімдер жоқ."
 
-#: .\myprofile\views\delivery.py:643
+#: .\myprofile\views\delivery.py:657
 #, python-format
 msgid ""
 "📦 Ваши посылки (%(count)s шт.) доставлены курьером. Штрихкод: %(barcode)s"
@@ -8494,11 +8694,11 @@ msgstr ""
 "📦 %(barcode)s бумасы жасалды — беруді күтуде (%(receipts)s чек, %(tracks)s "
 "трек)."
 
-#: .\myprofile\views\extraditions.py:76
+#: .\myprofile\views\extraditions.py:86
 msgid "Введите штрихкод пакета."
 msgstr "Пакеттің штрих-кодын енгізіңіз."
 
-#: .\myprofile\views\extraditions.py:159
+#: .\myprofile\views\extraditions.py:167
 #, python-format
 msgid ""
 "📦 Выдано посылок: %(count)s. Пункт: %(pickup_point)s. Штрих-код выдачи: "
@@ -8507,39 +8707,39 @@ msgstr ""
 "📦 Берілген сәлемдемелер: %(count)s. Пункт: %(pickup_point)s. Беру штрих-"
 "коды: %(barcode)s"
 
-#: .\myprofile\views\extraditions.py:223
+#: .\myprofile\views\extraditions.py:231
 msgid "Введите штрихкод"
 msgstr "Штрих-код енгізіңіз"
 
-#: .\myprofile\views\extraditions.py:373
+#: .\myprofile\views\extraditions.py:403
 msgid "Не указан ID сессии"
 msgstr "Сеанс ID көрсетілмеген"
 
-#: .\myprofile\views\extraditions.py:386
+#: .\myprofile\views\extraditions.py:416
 msgid "Оплата временно отключена"
 msgstr "Төлем уақытша өшірілді"
 
-#: .\myprofile\views\extraditions.py:399
+#: .\myprofile\views\extraditions.py:429
 msgid "Не указан клиент"
 msgstr "Клиент көрсетілмеген"
 
-#: .\myprofile\views\extraditions.py:406
+#: .\myprofile\views\extraditions.py:436
 msgid "Клиент не найден"
 msgstr "Клиент табылмады"
 
-#: .\myprofile\views\extraditions.py:472
+#: .\myprofile\views\extraditions.py:500
 msgid "Не указан ID чека"
 msgstr "Чек ID көрсетілмеген"
 
-#: .\myprofile\views\extraditions.py:477
+#: .\myprofile\views\extraditions.py:505
 msgid "Чек не найден"
 msgstr "Чек табылмады"
 
-#: .\myprofile\views\extraditions.py:480 .\myprofile\views\extraditions.py:491
+#: .\myprofile\views\extraditions.py:508 .\myprofile\views\extraditions.py:519
 msgid "Чек уже выдан"
 msgstr "Чек бұрыннан берілген"
 
-#: .\myprofile\views\extraditions.py:552
+#: .\myprofile\views\extraditions.py:574
 #, python-format
 msgid "📦 Выдано посылок: %(count)s (%(pickup_label)s)."
 msgstr "📦 Берілген сәлемдемелер: %(count)s (%(pickup_label)s)."
@@ -8606,16 +8806,16 @@ msgstr ""
 "Көшірмеден #%(id)s сессиясы құрылды: жолдар %(count)s, өңделгені өткізілді "
 "%(skipped)s."
 
-#: .\myprofile\views\inventory_session.py:110
+#: .\myprofile\views\inventory_session.py:113
 #, python-format
 msgid "QR-код архивирован (%(note)s)."
 msgstr "QR-код мұрағатталған (%(note)s)."
 
-#: .\myprofile\views\inventory_session.py:111
+#: .\myprofile\views\inventory_session.py:114
 msgid "Чек не найден."
 msgstr "Чек табылмады."
 
-#: .\myprofile\views\inventory_session.py:155
+#: .\myprofile\views\inventory_session.py:158
 #, python-format
 msgid ""
 "📦 Посылок на пункте выдачи «%(pickup)s» дольше %(days)s дней: %(count)s. "
@@ -8624,93 +8824,93 @@ msgstr ""
 "📦 «%(pickup)s» беру пунктінде %(days)s күннен ұзақ жатқан жіберілімдер: "
 "%(count)s. Оларды алып кетуіңізді сұраймыз."
 
-#: .\myprofile\views\inventory_session.py:162
+#: .\myprofile\views\inventory_session.py:165
 msgid "Напоминание о посылках"
 msgstr "Жіберілімдер туралы еске салу"
 
-#: .\myprofile\views\inventory_session.py:192
-#: .\myprofile\views\inventory_session.py:282
-#: .\myprofile\views\inventory_session.py:392
+#: .\myprofile\views\inventory_session.py:195
+#: .\myprofile\views\inventory_session.py:285
+#: .\myprofile\views\inventory_session.py:399
 #: .\myprofile\views\warehouse.py:369 .\myprofile\views\warehouse.py:608
 msgid "Неверный формат данных."
 msgstr "Деректер форматы қате."
 
-#: .\myprofile\views\inventory_session.py:195
-#: .\myprofile\views\inventory_session.py:285
+#: .\myprofile\views\inventory_session.py:198
+#: .\myprofile\views\inventory_session.py:288
 msgid "Сессия не найдена или завершена."
 msgstr "Сессия табылмады немесе аяқталған."
 
-#: .\myprofile\views\inventory_session.py:198
+#: .\myprofile\views\inventory_session.py:201
 msgid "Пустой код."
 msgstr "Бос код."
 
-#: .\myprofile\views\inventory_session.py:206
+#: .\myprofile\views\inventory_session.py:209
 #, python-format
 msgid "Чек %(num)s уже выдан клиенту."
 msgstr "%(num)s чегі клиентке бұрын берілген."
 
-#: .\myprofile\views\inventory_session.py:210
+#: .\myprofile\views\inventory_session.py:213
 #, python-format
 msgid "Чек %(num)s уже отсканирован."
 msgstr "%(num)s чегі бұрын сканерленген."
 
-#: .\myprofile\views\inventory_session.py:232
-#: .\myprofile\views\inventory_session.py:349
-#: .\myprofile\views\inventory_session.py:395
+#: .\myprofile\views\inventory_session.py:235
+#: .\myprofile\views\inventory_session.py:352
+#: .\myprofile\views\inventory_session.py:402
 #: .\myprofile\views\warehouse.py:380
 msgid "Номер ячейки должен быть числом (например: 1, 2.1, 0)."
 msgstr "Ұяшық нөмірі сан болуы керек (мысалы: 1, 2.1, 0)."
 
-#: .\myprofile\views\inventory_session.py:241
+#: .\myprofile\views\inventory_session.py:244
 msgid "Чек числится на другом ПВЗ — будет отмечен в отчёте."
 msgstr "Чек басқа ПВЗ-да тіркелген — есепте белгіленеді."
 
-#: .\myprofile\views\inventory_session.py:297
+#: .\myprofile\views\inventory_session.py:300
 #, python-format
 msgid "Клиент %(u)s не найден. Отметьте «Новый клиент», чтобы создать аккаунт."
 msgstr ""
 "Клиент %(u)s табылмады. Аккаунт жасау үшін «Жаңа клиент» белгісін қойыңыз."
 
-#: .\myprofile\views\inventory_session.py:302
+#: .\myprofile\views\inventory_session.py:305
 msgid "Не указан логин нового клиента."
 msgstr "Жаңа клиенттің логині көрсетілмеген."
 
-#: .\myprofile\views\inventory_session.py:304
+#: .\myprofile\views\inventory_session.py:307
 #, python-format
 msgid "Логин %(u)s уже занят."
 msgstr "%(u)s логині бос емес."
 
-#: .\myprofile\views\inventory_session.py:314
+#: .\myprofile\views\inventory_session.py:317
 msgid "Не указан владелец."
 msgstr "Иесі көрсетілмеген."
 
-#: .\myprofile\views\inventory_session.py:323
+#: .\myprofile\views\inventory_session.py:326
 msgid "Неверные вес/стоимость/количество."
 msgstr "Салмақ/құн/сан қате."
 
-#: .\myprofile\views\inventory_session.py:326
+#: .\myprofile\views\inventory_session.py:329
 msgid "Укажите количество трек-кодов или введите их."
 msgstr "Трек-кодтар санын көрсетіңіз немесе оларды енгізіңіз."
 
-#: .\myprofile\views\inventory_session.py:328
+#: .\myprofile\views\inventory_session.py:331
 msgid "Вес должен быть больше нуля, стоимость — неотрицательной."
 msgstr "Салмақ нөлден үлкен, құны теріс емес болуы керек."
 
-#: .\myprofile\views\inventory_session.py:333
+#: .\myprofile\views\inventory_session.py:336
 #, python-format
 msgid "Трек-код %(c)s содержит недопустимые символы."
 msgstr "%(c)s трек-кодында рұқсат етілмеген таңбалар бар."
 
-#: .\myprofile\views\inventory_session.py:335
+#: .\myprofile\views\inventory_session.py:338
 msgid "Дубликаты среди введённых трек-кодов."
 msgstr "Енгізілген трек-кодтар арасында қайталанулар бар."
 
-#: .\myprofile\views\inventory_session.py:339
+#: .\myprofile\views\inventory_session.py:342
 #, python-format
 msgid "Трек-коды уже существуют: %(c)s"
 msgstr "Трек-кодтар бұрыннан бар: %(c)s"
 
-#: .\myprofile\views\inventory_session.py:344
+#: .\myprofile\views\inventory_session.py:347
 msgid ""
 "Логин клиента содержит недопустимые для трек-кода символы — введите трек-"
 "коды вручную."
@@ -8718,26 +8918,26 @@ msgstr ""
 "Клиент логинінде трек-кодқа рұқсат етілмеген таңбалар бар — трек-кодтарды "
 "қолмен енгізіңіз."
 
-#: .\myprofile\views\inventory_session.py:399
+#: .\myprofile\views\inventory_session.py:406
 msgid "Строка не найдена или сессия завершена."
 msgstr "Жол табылмады немесе сессия аяқталған."
 
-#: .\myprofile\views\inventory_session.py:413
+#: .\myprofile\views\inventory_session.py:420
 #: .\myprofile\views\warehouse.py:426 .\myprofile\views\warehouse.py:514
 msgid "Не выбран пункт выдачи."
 msgstr "Беру нүктесі таңдалмаған."
 
-#: .\myprofile\views\inventory_session.py:438
-#: .\myprofile\views\inventory_session.py:590
+#: .\myprofile\views\inventory_session.py:445
+#: .\myprofile\views\inventory_session.py:599
 #: .\myprofile\views\warehouse.py:799
 msgid "Сессия не найдена или уже завершена."
 msgstr "Сеанс табылмады немесе аяқталды."
 
-#: .\myprofile\views\inventory_session.py:553
+#: .\myprofile\views\inventory_session.py:558
 msgid "Инвентаризация завершена."
 msgstr "Түгендеу аяқталды."
 
-#: .\myprofile\views\inventory_session.py:555
+#: .\myprofile\views\inventory_session.py:560
 #, python-format
 msgid ""
 "Уведомления о долгом хранении (более %(days)s дней) отправлены клиентам: "
@@ -8746,9 +8946,31 @@ msgstr ""
 "Ұзақ сақтау туралы хабарламалар (%(days)s күннен артық) клиенттерге "
 "жіберілді: %(count)s."
 
-#: .\myprofile\views\inventory_session.py:611
+#: .\myprofile\views\inventory_session.py:629
 msgid "Инвентаризация отменена — изменения не применялись."
 msgstr "Түгендеу тоқтатылды — өзгерістер қолданылмады."
+
+#: .\myprofile\views\inventory_session.py:632
+#, python-format
+msgid "Чеки с оплатами не удалены, их оплаты сторнированы: %(numbers)s"
+msgstr "Төлемдері бар чектер жойылмады, олардың төлемдері сторноланды: %(numbers)s"
+
+#: .\myprofile\views\missing_items.py:117
+#: .\myprofile\views\missing_items.py:138
+msgid "Нет доступа к посылкам другого пункта выдачи."
+msgstr "Басқа беру нүктесінің сәлемдемелеріне қол жеткізу жоқ."
+
+#: .\myprofile\views\missing_items.py:135
+msgid "Нет посылок на ПВЗ для отметки «Посылки нет»."
+msgstr "Беру нүктесінде «Сәлемдеме жоқ» деп белгілейтін сәлемдемелер жоқ."
+
+#: .\myprofile\views\missing_items.py:184
+#, python-format
+msgid ""
+"Посылки возвращены на сортировку: %(count)s. Оплата сохранена за посылками."
+msgstr ""
+"Сұрыптауға қайтарылған сәлемдемелер: %(count)s. Төлем сәлемдемелерде "
+"сақталды."
 
 #: .\myprofile\views\mobile_notifications.py:137 .\register\models.py:112
 #: .\register\templates\desktop\register_confirmation.html:52
@@ -8815,23 +9037,23 @@ msgstr "Сағат саны қате."
 msgid "Заглушка не найдена."
 msgstr "Өшіргіш табылмады."
 
-#: .\myprofile\views\pp_acceptance.py:352
+#: .\myprofile\views\pp_acceptance.py:353
 msgid "Нет посылок для сортировки."
 msgstr "Сұрыптайтын жіберілімдер жоқ."
 
-#: .\myprofile\views\pp_acceptance.py:487
+#: .\myprofile\views\pp_acceptance.py:488
 msgid "Сессия приёмки завершена. Все посылки отсортированы."
 msgstr "Қабылдау сеансы аяқталды. Барлық жіберілімдер сұрыпталды."
 
-#: .\myprofile\views\pp_acceptance.py:515
+#: .\myprofile\views\pp_acceptance.py:516
 msgid "Некорректная дата."
 msgstr "Күн қате."
 
-#: .\myprofile\views\pp_acceptance.py:527
+#: .\myprofile\views\pp_acceptance.py:528
 msgid "У вас нет доступа к этому пункту выдачи."
 msgstr "Сізде бұл беру нүктесіне қол жеткізу жоқ."
 
-#: .\myprofile\views\pp_acceptance.py:662
+#: .\myprofile\views\pp_acceptance.py:671
 msgid "Неверный тип клиента."
 msgstr "Клиент түрі қате."
 
@@ -8839,7 +9061,7 @@ msgstr "Клиент түрі қате."
 msgid "Профиль успешно обновлен."
 msgstr "Профиль сәтті жаңартылды."
 
-#: .\myprofile\views\profile_setting.py:145 .\myprofile\views\warehouse.py:42
+#: .\myprofile\views\profile_setting.py:145 .\myprofile\views\warehouse.py:44
 #: .\myprofile\views\warehouse.py:414 .\myprofile\views\warehouse.py:502
 msgid "Профиль не найден."
 msgstr "Профиль табылмады."
@@ -8941,11 +9163,11 @@ msgstr ""
 "Чектердің ПВЗ синхрондауын келісімшарт қабылдамады, клиенттер: %(count)s — "
 "толығырақ бұзушылықтар журналында; біріктірулер мен бөлулер сақталды."
 
-#: .\myprofile\views\service.py:293
+#: .\myprofile\views\service.py:292
 msgid "Нет трек-кодов со статусом «Выдано клиенту»."
 msgstr "«Клиентке берілді» мәртебесіндегі трек-кодтар жоқ."
 
-#: .\myprofile\views\service.py:305
+#: .\myprofile\views\service.py:304
 msgid "Все чеки уже отмечены как «Выдано клиенту»."
 msgstr "Барлық чектер «Клиентке берілді» деп бұрыннан белгіленген."
 
@@ -9052,17 +9274,17 @@ msgstr "Пайдаланушы көрсетілмеген."
 msgid "Посылка не найдена."
 msgstr "Жіберілім табылмады."
 
-#: .\myprofile\views\utils.py:385
+#: .\myprofile\views\utils.py:388
 #, python-format
 msgid "📦 Ваш трек-код обновлён: %(status)s"
 msgstr "📦 Сіздің трек-кодыңыз жаңартылды: %(status)s"
 
-#: .\myprofile\views\utils.py:386
+#: .\myprofile\views\utils.py:389
 #, python-format
 msgid "📦 Обновлено %(count)s трек-кодов: %(status)s"
 msgstr "📦 %(count)s трек-код жаңартылды: %(status)s"
 
-#: .\myprofile\views\utils.py:474
+#: .\myprofile\views\utils.py:496
 #, python-format
 msgid ""
 "Чек %(number)s теперь относится к ПВЗ «%(pickup)s» — перепечатайте его, если "
@@ -9071,7 +9293,7 @@ msgstr ""
 "%(number)s чегі енді «%(pickup)s» ПВЗ-ға тиесілі — егер ол басып шығарылған "
 "болса, қайта басып шығарыңыз."
 
-#: .\myprofile\views\utils.py:479
+#: .\myprofile\views\utils.py:501
 #, python-format
 msgid ""
 "Чек %(number)s объединён с другим чеком клиента — старый QR при сканировании "
@@ -9080,20 +9302,20 @@ msgstr ""
 "%(number)s чегі клиенттің басқа чегімен біріктірілді — ескі QR "
 "сканерленгенде жаңа чекті көрсетеді."
 
-#: .\myprofile\views\warehouse.py:206 .\myprofile\views\warehouse.py:304
+#: .\myprofile\views\warehouse.py:212 .\myprofile\views\warehouse.py:304
 msgid "Не указана ячейка."
 msgstr "Ұяшық көрсетілмеген."
 
-#: .\myprofile\views\warehouse.py:212 .\myprofile\views\warehouse.py:310
+#: .\myprofile\views\warehouse.py:218 .\myprofile\views\warehouse.py:310
 #: .\myprofile\views\warehouse.py:385
 msgid "Ячейка не найдена."
 msgstr "Ұяшық табылмады."
 
-#: .\myprofile\views\warehouse.py:222 .\myprofile\views\warehouse.py:320
+#: .\myprofile\views\warehouse.py:228 .\myprofile\views\warehouse.py:320
 msgid "Ячейка не привязана к клиенту."
 msgstr "Ұяшық клиентке байланыстырылмаған."
 
-#: .\myprofile\views\warehouse.py:231
+#: .\myprofile\views\warehouse.py:237
 msgid "Нет товаров для выдачи в этой ячейке."
 msgstr "Бұл ұяшықта беретін тауарлар жоқ."
 
@@ -9339,10 +9561,6 @@ msgstr "Барлық жаңалықтарды көрсету"
 msgid "Все новости"
 msgstr "Барлық жаңалықтар"
 
-#: .\news\templates\news\list.html:9
-msgid "Inter Cargo - Новости"
-msgstr "Inter Cargo - Жаңалықтар"
-
 #: .\news\templates\news\list.html:91
 msgid "Пока нет новостей"
 msgstr "Әзірге жаңалықтар жоқ"
@@ -9584,15 +9802,15 @@ msgstr "Төлеушінің IP-і"
 msgid "Последний postLink"
 msgstr "Соңғы postLink"
 
-#: .\payments\models.py:71
+#: .\payments\models.py:70
+msgid "Раскладка по позициям"
+msgstr "Позициялар бойынша бөлу"
+
+#: .\payments\models.py:73
 msgid "Изменён"
 msgstr "Өзгертілді"
 
-#: .\payments\models.py:75
-msgid "Онлайн-платёж"
-msgstr "Онлайн төлем"
-
-#: .\payments\models.py:76
+#: .\payments\models.py:78
 msgid "Онлайн-платежи"
 msgstr "Онлайн төлемдер"
 
@@ -9604,20 +9822,24 @@ msgstr "Halyk Bank"
 msgid "Freedom Bank"
 msgstr "Freedom Bank"
 
-#: .\payments\services.py:142
+#: .\payments\services.py:135
 #, python-format
 msgid "Чек %(number)s уже оплачен."
 msgstr "%(number)s чегі бұрын төленген."
 
-#: .\payments\services.py:146
+#: .\payments\services.py:137
+msgid "Чек уже выдан."
+msgstr "Чек бұрыннан берілген."
+
+#: .\payments\services.py:145
 msgid "Посылки этого чека оплачиваются отдельно — онлайн-оплата недоступна."
 msgstr "Бұл чектің сәлемдемелері бөлек төленеді — онлайн-төлем қолжетімсіз."
 
-#: .\payments\services.py:149
+#: .\payments\services.py:148
 msgid "Сумма чека не рассчитана — оплата пока недоступна."
 msgstr "Чек сомасы есептелмеген — төлем әзірге қолжетімсіз."
 
-#: .\payments\services.py:377
+#: .\payments\services.py:454
 #, python-format
 msgid "Чек %(number)s оплачен картой: %(amount)s ₸."
 msgstr "%(number)s чегі картамен төленді: %(amount)s ₸."
@@ -9683,10 +9905,6 @@ msgstr "Чек #%(id)s"
 #: .\payments\templates\payments\result.html:30
 msgid "К моим чекам"
 msgstr "Менің чектеріме"
-
-#: .\payments\templates\payments\choose.html:87
-msgid "Способ оплаты"
-msgstr "Төлем тәсілі"
 
 #: .\payments\templates\payments\choose.html:96
 #, python-format
@@ -9784,7 +10002,15 @@ msgstr "Картамен қай сервис арқылы төлейтініңі
 msgid "Сумма чека изменилась — проверьте новую сумму и оплатите ещё раз."
 msgstr "Чек сомасы өзгерді — жаңа соманы тексеріп, қайта төлеңіз."
 
-#: .\payments\views.py:112 .\payments\views.py:150
+#: .\payments\views.py:102
+msgid "Чек уже оплачен."
+msgstr "Чек бұрын төленген."
+
+#: .\payments\views.py:104
+msgid "Предыдущая оплата ещё обрабатывается банком."
+msgstr "Алдыңғы төлемді банк әлі өңдеуде."
+
+#: .\payments\views.py:120 .\payments\views.py:158
 msgid "Платёжный сервис банка временно недоступен. Попробуйте позже."
 msgstr "Банктің төлем сервисі уақытша қолжетімсіз. Кейінірек қайталаңыз."
 
@@ -10788,59 +11014,59 @@ msgstr "❌ Аккаунтыңыз байланыстырылмаған. «🔗 
 msgid "✅ У вас нет невыданных чеков."
 msgstr "✅ Берілмеген чектеріңіз жоқ."
 
-#: .\tgbot\bot\receipt_handlers.py:64
+#: .\tgbot\bot\receipt_handlers.py:65
 msgid "⚠️ <i>Кнопка оплаты не добавлена из-за некорректной ссылки.</i>"
 msgstr "⚠️ <i>Төлем батырмасы жарамсыз сілтеме себебінен қосылмады.</i>"
 
-#: .\tgbot\bot\receipt_handlers.py:77
+#: .\tgbot\bot\receipt_handlers.py:78
 msgid "Не указан"
 msgstr "Көрсетілмеген"
 
-#: .\tgbot\bot\receipt_handlers.py:80
+#: .\tgbot\bot\receipt_handlers.py:81
 #, python-brace-format
 msgid "📄 <b>Чек №{num}</b>"
 msgstr "📄 <b>Чек №{num}</b>"
 
-#: .\tgbot\bot\receipt_handlers.py:81
+#: .\tgbot\bot\receipt_handlers.py:82
 #, python-brace-format
 msgid "Статус: <b>{status}</b>"
 msgstr "Күйі: <b>{status}</b>"
 
-#: .\tgbot\bot\receipt_handlers.py:83
+#: .\tgbot\bot\receipt_handlers.py:84
 #, python-brace-format
 msgid "📦 Количество посылок: <b>{count}</b>"
 msgstr "📦 Жіберілімдер саны: <b>{count}</b>"
 
-#: .\tgbot\bot\receipt_handlers.py:84 .\tgbot\bot\workers\notifications.py:392
+#: .\tgbot\bot\receipt_handlers.py:85 .\tgbot\bot\workers\notifications.py:385
 #, python-brace-format
 msgid "⚖️ Общий вес: <b>{weight:.3f} кг</b>"
 msgstr "⚖️ Жалпы салмағы: <b>{weight:.3f} кг</b>"
 
-#: .\tgbot\bot\receipt_handlers.py:86
+#: .\tgbot\bot\receipt_handlers.py:87
 msgid "💰 Оплата: <b>партнёру Di.Buyer</b>"
 msgstr "💰 Төлем: <b>Di.Buyer серіктесіне</b>"
 
-#: .\tgbot\bot\receipt_handlers.py:87
+#: .\tgbot\bot\receipt_handlers.py:88
 msgid "💰 Оплата: <b>отдельно</b>"
 msgstr "💰 Төлем: <b>бөлек</b>"
 
-#: .\tgbot\bot\receipt_handlers.py:88
+#: .\tgbot\bot\receipt_handlers.py:89
 #, python-brace-format
 msgid "💰 Сумма к оплате: <b>{price} ₸</b>"
 msgstr "💰 Төлем сомасы: <b>{price} ₸</b>"
 
-#: .\tgbot\bot\receipt_handlers.py:90
+#: .\tgbot\bot\receipt_handlers.py:91
 #, python-brace-format
 msgid "📍 Пункт выдачи: <b>{pickup}</b>"
 msgstr "📍 Тапсыру пункті: <b>{pickup}</b>"
 
-#: .\tgbot\bot\receipt_handlers.py:93 .\tgbot\bot\workers\notifications.py:406
+#: .\tgbot\bot\receipt_handlers.py:94 .\tgbot\bot\workers\notifications.py:399
 #: .\tgbot\bot\workers\reminders.py:113
 #, python-brace-format
 msgid "🕒 Время работы: <b>{hours}</b>"
 msgstr "🕒 Жұмыс уақыты: <b>{hours}</b>"
 
-#: .\tgbot\bot\receipt_handlers.py:98
+#: .\tgbot\bot\receipt_handlers.py:99
 msgid "Нажмите для оплаты"
 msgstr "Төлеу үшін басыңыз"
 
@@ -10995,54 +11221,54 @@ msgstr "🕒 Жұмыс кестесі: <b>{hours}</b>"
 msgid "⚠️ У вас пока не выбран пункт выдачи в профиле на сайте."
 msgstr "⚠️ Әзірге сайттағы профильде тапсыру пункті таңдалмаған."
 
-#: .\tgbot\bot\workers\notifications.py:354
+#: .\tgbot\bot\workers\notifications.py:344
 msgid "<b>📦 Ваши посылки доставлены на ПВЗ!</b>"
 msgstr "<b>📦 Жіберілімдеріңіз ТБН-ге жеткізілді!</b>"
 
-#: .\tgbot\bot\workers\notifications.py:376
+#: .\tgbot\bot\workers\notifications.py:368
 #, python-brace-format
 msgid "• <code>{code}</code> — {weight:.3f} кг — Di.Buyer, оплата партнёру"
 msgstr "• <code>{code}</code> — {weight:.3f} кг — Di.Buyer, төлем серіктеске"
 
-#: .\tgbot\bot\workers\notifications.py:377
+#: .\tgbot\bot\workers\notifications.py:369
 #, python-brace-format
 msgid "• <code>{code}</code> — {weight:.3f} кг — оплачивается отдельно"
 msgstr "• <code>{code}</code> — {weight:.3f} кг — бөлек төленеді"
 
-#: .\tgbot\bot\workers\notifications.py:385
+#: .\tgbot\bot\workers\notifications.py:378
 #, python-brace-format
 msgid "• <code>{code}</code> — {weight:.3f} кг — {cost} ₸"
 msgstr "• <code>{code}</code> — {weight:.3f} кг — {cost} ₸"
 
-#: .\tgbot\bot\workers\notifications.py:391
+#: .\tgbot\bot\workers\notifications.py:384
 #, python-brace-format
 msgid "📊 <b>Итого: {n} посылок</b>"
 msgstr "📊 <b>Барлығы: {n} жіберілім</b>"
 
-#: .\tgbot\bot\workers\notifications.py:393
+#: .\tgbot\bot\workers\notifications.py:386
 #, python-brace-format
 msgid "💰 Общая стоимость: <b>{price} ₸</b>"
 msgstr "💰 Жалпы құны: <b>{price} ₸</b>"
 
-#: .\tgbot\bot\workers\notifications.py:401
+#: .\tgbot\bot\workers\notifications.py:394
 #, python-brace-format
 msgid "📍 Пункт выдачи: <b>{address} ({name})</b>"
 msgstr "📍 Тапсыру пункті: <b>{address} ({name})</b>"
 
-#: .\tgbot\bot\workers\notifications.py:447 .\tgbot\signals.py:14
+#: .\tgbot\bot\workers\notifications.py:440 .\tgbot\signals.py:14
 msgid "Отправлен со склада Китая"
 msgstr "Қытай қоймасынан жіберілді"
 
-#: .\tgbot\bot\workers\notifications.py:458
+#: .\tgbot\bot\workers\notifications.py:451
 msgid "Статус обновлён"
 msgstr "Мәртебе жаңартылды"
 
-#: .\tgbot\bot\workers\notifications.py:465
+#: .\tgbot\bot\workers\notifications.py:458
 #, python-brace-format
 msgid "📦 <b>Обновлено {count} трек-кодов:</b> {status}"
 msgstr "📦 <b>{count} трек-код жаңартылды:</b> {status}"
 
-#: .\tgbot\bot\workers\notifications.py:474
+#: .\tgbot\bot\workers\notifications.py:467
 #, python-brace-format
 msgid "…и ещё {n}"
 msgstr "…және тағы {n}"
@@ -11222,6 +11448,15 @@ msgstr "📦 Мәртебе жаңартылды: %(status)s"
 #, python-format
 msgid "Трек-код %(track_code)s — %(status)s"
 msgstr "Трек-код %(track_code)s — %(status)s"
+
+#~ msgid "Inter Cargo - Обучение"
+#~ msgstr "Inter Cargo - Оқыту"
+
+#~ msgid "Inter Cargo - доставка из Китая в Казахстан"
+#~ msgstr "Inter Cargo — Қытайдан Қазақстанға жеткізу"
+
+#~ msgid "Inter Cargo - Новости"
+#~ msgstr "Inter Cargo - Жаңалықтар"
 
 #~ msgid "Откуда приходят визиты"
 #~ msgstr "Сапарлар қайдан келеді"
@@ -11422,9 +11657,6 @@ msgstr "Трек-код %(track_code)s — %(status)s"
 #~ "Жіберілген күннен кейін %(days)s күн өткенде партия автоматты түрде "
 #~ "«Кеденге жетті (Қытай–Қазақстан)» мәртебесіне өтеді. Барлық трек-кодтары "
 #~ "Келуге енгізілгенде жол жоғалады."
-
-#~ msgid "Посылки без владельца на сортировочном складе"
-#~ msgstr "Сұрыптау қоймасындағы иесіз жіберілімдер"
 
 #~ msgid "Требует подтверждения"
 #~ msgstr "Растауды қажет етеді"

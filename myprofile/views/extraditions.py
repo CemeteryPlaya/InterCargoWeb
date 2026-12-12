@@ -6,12 +6,22 @@ from django.contrib import messages
 from django.db import connection, transaction
 from django.http import JsonResponse, HttpResponseForbidden
 from django.views.decorators.http import require_POST
-from django.utils import timezone
-from decimal import Decimal, ROUND_HALF_UP
-from myprofile.models import Extradition, ExtraditionPackage, ExtraditionSession, StorageCell, TrackCode
+from decimal import Decimal
+from myprofile.receipt_money import (
+    amount_due, item_due, item_paid, item_price_for_display, overpaid_by_route, paid_by_method,
+    receipt_total,
+)
+from myprofile.views.missing_items import (
+    can_mark_missing, item_in_operator_scope, operator_pickup_ids,
+)
+from myprofile.models import (
+    Extradition, ExtraditionPackage, ExtraditionSession, ReceiptItemPayment, StorageCell, TrackCode,
+)
 from myprofile.scan_utils import find_by_scan, normalize_scan_code
 from myprofile.views.utils import notify_receipt_claimed_telegram, notify_in_user_language
-from myprofile.receipt_lifecycle import issue_to_client as lifecycle_issue, ReceiptLifecycleError
+from myprofile.receipt_lifecycle import (
+    ReceiptLifecycleError, force_issue, issue_to_client as lifecycle_issue,
+)
 from myprofile.partner_receipts import partner_issue_error
 from register.models import UserProfile, PickupPoint
 from django.utils.translation import gettext as _
@@ -127,17 +137,15 @@ def extradition_view(request):
                 confirmed=True
             )
 
-            # Lifecycle: accepted_pvz/delivered_pvz → claimed
+            # Lifecycle: accepted_pvz/delivered_pvz → claimed. Переплату (кроме
+            # картой с расхождением — её возвращает банк) оператор этого экрана
+            # видит как «Вернуть клиенту» и возвращает наличными.
             receipt_list = list(all_receipts)
             try:
-                lifecycle_issue(receipt_list, request.user)
+                lifecycle_issue(receipt_list, request.user, refund_overpaid=True)
             except ReceiptLifecycleError as e:
                 logger.warning("extradition lifecycle: %s", e)
-                now = timezone.now()
-                all_receipts.update(
-                    status='claimed', is_paid=True, paid_at=now,
-                    is_claimed=True, claimed_at=now,
-                )
+                force_issue(receipt_list, request.user, refund_overpaid=True)
 
             # Меняем статус всех трек-кодов через чеки
             issued_count = 0
@@ -228,31 +236,47 @@ def search_package(request):
             raise ExtraditionPackage.DoesNotExist
 
         receipts = package.receipts.prefetch_related('items__track_code').all()
+        # «Посылки нет» перед выдачей — только для посылок на ПВЗ невыданного пакета
+        allow_missing = not package.is_issued and can_mark_missing(request.user)
+        operator_pickups = operator_pickup_ids(request.user) if allow_missing else set()
 
         receipts_data = []
         all_paid = True
+        package_due = 0
+        package_refund = 0
 
         for receipt in receipts:
             items = receipt.items.all()
             tracks_data = []
             computed_weight = Decimal("0")
-            price_per_kg = receipt.price_per_kg if receipt.price_per_kg else Decimal("0")
             for item in items:
                 track = item.track_code
-                if track is None:
-                    continue
-                weight = track.weight or Decimal("0")
-                track_price = int((weight * price_per_kg).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+                weight = item.display_weight or Decimal("0")
                 computed_weight += weight
 
+                missing_ok = (allow_missing and track is not None and track.status == 'ready'
+                              and track.owner_id is not None
+                              and receipt.status in ('delivered_pvz', 'accepted_pvz')
+                              and item_in_operator_scope(request.user, item, operator_pickups))
                 tracks_data.append({
-                    'track_code': track.track_code,
-                    'description': track.description or '',
+                    'track_code': item.display_track_code,
+                    'track_id': track.id if missing_ok else None,
+                    'description': (track.description if track else '') or '',
                     'weight': float(weight),
-                    'price': track_price,
+                    'price': int(item_price_for_display(item)),
+                    'due': int(item_due(item)),
+                    'paid': int(item_paid(item)),  # «Оплачено ранее» у позиции
                 })
 
-            computed_price = int((computed_weight * price_per_kg).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+            computed_price = int(receipt_total(receipt))
+            # К оплате / вернуть клиенту при выдаче (оплаты по позициям).
+            # Переплату картой из платежа с расхождением возвращает банк — она не
+            # входит во «Вернуть клиенту» (наличные), показывается отдельной пометкой.
+            due = int(amount_due(receipt))
+            cash_refund, bank_refund = overpaid_by_route(receipt)
+            refund = int(cash_refund)
+            package_due += due
+            package_refund += refund
 
             # PAYMENT COMMENTED OUT: is_paid check removed
             # if not receipt.is_paid:
@@ -267,6 +291,10 @@ def search_package(request):
                 # 'paid_at': receipt.paid_at.strftime('%d.%m.%Y %H:%M') if receipt.paid_at else None,
                 'total_weight': float(computed_weight),
                 'total_price': computed_price,
+                'paid_card': int(paid_by_method(receipt, ReceiptItemPayment.METHOD_CARD)),
+                'due': due,
+                'refund': refund,
+                'bank_refund': int(bank_refund),
                 'tracks': tracks_data,
             })
 
@@ -317,6 +345,8 @@ def search_package(request):
             'is_issued': package.is_issued,
             'receipts': receipts_data,
             'package_total': package_total,
+            'package_due': package_due,
+            'package_refund': package_refund,
         })
 
     except ExtraditionPackage.DoesNotExist:
@@ -417,23 +447,18 @@ def warehouse_get_receipts(request):
         items = receipt.items.all()
         tracks_data = []
         computed_weight = Decimal("0")
-        price_per_kg = receipt.price_per_kg or Decimal("0")
 
         for item in items:
             track = item.track_code
-            if track is None:
-                continue
-            weight = track.weight or Decimal("0")
+            weight = item.display_weight or Decimal("0")
             computed_weight += weight
             tracks_data.append({
-                'track_code': track.track_code,
+                'track_code': item.display_track_code,
                 'weight': float(weight),
-                'status': track.status,
+                'status': track.status if track else '',
             })
 
-        computed_price = int(
-            (computed_weight * price_per_kg).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-        )
+        computed_price = int(receipt_total(receipt))
 
         # Проверяем, входит ли чек в пакет выдачи
         packages = list(receipt.extradition_packages.filter(is_issued=False).values('id', 'barcode'))
@@ -444,6 +469,9 @@ def warehouse_get_receipts(request):
             'created_at': receipt.created_at.strftime('%d.%m.%Y') if receipt.created_at else '',
             'total_weight': float(computed_weight),
             'total_price': computed_price,
+            # Расчёт при выдаче: оплачено картой и остаток к оплате (оплаты по позициям)
+            'paid_card': int(paid_by_method(receipt, ReceiptItemPayment.METHOD_CARD)),
+            'due': int(amount_due(receipt)),
             'tracks': tracks_data,
             'in_packages': packages,
         })
@@ -523,13 +551,7 @@ def warehouse_quick_issue_receipt(request):
             lifecycle_issue([receipt], request.user)
         except ReceiptLifecycleError as e:
             logger.warning("quick_issue lifecycle: %s", e)
-            now = timezone.now()
-            receipt.status = 'claimed'
-            receipt.is_paid = True
-            receipt.paid_at = now
-            receipt.is_claimed = True
-            receipt.claimed_at = now
-            receipt.save(update_fields=['status', 'is_paid', 'paid_at', 'is_claimed', 'claimed_at'])
+            force_issue([receipt], request.user)
         receipt.refresh_from_db()
         notify_receipt_claimed_telegram(receipt, pickup_label=PICKUP_LABEL)
 

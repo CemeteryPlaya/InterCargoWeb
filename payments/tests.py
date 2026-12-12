@@ -44,6 +44,10 @@ class EpayTestBase(TestCase):
                                    item_price=Decimal('3000'), item_rate=Decimal('2000'))
         ReceiptItem.objects.create(receipt=self.receipt, track_code_str='YT2', weight=Decimal('1.000'),
                                    item_price=Decimal('2000'), item_rate=Decimal('2000'))
+        # Онлайн-оплата открыта, только когда чек ушёл в доставку; статус — через
+        # queryset, без побочных эффектов жизненного цикла.
+        Receipt.objects.filter(pk=self.receipt.pk).update(status='in_delivery')
+        self.receipt.refresh_from_db()
 
     def start_payment(self):
         with mock.patch.object(services, '_post_form', return_value=TOKEN) as post:
@@ -249,15 +253,19 @@ class PostlinkTest(EpayTestBase):
         resp = self.client.post(reverse('epay_postlink'), data='not json', content_type='application/json')
         self.assertEqual(resp.status_code, 400)
 
-    def test_receipt_grew_after_payment_flagged(self):
+    def test_receipt_grew_after_payment_leaves_new_item_due(self):
+        """Платёж покрывает позиции из снимка; добавленная позже — остаётся к оплате."""
+        from myprofile.receipt_money import amount_due
         ReceiptItem.objects.create(receipt=self.receipt, track_code_str='YT3', weight=Decimal('1'),
                                    item_price=Decimal('2000'))
         self.postlink(self.payment, 'CHARGE')
         self.payment.refresh_from_db()
         self.receipt.refresh_from_db()
         self.assertEqual(self.payment.status, EpayPayment.STATUS_PAID)
-        self.assertTrue(self.payment.amount_mismatch)
+        self.assertFalse(self.payment.amount_mismatch)
+        self.assertEqual(self.payment.item_payments.count(), 2)
         self.assertFalse(self.receipt.is_paid)
+        self.assertEqual(amount_due(self.receipt), Decimal('2000'))
 
     def test_receipt_deleted_during_payment_keeps_log(self):
         """Слияние pending-чеков удаляет пустой чек — оплата не должна это блокировать."""

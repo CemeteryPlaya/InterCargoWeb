@@ -19,7 +19,7 @@ from django.contrib.auth import views as auth_views
 from django.conf import settings
 from django.conf.urls.static import static
 
-from .views import customer_paycheks, notifications, profile_setting, personal_profile, status_update, track_codes, push_subscribe, extraditions, extradition_Package, documents, goods_arrival, goods_arrival_history, delivery, shipped_cn, warehouse, arrival_history, arrival_summary, pp_acceptance, pp_extradition_history, email_logs, finance_summary, service, notification_logs, notification_mutes, unidentified, reschedule_arrival, mobile_qr, mobile_parcels, mobile_notifications, mobile_menu, role_management, blocks, bulk_jobs, inventory_session, client_transfer
+from .views import customer_paycheks, notifications, profile_setting, personal_profile, status_update, track_codes, push_subscribe, extraditions, extradition_Package, documents, goods_arrival, goods_arrival_history, delivery, shipped_cn, warehouse, arrival_history, arrival_summary, pp_acceptance, pp_extradition_history, email_logs, finance_summary, service, notification_logs, notification_mutes, unidentified, reschedule_arrival, mobile_qr, mobile_parcels, mobile_notifications, mobile_menu, role_management, blocks, bulk_jobs, inventory_session, client_transfer, missing_items
 
 urlpatterns = [
     path('track-codes/', track_codes.track_codes_view, name='track_codes'),
@@ -118,6 +118,7 @@ urlpatterns = [
     path('attention/', pp_acceptance.attention_required_view, name='attention_required'),
     path('attention/resolve/', pp_acceptance.resolve_attention, name='resolve_attention'),
     path('attention/confirm-return/', warehouse.confirm_return_to_sorting, name='confirm_return_to_sorting'),
+    path('receipts/items-missing/', missing_items.mark_items_missing, name='mark_items_missing'),
     path('pp-extradition-history/', pp_extradition_history.pp_extradition_history_view, name='pp_extradition_history'),
     path('email-logs/resend/<int:log_id>/', email_logs.resend_email, name='resend_email'),
     path('notification-logs/', notification_logs.notification_logs_view, name='notification_logs'),

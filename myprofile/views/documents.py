@@ -7,12 +7,12 @@ from django.contrib.auth.decorators import login_required
 from django.utils import timezone
 from myprofile.models import TrackCode, ClientRegistry, Receipt, ReceiptItem, Arrival
 from myprofile.partner_receipts import partner_track_ids, unpaid_partner_receipts
+from myprofile.receipt_money import round_tenge, track_prices
 from register.models import UserProfile, PickupPoint
 from datetime import datetime
 from decimal import Decimal
 from django.db.models import Q
 from myprofile.views.utils import (
-    get_global_price_per_kg, get_user_discount, round_price as _round_price,
     create_receipts_for_user,
 )
 from myprofile.permissions import require_page
@@ -149,22 +149,17 @@ def print_documents_view(request):
                         except (UserProfile.DoesNotExist, AttributeError):
                             address = ''
 
-                    # Цена позиции — item_price (как в чеке: у позиций бывают свои тарифы —
-                    # rate_override, товары Di.Buyer); фолбэк — вес × тариф чека. При явном
-                    # тарифе трека (rate_override, в т.ч. 0 — бесплатно) item_price окончателен.
-                    effective_rate = receipt.price_per_kg or get_global_price_per_kg()
+                    # Цена позиции — item_price (единый источник, receipt_money): у позиций
+                    # бывают свои тарифы (rate_override, товары Di.Buyer), фолбэков нет.
                     total_weight = Decimal("0")
                     total_sum = 0
                     track_rows = []
                     for item in receipt_items:
                         weight = item.display_weight or Decimal("0")
-                        explicit_rate = item.track_code_id and item.track_code.rate_override is not None
                         if partner:
                             price = 0  # оплата партнёру, не Inter Cargo
-                        elif item.item_price or explicit_rate:
-                            price = _round_price(item.item_price or 0)
                         else:
-                            price = _round_price(weight * effective_rate)
+                            price = round_tenge(item.item_price or 0)
                         track_rows.append({
                             'track_code': item.display_track_code,
                             'weight': float(weight),
@@ -188,17 +183,16 @@ def print_documents_view(request):
                     })
 
                 # Треки без чеков — группируем по клиенту (без QR)
-                default_price_per_kg = get_global_price_per_kg()
                 no_receipt_clients = {}
-                no_receipt_partner = partner_track_ids(
-                    [t.id for t in tracks if t.id not in tracks_with_receipt])
+                no_receipt_tracks = [t for t in tracks if t.id not in tracks_with_receipt]
+                no_receipt_partner = partner_track_ids([t.id for t in no_receipt_tracks])
+                no_receipt_prices = track_prices(no_receipt_tracks, partner_ids=no_receipt_partner)
                 for track in tracks:
                     if track.id in tracks_with_receipt:
                         continue
                     # Определяем логин: зарегистрированный или временный пользователь
                     if track.owner:
                         username = track.owner.username
-                        discount = get_user_discount(track.owner)
                         if track.delivery_pickup_id and track.delivery_pickup:
                             address = str(track.delivery_pickup)
                         else:
@@ -214,16 +208,17 @@ def print_documents_view(request):
                             'address': address,
                             'tracks': [],
                             'total_weight': Decimal("0"),
-                            'effective_rate': default_price_per_kg - discount,
+                            'total_sum': Decimal("0"),
                         }
                     weight = track.weight or Decimal("0")
-                    rate = no_receipt_clients[username]['effective_rate']
+                    # посылка Di.Buyer — оплата партнёру, для Inter Cargo 0; иначе оценка
+                    price = 0 if track.id in no_receipt_partner else no_receipt_prices[track.id][0]
                     no_receipt_clients[username]['tracks'].append({
                         'track_code': track.track_code,
                         'weight': float(weight),
-                        # посылка Di.Buyer — оплата партнёру, для Inter Cargo 0
-                        'price': 0 if track.id in no_receipt_partner else _round_price(weight * rate),
+                        'price': price,
                     })
+                    no_receipt_clients[username]['total_sum'] += price
                     no_receipt_clients[username]['total_weight'] += weight
 
                 for client in sorted(no_receipt_clients.values(), key=lambda c: c['username']):
@@ -239,7 +234,7 @@ def print_documents_view(request):
                         'tracks': client['tracks'],
                         'total_count': len(client['tracks']),
                         'total_weight': float(client['total_weight']),
-                        'total_sum': _round_price(client['total_weight'] * client['effective_rate']),
+                        'total_sum': client['total_sum'],
                         'qr_number': '',
                         'qr_image': '',
                     })
@@ -303,11 +298,10 @@ def client_registry_pdf(request, registry_id):
     registry = get_object_or_404(ClientRegistry, id=registry_id)
 
     tracks = registry.track_codes.all().select_related('owner', 'owner__userprofile', 'owner__userprofile__pickup', 'delivery_pickup')
-    default_price_per_kg = get_global_price_per_kg()
-
     data = {}
-    user_rates = {}
-    partner_ids = partner_track_ids(tracks.values_list('id', flat=True))
+    tracks = list(tracks)
+    partner_ids = partner_track_ids([t.id for t in tracks])
+    prices = track_prices(tracks, partner_ids=partner_ids)
 
     for track in tracks:
         owner = track.owner
@@ -322,9 +316,6 @@ def client_registry_pdf(request, registry_id):
                     pickup_obj = owner.userprofile.pickup
                 except (UserProfile.DoesNotExist, AttributeError):
                     pickup_obj = None
-            if client_username not in user_rates:
-                discount_per_kg = get_user_discount(owner)
-                user_rates[client_username] = default_price_per_kg - discount_per_kg
         else:
             continue
 
@@ -344,9 +335,7 @@ def client_registry_pdf(request, registry_id):
             data[pickup_key]['clients'][client_username] = {
                 'count': 0,
                 'weight': Decimal("0"),
-                'billable_weight': Decimal("0"),  # без посылок Di.Buyer (оплата партнёру)
-                'sum': 0,
-                'effective_rate': user_rates[client_username],
+                'sum': Decimal("0"),  # Σ цен треков (Di.Buyer — 0, оплата партнёру)
             }
 
         weight = track.weight or Decimal("0")
@@ -355,17 +344,16 @@ def client_registry_pdf(request, registry_id):
         client_data['count'] += 1
         client_data['weight'] += weight
         if track.id not in partner_ids:
-            client_data['billable_weight'] += weight
+            client_data['sum'] += prices[track.id][0]
 
         data[pickup_key]['total_count'] += 1
         data[pickup_key]['total_weight'] += weight
 
-    # Пересчитываем суммы от общего веса (одно округление на клиента)
+    # Суммы клиентов — Σ цен позиций чеков (receipt_money)
     for pickup_key in data:
         pickup_data = data[pickup_key]
         pickup_data['total_sum'] = 0
         for client_username, client_data in pickup_data['clients'].items():
-            client_data['sum'] = _round_price(client_data['billable_weight'] * client_data['effective_rate'])
             client_data['weight'] = float(client_data['weight'])
             pickup_data['total_sum'] += client_data['sum']
         pickup_data['total_weight'] = float(pickup_data['total_weight'])

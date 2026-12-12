@@ -329,24 +329,14 @@ def _get_and_group_pending():
 def _format_delivery_notification(user_id, tracks):
     """
     Форматирует уведомление о доставке посылок на ПВЗ.
-    Учитывает персональную скидку пользователя при расчёте стоимости.
+    Цена трека — из позиции чека (receipt_money.track_prices); оценка — только для
+    треков, которых ещё нет в чеке.
     Сообщение локализуется под язык пользователя (UserProfile.language).
     """
-    from myprofile.views.utils import get_global_price_per_kg, get_user_discount
-    from django.contrib.auth import get_user_model
     from django.utils.translation import gettext as _
     from tgbot.bot.i18n import with_lang, get_lang_by_user_id_sync
-    User = get_user_model()
+    from myprofile.receipt_money import track_prices
 
-    price_per_kg = get_global_price_per_kg()
-
-    try:
-        user = User.objects.get(id=user_id)
-        discount = get_user_discount(user)
-    except User.DoesNotExist:
-        discount = Decimal('0')
-
-    effective_rate = price_per_kg - discount
     lang = get_lang_by_user_id_sync(user_id)
 
     with with_lang(lang):
@@ -361,10 +351,12 @@ def _format_delivery_notification(user_id, tracks):
         # Посылки партнёра Di.Buyer Inter Cargo не оплачиваются (оплата партнёру)
         from myprofile.models import TrackCode
         from myprofile.partner_receipts import partner_track_ids
-        code_ids = dict(TrackCode.all_objects.filter(
+        track_objs = list(TrackCode.all_objects.filter(
             owner_id=user_id, track_code__in=[t['track_code'] for t in tracks],
-        ).values_list('track_code', 'id'))
+        ).select_related('owner'))
+        code_ids = {tr.track_code: tr.id for tr in track_objs}
         partner_ids = partner_track_ids(code_ids.values())
+        prices = track_prices(track_objs, partner_ids=partner_ids)
         from dibuyer.access import dibuyer_is_enabled
         partner_public = dibuyer_is_enabled()   # выключен — без названия сервиса
 
@@ -379,7 +371,8 @@ def _format_delivery_notification(user_id, tracks):
                     )
                 )
                 continue
-            cost = (w * effective_rate).quantize(Decimal('1'))
+            tid = code_ids.get(t['track_code'])
+            cost = prices[tid][0] if tid in prices else Decimal('0')
             total_price += cost
             lines.append(
                 _("• <code>{code}</code> — {weight:.3f} кг — {cost} ₸").format(

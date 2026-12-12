@@ -26,13 +26,14 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
+from myprofile.receipt_money import split_amount_by_weight, storno_payments
 from myprofile.models import (
     Extradition, ExtraditionPackage, InventoryScan, InventorySession,
-    Receipt, ReceiptItem, ReceiptQrCode, StorageCell, TrackCode,
+    Receipt, ReceiptItem, ReceiptItemPayment, ReceiptQrCode, StorageCell, TrackCode,
     _INVALID_TRACK_CODE_RE,
 )
 from myprofile.receipt_lifecycle import (
-    accept_at_pvz, issue_to_client, get_receipts_for_tracks, ReceiptLifecycleError,
+    accept_at_pvz, issue_to_client, force_issue, get_receipts_for_tracks, ReceiptLifecycleError,
 )
 from myprofile.scan_utils import find_by_scan
 from myprofile.views.utils import is_notification_muted, notify_in_user_language, translate_for_user
@@ -44,6 +45,8 @@ _CELL_RE = re.compile(r'^\d+(\.\d+)?$')
 
 # После инвентаризации напоминаем о посылках, лежащих на ПВЗ дольше стольких дней
 LONG_STORAGE_DAYS = 10
+# Примечание сторно оплат legacy-чека при отмене инвентаризации
+INVENTORY_CANCEL_NOTE = 'Отмена инвентаризации'
 
 
 def _can_inventory(user):
@@ -349,6 +352,8 @@ def inventory_add_legacy(request):
         return JsonResponse({'error': _('Номер ячейки должен быть числом (например: 1, 2.1, 0).')}, status=400)
 
     weights = _split_decimal(total_weight, n, 3)
+    rate = (total_price / total_weight).quantize(Decimal('0.01')) if total_price > 0 else Decimal('0')
+    prices = split_amount_by_weight(total_price, weights)
     today = timezone.localdate()
     now = timezone.now()
 
@@ -357,9 +362,9 @@ def inventory_add_legacy(request):
             owner=owner, status='accepted_pvz',
             is_accepted_pp=True, accepted_pp_at=now, accepted_pp_by=request.user,
             total_weight=total_weight, total_price=total_price,
-            price_per_kg=Decimal('0'), pickup=session.pickup_point,
+            price_per_kg=rate, pickup=session.pickup_point,
             pickup_point=str(session.pickup_point))
-        for code, weight in zip(codes, weights):
+        for code, weight, price in zip(codes, weights, prices):
             track = TrackCode(
                 track_code=code, status='ready', owner=owner, weight=weight,
                 delivery_pickup=session.pickup_point,
@@ -367,7 +372,9 @@ def inventory_add_legacy(request):
                 date_ready=today, update_date=today)
             track.log_status_change(request.user)
             track.save()
-            ReceiptItem.objects.create(receipt=receipt, track_code=track, weight=weight)
+            ReceiptItem.objects.create(
+                receipt=receipt, track_code=track, weight=weight,
+                item_rate=rate, item_price=price)
         if not cell_number:
             cell_number = _auto_cell_number(session, owner)
         scan = InventoryScan.objects.create(
@@ -476,9 +483,7 @@ def inventory_session_finish(request):
                 issue_to_client(to_issue, request.user)
             except ReceiptLifecycleError as e:
                 logger.warning("inventory finish issue lifecycle: %s", e)
-                Receipt.objects.filter(id__in=[r.id for r in to_issue]).update(
-                    status='claimed', is_paid=True, paid_at=now,
-                    is_claimed=True, claimed_at=now)
+                force_issue(to_issue, request.user)
             issue_track_ids = list(ReceiptItem.objects.filter(
                 receipt_id__in=[r.id for r in to_issue], track_code__isnull=False,
                 track_code__status='ready',
@@ -582,6 +587,10 @@ def inventory_session_cancel(request):
     Удаляются legacy-чеки/треки и созданные в сессии аккаунты (если у них
     не появилось других данных). Ячейки и статусы не менялись по ходу
     сессии, поэтому больше откатывать нечего.
+
+    Legacy-чек, по позициям которого уже записаны оплаты, не удаляется
+    (оплаты защищены от удаления — PROTECT): оплаты сторнируются (spec §6a —
+    откат делает сторно, а не удаление), чек и его треки остаются.
     """
     if not _can_inventory(request.user):
         return HttpResponseForbidden(_("У вас нет доступа."))
@@ -593,6 +602,15 @@ def inventory_session_cancel(request):
     with transaction.atomic():
         legacy_receipt_ids = list(session.scans.filter(
             is_legacy=True).values_list('receipt_id', flat=True))
+        # Чеки с оплатами по позициям: сторно вместо удаления (§6a)
+        paid_rows = ReceiptItemPayment.objects.filter(item__receipt_id__in=legacy_receipt_ids)
+        kept_ids = set(paid_rows.values_list('item__receipt_id', flat=True))
+        if kept_ids:
+            storno_payments(list(paid_rows.filter(amount__gt=0)), actor=request.user,
+                            note=INVENTORY_CANCEL_NOTE)
+            kept_numbers = sorted(Receipt.objects.filter(pk__in=kept_ids)
+                                  .values_list('receipt_number', flat=True))
+            legacy_receipt_ids = [rid for rid in legacy_receipt_ids if rid not in kept_ids]
         legacy_track_ids = list(ReceiptItem.objects.filter(
             receipt_id__in=legacy_receipt_ids, track_code__isnull=False,
         ).values_list('track_code_id', flat=True))
@@ -609,6 +627,10 @@ def inventory_session_cancel(request):
         session.save(update_fields=['status', 'completed_at'])
 
     messages.info(request, _("Инвентаризация отменена — изменения не применялись."))
+    if kept_ids:
+        messages.warning(request, _(
+            "Чеки с оплатами не удалены, их оплаты сторнированы: %(numbers)s"
+        ) % {'numbers': ', '.join(kept_numbers)})
     return redirect('warehouse')
 
 

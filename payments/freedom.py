@@ -37,11 +37,12 @@ from decimal import Decimal, InvalidOperation
 from xml.sax.saxutils import escape
 
 from django.conf import settings
+from django.db.models import Case, F, Value, When
 
 from .models import EpayPayment
 from .providers import FREEDOM
-from .services import (EpayError, HTTP_TIMEOUT, _amount_str, _set_refunded, _truncate_bytes, mark_paid,
-                       user_agent)
+from .services import (EpayError, HTTP_TIMEOUT, _amount_str, _set_refunded, _truncate_bytes, mark_failed,
+                       mark_paid, user_agent)
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +61,9 @@ LANGUAGES = {'ru': 'ru', 'kk': 'kz', 'en': 'en'}
 DESCRIPTION_MAX_BYTES = 250
 # Сколько живёт ссылка на оплату (сек). Совпадает с services.ABANDONED_AFTER.
 PAYMENT_LIFETIME = 3600
+# Причина «Требует внимания» при частичном возврате денег банком.
+PARTIAL_REFUND_NOTE = 'Частичный возврат через банк — разобрать вручную'
+PARTIAL_REFUND_STATUS = 'partial_refund'
 
 
 # ── Подпись ──────────────────────────────────────────
@@ -220,11 +224,44 @@ def fetch_status(payment):
 def _refunded(data):
     """Был ли по платежу возврат/отмена: pg_refund_amount (возвраты) или
     pg_revoked_amount (отмена) — ненулевые отрицательные суммы."""
+    return _refunded_amount(data) > 0
+
+
+def _refunded_amount(data):
+    """Сколько возвращено/отменено по платежу (положительное число, 0 — ничего):
+    сумма модулей pg_refund_amount и pg_revoked_amount."""
+    total = Decimal('0')
     for field in ('pg_refund_amount', 'pg_revoked_amount'):
         amount = _to_decimal(data.get(field))
-        if amount is not None and amount != 0:
-            return True
-    return False
+        if amount is not None:
+            total += abs(amount)
+    return total
+
+
+def _set_partially_refunded(payment, refunded):
+    """Банк вернул часть платежа: оплаты позиций не сторнируются (какой посылке
+    принадлежит возврат — неизвестно). Платёж — amount_mismatch, его чеки —
+    «Требует внимания», разбор вручную. Повторная сверка ничего не меняет."""
+    from django.db import transaction
+    from django.utils import timezone
+    from myprofile.models import Receipt
+    reason = f'Частичный возврат {refunded} из {payment.amount}'
+    if (payment.amount_mismatch and payment.bank_status == PARTIAL_REFUND_STATUS
+            and payment.reason == reason):
+        return
+    with transaction.atomic():
+        EpayPayment.objects.filter(pk=payment.pk).update(
+            amount_mismatch=True, bank_status=PARTIAL_REFUND_STATUS, reason=reason,
+            updated_at=timezone.now())
+        receipt_ids = set(payment.item_payments.values_list('item__receipt_id', flat=True))
+        if payment.receipt_id:
+            receipt_ids.add(payment.receipt_id)
+        Receipt.objects.filter(pk__in=receipt_ids).update(
+            needs_attention=True, attention_reason=PARTIAL_REFUND_NOTE,
+            attention_at=timezone.now())
+    payment.refresh_from_db()
+    logger.error('Freedom Pay %s: частичный возврат %s из %s по чеку %s — разобрать вручную',
+                 payment.invoice_id, refunded, payment.amount, payment.receipt_number)
 
 
 def _only_blocked(data):
@@ -252,15 +289,19 @@ def sync_payment(payment):
         return payment
     status_name = (data.get('pg_payment_status') or '').lower()
     if payment.status == EpayPayment.STATUS_PAID:
-        if status_name in PAID_STATUSES and _refunded(data):
-            _set_refunded(payment, {'statusName': 'refund'})
+        _apply_paid_refund(payment, data, status_name)
         return payment
     if status_name in PAID_STATUSES and _refunded(data):
         # Деньги списали и уже вернули (отмена) до того, как мы узнали об оплате.
-        payment.status = EpayPayment.STATUS_FAILED
-        payment.bank_status = 'revoked'
-        payment.reason = payment.reason or 'revoked'
-        payment.save(update_fields=['status', 'bank_status', 'reason', 'updated_at'])
+        # Условно в БД: копия могла устареть (sync_pending_payments) — если платёж
+        # уже «Оплачен», это возврат оплаченного, его разбирает обычная логика.
+        revoked = mark_failed(payment, bank_status='revoked', reason=Case(
+            When(reason='', then=Value('revoked')), default=F('reason')))
+        if not revoked:
+            if payment.status == EpayPayment.STATUS_NEW and payment.item_payments.exists():
+                payment = mark_paid(payment, _tx(data))   # оплата уже разложена — долечиваем статус
+            if payment.status == EpayPayment.STATUS_PAID:
+                _apply_paid_refund(payment, data, status_name)
         return payment
     if status_name in PAID_STATUSES and _only_blocked(data):
         logger.warning('Freedom Pay %s: деньги заблокированы, но не списаны (pg_captured=0) — '
@@ -279,10 +320,23 @@ def sync_payment(payment):
             return payment
         return mark_paid(payment, _tx(data))
     if status_name in FAILED_STATUSES:
-        payment.status = EpayPayment.STATUS_FAILED
+        # Условно в БД: устаревшая копия «new» не затирает оплату.
+        mark_failed(payment, bank_status=status_name)
+        return payment
     payment.bank_status = status_name
-    payment.save(update_fields=['status', 'bank_status', 'updated_at'])
+    payment.save(update_fields=['bank_status', 'updated_at'])
     return payment
+
+
+def _apply_paid_refund(payment, data, status_name):
+    """Возврат по уже оплаченному платежу: полный — сторно раскладки,
+    частичный — без сторно, в «Требует внимания»."""
+    refunded = _refunded_amount(data)
+    if status_name in PAID_STATUSES and refunded > 0:
+        if refunded < payment.amount:
+            _set_partially_refunded(payment, refunded)
+        else:
+            _set_refunded(payment, {'statusName': 'refund'})
 
 
 # ── Колбэк result_url ────────────────────────────────
@@ -306,10 +360,14 @@ def handle_result(params, script):
     payment.bank_transaction_id = str(params.get('pg_payment_id') or payment.bank_transaction_id)[:64]
     payment.card_mask = str(params.get('pg_card_pan') or payment.card_mask)[:32]
     payment.card_type = str(params.get('pg_card_brand') or payment.card_type)[:32]
+    fields = ['bank_transaction_id', 'card_mask', 'card_type', 'postlink_payload', 'updated_at']
     if params.get('pg_failure_description'):
         payment.reason = str(params['pg_failure_description'])[:255]
+        fields.append('reason')
     payment.postlink_payload = dict(params)
-    payment.save()
+    # Только поля колбэка: копия могла устареть (платёж уже «Оплачен»
+    # параллельной сверкой) — её статус/paid_at/amount_mismatch не пишем.
+    payment.save(update_fields=fields)
 
     result = str(params.get('pg_result') or '')
     can_reject = str(params.get('pg_can_reject') or '0') == '1'
@@ -338,20 +396,21 @@ def handle_result(params, script):
             return 'ok', 'accepted'
         mark_paid(payment, _tx(params))
     elif result == '0' and payment.status == EpayPayment.STATUS_NEW:
-        payment.status = EpayPayment.STATUS_FAILED
-        payment.bank_status = 'failed'
-        payment.save(update_fields=['status', 'bank_status', 'updated_at'])
+        # Условно в БД: устаревшая копия «new» не затирает уже оплаченный платёж.
+        mark_failed(payment, bank_status='failed')
     return 'ok', 'accepted'
 
 
 def _decline(payment, can_reject, description):
     """Ответ на неподходящую оплату: отказ, если Freedom Pay его допускает
-    (деньги вернутся клиенту), иначе — принять и разобрать вручную."""
+    (деньги вернутся клиенту), иначе — принять и разобрать вручную.
+    «Неудачный» — условно в БД: если платёж тем временем стал «Оплачен»
+    (или уже разложен по позициям), не трогаем его и не отказываемся."""
     if payment.status == EpayPayment.STATUS_PAID or not can_reject:
         return 'ok', 'accepted'
-    payment.status = EpayPayment.STATUS_FAILED
-    payment.bank_status = 'rejected'
-    payment.save(update_fields=['status', 'bank_status', 'updated_at'])
+    if not mark_failed(payment, bank_status='rejected') and (
+            payment.status == EpayPayment.STATUS_PAID or payment.item_payments.exists()):
+        return 'ok', 'accepted'
     return 'rejected', description
 
 

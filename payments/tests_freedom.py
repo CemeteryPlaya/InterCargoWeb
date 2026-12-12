@@ -101,6 +101,10 @@ class FreedomTestBase(TestCase):
             price_per_kg=Decimal('2000'))
         ReceiptItem.objects.create(receipt=self.receipt, track_code_str='YT1', weight=Decimal('2.500'),
                                    item_price=Decimal('5000'), item_rate=Decimal('2000'))
+        # Онлайн-оплата открыта, только когда чек ушёл в доставку; статус — через
+        # queryset, без побочных эффектов жизненного цикла.
+        Receipt.objects.filter(pk=self.receipt.pk).update(status='in_delivery')
+        self.receipt.refresh_from_db()
 
     def start_payment(self, provider='freedom'):
         answer = signed('init_payment', pg_status='ok', pg_payment_id='987654',

@@ -162,7 +162,7 @@
                                 <td class="py-3 px-4 text-center" data-val="{{ client.track_count }}">{{ client.track_count }}</td>
                                 <td class="py-3 px-4 text-right" data-val="{{ client.total_weight }}">{{ client.total_weight }}</td>
                                 <td class="py-3 px-4 text-right client-rate" data-val="{{ client.effective_rate }}">{{ client.effective_rate }}</td>
-                                <td class="py-3 px-4 text-right font-medium client-price" data-val="{{ client.total_price }}">{{ client.total_price }}</td>
+                                <td class="py-3 px-4 text-right font-medium client-price" data-val="{{ client.total_price }}">{{ client.total_price }}{% if client.is_estimate %} <span class="text-xs font-normal text-gray-400">{% trans "предварительно" %}</span>{% endif %}</td>
                                 <td class="py-3 px-4 text-center">
                                     <form method="post" action="{% url 'toggle_home_delivery' %}" class="inline">
                                         {% csrf_token %}
@@ -305,7 +305,7 @@
                                 <td class="py-3 px-4 text-center" data-val="{{ client.track_count }}">{{ client.track_count }}</td>
                                 <td class="py-3 px-4 text-right" data-val="{{ client.total_weight }}">{{ client.total_weight }}</td>
                                 <td class="py-3 px-4 text-right client-rate" data-val="{{ client.effective_rate }}">{{ client.effective_rate }}</td>
-                                <td class="py-3 px-4 text-right font-medium client-price" data-val="{{ client.total_price }}">{{ client.total_price }}</td>
+                                <td class="py-3 px-4 text-right font-medium client-price" data-val="{{ client.total_price }}">{{ client.total_price }}{% if client.is_estimate %} <span class="text-xs font-normal text-gray-400">{% trans "предварительно" %}</span>{% endif %}</td>
                             </tr>
                             {% endfor %}
                         </tbody>
@@ -387,7 +387,7 @@
                                     <td class="py-3 px-4 text-center" data-val="{{ client.track_count }}">{{ client.track_count }}</td>
                                     <td class="py-3 px-4 text-right" data-val="{{ client.total_weight }}">{{ client.total_weight }}</td>
                                     <td class="py-3 px-4 text-right client-rate" data-val="{{ client.effective_rate }}">{{ client.effective_rate }}</td>
-                                    <td class="py-3 px-4 text-right font-medium client-price" data-val="{{ client.total_price }}">{{ client.total_price }}</td>
+                                    <td class="py-3 px-4 text-right font-medium client-price" data-val="{{ client.total_price }}">{{ client.total_price }}{% if client.is_estimate %} <span class="text-xs font-normal text-gray-400">{% trans "предварительно" %}</span>{% endif %}</td>
                                     <td class="py-3 px-4 text-center">
                                         <div class="flex gap-1 justify-center flex-wrap">
                                         {% if client.is_override %}

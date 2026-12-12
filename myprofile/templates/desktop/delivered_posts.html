@@ -136,16 +136,21 @@
               </div>
             </div>
 
-            {% if CARD_PAYMENT_ENABLED and not receipt.is_paid and not receipt.is_partner and not receipt.has_partner_items and receipt.computed_price > 0 %}
-            <!-- Онлайн-оплата: страница оплаты с выбором провайдера (payments.choose_provider) -->
+            {% if CARD_PAYMENT_ENABLED and not receipt.is_paid and not receipt.is_partner and not receipt.has_partner_items and receipt.amount_due > 0 %}{% if receipt.online_payable or receipt.awaiting_dispatch %}
+            <!-- Онлайн-оплата: страница оплаты с выбором провайдера (payments.choose_provider);
+                 кнопка — только когда чек ушёл в доставку (payments.ONLINE_PAYABLE_STATUSES) -->
             <div class="px-3 py-2 border-t flex items-center justify-between gap-2">
-              <span class="text-xs text-gray-600">{% trans "К оплате" %}: <span class="font-semibold text-gray-900">{{ receipt.computed_price|floatformat:"0g" }} ₸</span></span>
+              <span class="text-xs text-gray-600">{% trans "К оплате" %}: <span class="font-semibold text-gray-900">{{ receipt.amount_due|floatformat:"0g" }} ₸</span></span>
+              {% if receipt.online_payable %}
               <a href="{% url 'payment_choose' receipt.id %}"
                 class="inline-flex items-center gap-1.5 px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 transition">
                 <i class="ri-bank-card-line"></i> {% trans "Оплатить" %}
               </a>
+              {% else %}
+              <span class="text-xs text-gray-500 text-right">{% trans "Оплата станет доступна после отправки чека на ПВЗ." %}</span>
+              {% endif %}
             </div>
-            {% endif %}
+            {% endif %}{% endif %}
 
             <!-- Разворачиваемый контент -->
             <div x-bind:style="activeReceipt === {{ receipt.id }} ? 'display: block' : 'display: none'"

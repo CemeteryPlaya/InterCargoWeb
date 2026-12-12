@@ -9,7 +9,7 @@ from django.contrib import messages
 from django.views.decorators.http import require_POST
 from django.db import transaction
 from django.db.models import Q
-from django.utils import timezone
+from myprofile.receipt_lifecycle import force_issue
 from collections import defaultdict
 from datetime import datetime
 
@@ -277,12 +277,11 @@ def service_mark_claimed(request):
     """
     Отметить чеки как «Выдано клиенту»:
     Находит все трек-коды со статусом 'claimed' (Выдано клиенту),
-    и отмечает связанные чеки как is_claimed=True и is_paid=True.
+    и отмечает связанные чеки выданными (force_issue: остаток позиций —
+    оплатой «при выдаче», is_paid — из оплат).
     """
     if not _can_access_service(request.user):
         return HttpResponseForbidden(_("У вас нет доступа."))
-
-    now = timezone.now()
 
     # Все трек-коды со статусом 'claimed'
     claimed_track_ids = list(
@@ -305,13 +304,8 @@ def service_mark_claimed(request):
         messages.info(request, _("Все чеки уже отмечены как «Выдано клиенту»."))
         return redirect('service')
 
-    receipts_to_update.update(
-        status='claimed',
-        is_claimed=True,
-        claimed_at=now,
-        is_paid=True,
-        paid_at=now,
-    )
+    with transaction.atomic():
+        force_issue(list(receipts_to_update), request.user)
 
     messages.success(request, f"Отмечено как «Выдано клиенту»: {count} чеков.")
     return redirect('service')

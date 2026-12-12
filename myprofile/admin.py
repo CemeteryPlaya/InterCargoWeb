@@ -3,7 +3,8 @@ from .models import (
     TrackCode, ArchivedTrackCode, Receipt, ReceiptItem, ReceiptQrCode, CustomerDiscount,
     Notification, UserPushSubscription, Extradition, ExtraditionPackage, GlobalSettings, ClientRegistry,
     DeliveryHistory, StorageCell, SortingLocation, PickupChangeRequest, EmailLog, RestructureSession,
-    Arrival, ArrivalSession, ArrivalSessionItem, ArrivalSessionSnapshot, ContractViolation
+    Arrival, ArrivalSession, ArrivalSessionItem, ArrivalSessionSnapshot, ContractViolation,
+    ReceiptItemPayment
 )
 from django import forms
 from django.db.models import Count, Q
@@ -95,8 +96,8 @@ class TrackCodeAdmin(admin.ModelAdmin):
                 payment_status = form.cleaned_data['payment_status']
                 
                 updated_count = 0
-                receipts_updated = 0
-                
+                payment_receipts = {}
+
                 for track in queryset:
                     # Update status
                     track.status = new_status
@@ -107,27 +108,24 @@ class TrackCodeAdmin(admin.ModelAdmin):
                     track.save()
                     updated_count += 1
                     
-                    # Update payment status if requested and linked to a receipt
+                    # Чеки треков — для массовой отметки оплаты (каждый чек один раз)
                     if payment_status != 'no_change':
-                        # Find receipt item linked to this track
-                        receipt_items = ReceiptItem.objects.filter(track_code=track)
-                        for item in receipt_items:
-                            receipt = item.receipt
-                            if payment_status == 'paid':
-                                if not receipt.is_paid:
-                                    receipt.is_paid = True
-                                    receipt.paid_at = timezone.now()
-                                    receipt.save()
-                                    receipts_updated += 1
-                            elif payment_status == 'not_paid':
-                                if receipt.is_paid:
-                                    receipt.is_paid = False
-                                    receipt.save()
-                                    receipts_updated += 1
-                
+                        for item in ReceiptItem.objects.filter(track_code=track).select_related('receipt'):
+                            payment_receipts.setdefault(item.receipt_id, item.receipt)
+
+                receipts_updated, card_kept = 0, []
+                if payment_status != 'no_change':
+                    receipts_updated, card_kept = self._mass_payment_status(
+                        request, payment_receipts.values(), paid=(payment_status == 'paid'))
+
                 self.message_user(request, f"Successfully updated status for {updated_count} track codes.", messages.SUCCESS)
                 if payment_status != 'no_change':
                      self.message_user(request, f"Updated payment status for {receipts_updated} receipts.", messages.SUCCESS)
+                if card_kept:
+                    self.message_user(request, _(
+                        "Оплаты картой не сторнированы (возврат — только через банк): "
+                        "чеки %(numbers)s") % {'numbers': ', '.join(card_kept)},
+                        messages.WARNING)
                 
                 return None # Return None to redirect to the changelist
         else:
@@ -142,6 +140,41 @@ class TrackCodeAdmin(admin.ModelAdmin):
         })
     
     update_status_action.short_description = "Обновить статус (массово)"
+
+    @staticmethod
+    def _mass_payment_status(request, receipts, paid):
+        """Массовая отметка оплаты — через оплаты по позициям (receipt_money).
+
+        «Оплачено» — остаток позиций записывается ручной оплатой (manual);
+        «Не оплачено» — сторно ручных/выдачных/перенесённых оплат. Оплаты картой
+        не сторнируются: их номера чеков возвращаются для предупреждения.
+        Возвращает (сколько чеков сменили статус оплаты, [номера чеков с картой]).
+        """
+        from .models import ReceiptItemPayment as Pay
+        from .receipt_money import (
+            refresh_paid_state, set_paid_flag_without_payments, settle_receipt, storno_payments,
+        )
+        changed, card_kept = 0, []
+        for receipt in receipts:
+            was_paid = receipt.is_paid
+            if paid:
+                settle_receipt(receipt, method=Pay.METHOD_MANUAL, actor=request.user,
+                               note='Админка: массовая отметка')
+            else:
+                active = Pay.objects.filter(item__receipt=receipt, amount__gt=0,
+                                            reversal__isnull=True)
+                storno_payments(
+                    active.filter(method__in=(Pay.METHOD_ON_ISSUE, Pay.METHOD_MANUAL,
+                                              Pay.METHOD_LEGACY)),
+                    actor=request.user, note='Админка: массовая отметка «не оплачен»')
+                refresh_paid_state(receipt)
+                if active.filter(method=Pay.METHOD_CARD).exists():
+                    card_kept.append(receipt.receipt_number)
+            set_paid_flag_without_payments(receipt, paid)
+            receipt.refresh_from_db(fields=['is_paid', 'paid_at'])
+            if receipt.is_paid != was_paid:
+                changed += 1
+        return changed, card_kept
     
     def save_model(self, request, obj, form, change):
         """
@@ -167,6 +200,19 @@ class ReceiptAdmin(admin.ModelAdmin):
     list_select_related = ('owner',)
     ordering = ('-pk',)
     search_fields = ('owner__username', 'receipt_number')
+    # Деньги чека — производные от позиций/платежей; напрямую не правим.
+    readonly_fields = ('total_price', 'total_weight', 'price_per_kg', 'is_paid', 'paid_at',
+                       'amount_due_display', 'overpaid_display')
+
+    @admin.display(description=_("К оплате (₸)"))
+    def amount_due_display(self, obj):
+        from .receipt_money import amount_due
+        return amount_due(obj) if obj.pk else '—'
+
+    @admin.display(description=_("Переплата к возврату (₸)"))
+    def overpaid_display(self, obj):
+        from .receipt_money import overpaid
+        return overpaid(obj) if obj.pk else '—'
 
     def client_display(self, obj):
         if obj.owner:
@@ -180,13 +226,160 @@ class ReceiptAdmin(admin.ModelAdmin):
         obj._allow_content_update = True
         super().save_model(request, obj, form, change)
 
+class ReceiptItemPaymentInline(admin.TabularInline):
+    """Оплаты позиции — только просмотр (сторно — действием в ReceiptItemPaymentAdmin)."""
+    model = ReceiptItemPayment
+    fk_name = 'item'
+    extra = 0
+    can_delete = False
+    fields = ('amount', 'method', 'epay_payment', 'created_by', 'created_at', 'note', 'reverses')
+    readonly_fields = fields
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+class ReceiptItemAdminForm(forms.ModelForm):
+    correction_reason = forms.CharField(
+        required=False, max_length=255, label=_("Причина правки цены"),
+        help_text=_("Обязательна для позиции с оплатами; попадает в журнал изменений."))
+
+    class Meta:
+        model = ReceiptItem
+        fields = '__all__'
+
+    def clean(self):
+        cleaned = super().clean()
+        has_payments = bool(self.instance.pk) and self.instance.payments.exists()
+        reason = (cleaned.get('correction_reason') or '').strip()
+        if has_payments and 'correction_reason' in self.fields and not reason:
+            self.add_error('correction_reason',
+                           _("Укажите причину: у позиции есть оплаты."))
+        cleaned['correction_reason'] = reason
+        return cleaned
+
+
 @admin.register(ReceiptItem)
 class ReceiptItemAdmin(admin.ModelAdmin):
+    form = ReceiptItemAdminForm
     list_display = ('id', 'receipt', 'track_code', 'weight', 'item_rate', 'item_price')
     search_fields = ('track_code__track_code', 'receipt__owner__username', 'receipt__receipt_number')
     list_filter = (('receipt__created_at', DateRangeFilter),)
     list_select_related = ('receipt', 'track_code')
     autocomplete_fields = ('receipt', 'track_code')
+    inlines = [ReceiptItemPaymentInline]
+
+    @staticmethod
+    def _has_payments(obj):
+        return bool(obj and obj.pk and obj.payments.exists())
+
+    def get_readonly_fields(self, request, obj=None):
+        from .permissions import can
+        # Цена всегда производная: round_tenge(вес × тариф).
+        ro = ['item_price']
+        if self._has_payments(obj):
+            ro += ['receipt', 'track_code']
+            if not can(request.user, 'finance', 'edit'):
+                ro += ['weight', 'item_rate']
+        return ro
+
+    def get_fields(self, request, obj=None):
+        fields = ['receipt', 'track_code', 'track_code_str', 'weight', 'item_rate', 'item_price']
+        if self._has_payments(obj) and 'weight' not in self.get_readonly_fields(request, obj):
+            fields.append('correction_reason')
+        return fields
+
+    def get_form(self, request, obj=None, **kwargs):
+        form = super().get_form(request, obj, **kwargs)
+        if 'correction_reason' not in self.get_fields(request, obj):
+            form.base_fields.pop('correction_reason', None)
+        return form
+
+    def save_model(self, request, obj, form, change):
+        from django.contrib.admin.models import LogEntry, CHANGE
+        from django.contrib.contenttypes.models import ContentType
+        from .models import Receipt
+        from .receipt_money import refresh_paid_state, round_tenge
+        from .signals import _recalc_receipt_safe
+
+        priced = change and bool({'weight', 'item_rate'} & set(form.changed_data))
+        old_price = ReceiptItem.objects.filter(pk=obj.pk).values_list('item_price', flat=True).first() \
+            if change else None
+        if priced:
+            # Напрямую, минуя сигнал веса TrackCode: цена = round_tenge(вес × тариф).
+            obj.item_price = round_tenge((obj.weight or 0) * (obj.item_rate or 0))
+        super().save_model(request, obj, form, change)
+        if not priced:
+            return
+        receipt = Receipt.objects.get(pk=obj.receipt_id)
+        _recalc_receipt_safe(receipt)
+        if Receipt.objects.filter(pk=receipt.pk).exists():
+            refresh_paid_state(Receipt.objects.get(pk=receipt.pk))
+        reason = form.cleaned_data.get('correction_reason', '')
+        LogEntry.objects.log_action(
+            user_id=request.user.pk,
+            content_type_id=ContentType.objects.get_for_model(ReceiptItem).pk,
+            object_id=obj.pk, object_repr=str(obj)[:200], action_flag=CHANGE,
+            change_message=f"Цена позиции {old_price} -> {obj.item_price} ₸. Причина: {reason or '—'}",
+        )
+
+
+class StornoReasonForm(forms.Form):
+    reason = forms.CharField(max_length=255, label=_("Причина"))
+
+
+@admin.register(ReceiptItemPayment)
+class ReceiptItemPaymentAdmin(admin.ModelAdmin):
+    """Журнал оплат позиций: только просмотр + сторно с обязательной причиной."""
+    list_display = ('id', 'item', 'receipt_link', 'amount', 'method', 'epay_payment',
+                    'created_by', 'created_at')
+    list_filter = ('method', ('created_at', DateRangeFilter))
+    list_select_related = ('item', 'item__receipt', 'epay_payment', 'created_by')
+    search_fields = ('item__track_code_str', 'item__receipt__receipt_number')
+    ordering = ('-pk',)
+    actions = ['storno_selected']
+
+    @admin.display(description=_("Чек"))
+    def receipt_link(self, obj):
+        return obj.item.receipt
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def has_storno_permission(self, request):
+        from .permissions import can
+        return can(request.user, 'finance', 'edit')
+
+    @admin.action(description=_("Сторнировать выбранные оплаты"), permissions=['storno'])
+    def storno_selected(self, request, queryset):
+        from .receipt_money import storno_payments
+        form = StornoReasonForm(request.POST) if 'post' in request.POST else StornoReasonForm()
+        if 'post' in request.POST and form.is_valid():
+            created = storno_payments(list(queryset), actor=request.user,
+                                      note=form.cleaned_data['reason'])
+            self.message_user(request, _("Сторно записано: %(n)s") % {'n': len(created)},
+                              messages.SUCCESS)
+            return None
+        return render(request, 'admin/myprofile/receiptitempayment/storno.html', {
+            'title': _('Сторно оплат'),
+            'queryset': queryset,
+            'form': form,
+            'opts': self.model._meta,
+            'action_checkbox_name': admin.helpers.ACTION_CHECKBOX_NAME,
+        })
+
 
 @admin.register(ReceiptQrCode)
 class ReceiptQrCodeAdmin(admin.ModelAdmin):
@@ -236,13 +429,16 @@ class CustomerDiscountAdmin(admin.ModelAdmin):
     def _reprice(self, request, before):
         from myprofile.views.utils import get_user_discount, reprice_after_discount_change
         for user, old in before.values():
-            repriced, frozen = reprice_after_discount_change(user, old, get_user_discount(user))
+            repriced, frozen, skipped_paid = reprice_after_discount_change(user, old, get_user_discount(user))
             if repriced:
                 messages.info(request, _("%(user)s: пересчитаны чеки %(numbers)s — перепечатайте их.")
                               % {'user': user.username, 'numbers': ', '.join(repriced)})
             if frozen:
                 messages.warning(request, _("%(user)s: чеки уже отправлены, скидка в них не применена: %(numbers)s.")
                                  % {'user': user.username, 'numbers': ', '.join(frozen)})
+            if skipped_paid:
+                messages.warning(request, _("%(user)s: в чеках %(numbers)s есть оплаченные позиции — их цена не изменена.")
+                                 % {'user': user.username, 'numbers': ', '.join(skipped_paid)})
 
     def save_model(self, request, obj, form, change):
         users = [obj.user]

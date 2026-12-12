@@ -66,6 +66,8 @@ class EpayPayment(models.Model):
     amount_mismatch = models.BooleanField(_('Расхождение суммы с чеком'), default=False)
     payer_ip = models.GenericIPAddressField(_('IP плательщика'), null=True, blank=True)
     postlink_payload = models.JSONField(_('Последний postLink'), default=dict, blank=True)
+    # Раскладка платежа по позициям чека: [{"item_id": int, "amount": "1234"}].
+    allocation = models.JSONField(_('Раскладка по позициям'), default=list, blank=True)
 
     created_at = models.DateTimeField(_('Создан'), auto_now_add=True)
     updated_at = models.DateTimeField(_('Изменён'), auto_now=True)
