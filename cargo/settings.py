@@ -399,7 +399,7 @@ else:
     EPAY_API_URL = 'https://epay-api.homebank.kz'
 # Абсолютный адрес сайта для postLink/backLink (за Nginx request.scheme = http).
 EPAY_SITE_URL = (os.getenv('EPAY_SITE_URL') or os.getenv('SITE_URL') or '').rstrip('/')
-# Логотипы платёжных систем в футере — только те, что приняты по договору с банком.
+# Карты, принимаемые Halyk ePay по договору (логотипы в футере, если Halyk описан на сайте).
 EPAY_CARD_BRANDS = [
     b.strip() for b in os.getenv('EPAY_CARD_BRANDS', 'visa,mastercard,unionpay,amex').split(',') if b.strip()
 ]
@@ -419,13 +419,19 @@ FREEDOM_SECRET_KEY = os.getenv('FREEDOM_SECRET_KEY', '')
 FREEDOM_API_URL = (os.getenv('FREEDOM_API_URL') or 'https://api.freedompay.kz').rstrip('/')
 # Юрлицо платёжной организации из договора — выводится в оферте и политике.
 FREEDOM_LEGAL_NAME = os.getenv('FREEDOM_LEGAL_NAME', '')
+# Карты, принимаемые Freedom Pay по договору (логотипы в футере). Банк требует
+# показывать только платёжные системы, реально доступные клиенту при оплате.
+FREEDOM_CARD_BRANDS = [
+    b.strip() for b in os.getenv('FREEDOM_CARD_BRANDS', 'visa,mastercard').split(',') if b.strip()
+]
 
 # Какие эквайеры описаны на сайте (оферта, «Оплата», политика, логотипы) — в этом
 # порядке. Включённый провайдер (*_ENABLED=true) добавляется сам; список нужен,
 # чтобы описать банк на сайте ДО включения оплаты: банк проверяет сайт до выдачи
-# терминала. Значения: halyk, freedom.
+# терминала. Значения: halyk, freedom. По умолчанию — Freedom Pay: Halyk ePay
+# не подключён, а описывать на сайте недоступный клиенту сервис нельзя.
 PAYMENT_PROVIDERS = [
-    p.strip() for p in os.getenv('PAYMENT_PROVIDERS', 'halyk').split(',') if p.strip()
+    p.strip() for p in os.getenv('PAYMENT_PROVIDERS', 'freedom').split(',') if p.strip()
 ]
 
 # ─────────────────────────────────────────────────────

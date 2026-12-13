@@ -35,7 +35,7 @@
 <h2>5. Price and payment</h2>
 <p>5.1. The delivery cost is determined by the rate per 1 kg of actual weight published on the Website (“Services and prices”) on the date the Receipt is created. The current rate is {{ price_per_kg|floatformat:0 }} ₸ per 1 kg. Individual discounts are shown in the Receipt.</p>
 <p>5.2. All prices are in Kazakhstani tenge. {% if COMPANY.vat_payer %}Prices include VAT.{% else %}The Contractor is not a VAT payer.{% endif %}</p>
-<p>5.3. Payment is made against the Receipt: by bank card on the Website via the payment service of {% include 'info/_acquirers.en.html' %}{% if PAYMENT_PROVIDERS|length > 1 %} at the Customer's choice{% endif %}, or at the pickup point via Kaspi QR to the Contractor's account (each pickup point has its own QR code). No fee is charged to the Customer for card payments.</p>
+<p>5.3. Payment is made against the Receipt: by bank card on the Website via the payment service of an acquiring bank or payment institution with which the Contractor has an agreement, or at the pickup point via Kaspi QR to the Contractor's account (each pickup point has its own QR code). No fee is charged to the Customer for card payments.</p>
 <p>5.4. The Customer's payment obligation is fulfilled when the payment is confirmed by the bank{% if 'freedom' in PAYMENT_PROVIDERS %} or payment institution{% endif %}.</p>
 <p>5.5. The electronic Receipt and payment confirmation in the personal account are documents confirming the provision of and payment for the services.</p>
 <p>5.6. The Contractor may change the rate unilaterally; the price of services under a Receipt that has been created and paid does not change. Payment methods and procedure are described in detail in <a href="{% url 'info_page' 'payment' %}">“Payment”</a>; settlements are made in tenge.</p>
@@ -55,7 +55,7 @@
 <p>The list of goods not accepted for shipping is given in <a href="{% url 'info_page' 'delivery' %}#restrictions">“Delivery”</a> and forms part of this offer.</p>
 
 <h2>9. Withdrawal and refunds</h2>
-<p>9.1. The procedure for order cancellation, replacement of defective or incomplete goods and refunds is set out in <a href="{% url 'info_page' 'returns' %}">“Cancellation, exchange and refunds”</a> and forms part of this offer.</p>
+<p>9.1. The procedure for withdrawing from the service (order cancellation), handling claims for damage to or shortage of a parcel in transit, and refunds is set out in <a href="{% url 'info_page' 'returns' %}">“Cancellation and refunds”</a> and forms part of this offer.</p>
 <p>9.2. Money paid by bank card is refunded only to the card used for payment.</p>
 
 <h2>10. Claims and dispute resolution</h2>

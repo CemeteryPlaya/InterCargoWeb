@@ -64,7 +64,7 @@ class OnlinePayableStatusTest(AllocationBase):
         self.assertEqual(services.card_payment_blocker(self.receipt),
                          'Оплата станет доступна после отправки чека на ПВЗ.')
         with mock.patch.object(services, '_post_form', return_value=TOKEN) as post:
-            resp = self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]), {'provider': 'halyk'})
+            resp = self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]), {'accept_terms': '1', 'provider': 'halyk'})
         self.assertRedirects(resp, reverse('payment_choose', args=[self.receipt.pk]), fetch_redirect_response=False)
         post.assert_not_called()
         self.assertFalse(EpayPayment.objects.exists())
@@ -293,7 +293,7 @@ class RetryAttemptTest(AllocationBase):
         with mock.patch.object(services, '_post_form', return_value=TOKEN) as post, \
              mock.patch.object(services, '_get_json',
                                return_value=bank_status(status_name, Decimal('5000'))):
-            resp = self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]), {'provider': 'halyk'})
+            resp = self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]), {'accept_terms': '1', 'provider': 'halyk'})
         return resp, post
 
     def messages(self, resp):
@@ -307,7 +307,7 @@ class RetryAttemptTest(AllocationBase):
         self.age(open_attempt, services.ABANDONED_AFTER + timedelta(minutes=1))
         with mock.patch.object(freedom, '_http_post', return_value=paid_status(pg_captured='0')), \
              mock.patch.object(services, '_post_form', return_value=TOKEN) as post:
-            resp = self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]), {'provider': 'halyk'})
+            resp = self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]), {'accept_terms': '1', 'provider': 'halyk'})
         self.assertRedirects(resp, reverse('payment_choose', args=[self.receipt.pk]), fetch_redirect_response=False)
         post.assert_not_called()
         self.assertEqual(EpayPayment.objects.count(), 1)
@@ -333,7 +333,7 @@ class RetryAttemptTest(AllocationBase):
         mock_kw = {'side_effect': get_json} if isinstance(get_json, Exception) else {'return_value': get_json}
         with mock.patch.object(services, '_post_form', return_value=TOKEN), \
              mock.patch.object(services, '_get_json', **mock_kw):
-            return self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]), {'provider': 'halyk'})
+            return self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]), {'accept_terms': '1', 'provider': 'halyk'})
 
     def assert_blocked(self, resp):
         self.assertRedirects(resp, reverse('payment_choose', args=[self.receipt.pk]), fetch_redirect_response=False)

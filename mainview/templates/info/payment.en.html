@@ -35,7 +35,7 @@
     <li>the card has expired — the expiry month and year are shown on the front of the card; your card-issuing bank can tell you more.</li>
 </ul>
 <p>For questions about paying by card or about the website, call {% if COMPANY.phone_support %}<a href="tel:{{ COMPANY.phone_support|cut:' '|cut:'('|cut:')'|cut:'-' }}">{{ COMPANY.phone_support }}</a>{% endif %}{% if COMPANY.email %} or e-mail {% if COMPANY.email %}<a href="mailto:{{ COMPANY.email }}">{{ COMPANY.email }}</a>{% endif %}{% endif %}.</p>
-<p>Card payments are not refunded in cash: money is returned to the card, and refunds follow the rules of the international payment systems and the Law of the Republic of Kazakhstan “On Consumer Protection”. Details — <a href="{% url 'info_page' 'returns' %}">“Cancellation, exchange and refunds”</a>.</p>
+<p>Card payments are not refunded in cash: money is returned to the card, and refunds follow the rules of the international payment systems and the Law of the Republic of Kazakhstan “On Consumer Protection”. Details — <a href="{% url 'info_page' 'returns' %}">“Cancellation and refunds”</a>.</p>
 
 <h2 id="security">Payment security and confidentiality</h2>
 <ul>

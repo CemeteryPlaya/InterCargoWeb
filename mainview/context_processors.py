@@ -230,7 +230,7 @@ INFO_PAGES = [
     ('services', _('Услуги и тарифы')),
     ('payment', _('Оплата и безопасность')),
     ('delivery', _('Доставка')),
-    ('returns', _('Отмена, обмен и возврат')),
+    ('returns', _('Отмена и возврат')),
     ('offer', _('Публичная оферта')),
     ('privacy', _('Политика конфиденциальности')),
     ('personal-data', _('Согласие на обработку персональных данных')),
@@ -245,7 +245,8 @@ def company_info(request):
         'COMPANY': settings.COMPANY_INFO,
         'INFO_PAGES': INFO_PAGES,
         'EPAY_ENABLED': settings.EPAY_ENABLED,
-        'EPAY_CARD_BRANDS': settings.EPAY_CARD_BRANDS,
+        # Логотипы карт — только системы, доступные через описанных провайдеров.
+        'CARD_BRANDS': providers.public_card_brands(),
         # Онлайн-оплата картой: включённые провайдеры (выбор в «Чеках») и
         # провайдеры, описанные на сайте (оферта, «Оплата», логотипы).
         'CARD_PAYMENT_ENABLED': bool(card_providers),

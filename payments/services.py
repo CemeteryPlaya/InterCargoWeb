@@ -170,7 +170,7 @@ def _truncate_bytes(text, limit):
 
 # ── Создание оплаты ──────────────────────────────────
 
-def create_payment(receipt, user, payer_ip=None, provider=HALYK):
+def create_payment(receipt, user, payer_ip=None, provider=HALYK, terms_accepted_at=None):
     """Попытка оплаты чека на его остаток. Снимок раскладки (allocation) —
     какие позиции и на сколько покрывает платёж; по нему mark_paid пишет оплаты."""
     from myprofile.receipt_money import item_due
@@ -196,6 +196,7 @@ def create_payment(receipt, user, payer_ip=None, provider=HALYK):
         test_mode=test_mode,
         secret_hash=secrets.token_urlsafe(24),
         payer_ip=payer_ip,
+        terms_accepted_at=terms_accepted_at,
     )
 
 

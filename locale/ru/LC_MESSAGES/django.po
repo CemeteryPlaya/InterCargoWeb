@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 18:30+0500\n"
+"POT-Creation-Date: 2026-12-13 23:05+0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1021,7 +1021,7 @@ msgstr "Заявка"
 
 #: .\dibuyer\models.py:147
 #: .\myprofile\templates\shared\client_transfer_card.html:19
-#: .\news\models.py:95 .\payments\models.py:72 .\support\models.py:38
+#: .\news\models.py:95 .\payments\models.py:79 .\support\models.py:38
 #: .\tgbot\models.py:74
 msgid "Создан"
 msgstr "Создан"
@@ -1655,7 +1655,7 @@ msgstr ""
 
 #: .\dibuyer\templates\dibuyer\ws_report.html:21
 #: .\myprofile\templates\desktop\warehouse.html:159
-#: .\myprofile\templates\desktop\warehouse.html:282
+#: .\myprofile\templates\desktop\warehouse.html:281
 msgid "посылок"
 msgstr "посылок"
 
@@ -2191,7 +2191,7 @@ msgid "Оплата и безопасность"
 msgstr ""
 
 #: .\mainview\context_processors.py:233
-msgid "Отмена, обмен и возврат"
+msgid "Отмена и возврат"
 msgstr ""
 
 #: .\mainview\context_processors.py:234
@@ -3977,7 +3977,7 @@ msgid "Доставлен на ПВЗ"
 msgstr "Доставлен на ПВЗ"
 
 #: .\myprofile\models.py:56 .\myprofile\models.py:278 .\myprofile\models.py:715
-#: .\myprofile\templates\desktop\warehouse.html:231
+#: .\myprofile\templates\desktop\warehouse.html:230
 msgid "Выдано клиенту"
 msgstr "Выдано клиенту"
 
@@ -4233,7 +4233,7 @@ msgstr ""
 msgid "Способ оплаты"
 msgstr ""
 
-#: .\myprofile\models.py:480 .\payments\models.py:77
+#: .\myprofile\models.py:480 .\payments\models.py:84
 msgid "Онлайн-платёж"
 msgstr ""
 
@@ -5113,7 +5113,7 @@ msgstr "Трек-коды:"
 
 #: .\myprofile\templates\desktop\arrival_history.html:285
 #: .\myprofile\templates\desktop\delivered_posts.html:129
-#: .\payments\models.py:24 .\payments\models.py:74
+#: .\payments\models.py:24 .\payments\models.py:81
 #: .\payments\templates\payments\choose.html:62
 msgid "Оплачен"
 msgstr "Оплачен"
@@ -5814,9 +5814,9 @@ msgstr "Нажмите чтобы изменить номер ячейки"
 #: .\myprofile\templates\desktop\extraditions.html:52
 #: .\myprofile\templates\desktop\extraditions.html:171
 #: .\myprofile\templates\desktop\warehouse.html:183
-#: .\myprofile\templates\desktop\warehouse.html:230
-#: .\myprofile\templates\desktop\warehouse.html:235
-#: .\myprofile\templates\desktop\warehouse.html:327
+#: .\myprofile\templates\desktop\warehouse.html:229
+#: .\myprofile\templates\desktop\warehouse.html:234
+#: .\myprofile\templates\desktop\warehouse.html:326
 #: .\myprofile\templates\mobile\mobile_qr.html:47
 #: .\myprofile\templates\mobile\mobile_qr.html:113
 msgid "К оплате:"
@@ -5848,9 +5848,9 @@ msgstr ""
 #: .\myprofile\templates\desktop\extraditions.html:323
 #: .\myprofile\templates\desktop\warehouse.html:182
 #: .\myprofile\templates\desktop\warehouse.html:183
-#: .\myprofile\templates\desktop\warehouse.html:230
-#: .\myprofile\templates\desktop\warehouse.html:235
-#: .\myprofile\templates\desktop\warehouse.html:328
+#: .\myprofile\templates\desktop\warehouse.html:229
+#: .\myprofile\templates\desktop\warehouse.html:234
+#: .\myprofile\templates\desktop\warehouse.html:327
 msgid "тг"
 msgstr "тг"
 
@@ -7953,19 +7953,19 @@ msgstr "Быстрая выдача"
 msgid "Описание"
 msgstr "Описание"
 
-#: .\myprofile\templates\desktop\warehouse.html:239
+#: .\myprofile\templates\desktop\warehouse.html:238
 msgid "Ожидает подтверждения возврата"
 msgstr "Ожидает подтверждения возврата"
 
-#: .\myprofile\templates\desktop\warehouse.html:247
+#: .\myprofile\templates\desktop\warehouse.html:246
 msgid "Не доехал до склада"
 msgstr "Не доехал до склада"
 
-#: .\myprofile\templates\desktop\warehouse.html:261
+#: .\myprofile\templates\desktop\warehouse.html:260
 msgid "Без ячейки"
 msgstr "Без ячейки"
 
-#: .\myprofile\templates\desktop\warehouse.html:292
+#: .\myprofile\templates\desktop\warehouse.html:291
 msgid "Назначить ячейку"
 msgstr "Назначить ячейку"
 
@@ -9599,6 +9599,18 @@ msgstr "Новость снята с публикации."
 msgid "Новость удалена."
 msgstr "Новость удалена."
 
+#: .\payments\admin.py:11 .\payments\admin.py:40
+msgid "Согласие с офертой"
+msgstr ""
+
+#: .\payments\admin.py:15
+msgid "Есть"
+msgstr ""
+
+#: .\payments\admin.py:15
+msgid "Нет"
+msgstr ""
+
 #: .\payments\apps.py:8
 msgid "Онлайн-оплата картой"
 msgstr ""
@@ -9679,19 +9691,29 @@ msgstr ""
 msgid "IP плательщика"
 msgstr ""
 
-#: .\payments\models.py:68
-msgid "Последний postLink"
-msgstr ""
-
-#: .\payments\models.py:70
-msgid "Раскладка по позициям"
+#: .\payments\models.py:72
+msgid "Согласие с офертой и условиями возврата"
 msgstr ""
 
 #: .\payments\models.py:73
+msgid ""
+"Когда клиент подтвердил согласие с публичной офертой и условиями возврата "
+"денежных средств перед оплатой."
+msgstr ""
+
+#: .\payments\models.py:75
+msgid "Последний postLink"
+msgstr ""
+
+#: .\payments\models.py:77
+msgid "Раскладка по позициям"
+msgstr ""
+
+#: .\payments\models.py:80
 msgid "Изменён"
 msgstr ""
 
-#: .\payments\models.py:78
+#: .\payments\models.py:85
 msgid "Онлайн-платежи"
 msgstr ""
 
@@ -9720,7 +9742,7 @@ msgstr ""
 msgid "Сумма чека не рассчитана — оплата пока недоступна."
 msgstr ""
 
-#: .\payments\services.py:454
+#: .\payments\services.py:467
 #, python-format
 msgid "Чек %(number)s оплачен картой: %(amount)s ₸."
 msgstr ""
@@ -9792,22 +9814,32 @@ msgstr ""
 msgid "Тестовый режим: деньги не списываются"
 msgstr ""
 
-#: .\payments\templates\payments\choose.html:108
+#: .\payments\templates\payments\choose.html:109
+#, python-format
+msgid ""
+"Я ознакомлен(-а) и согласен(-на) с <a href=\"%(offer_url)s\" "
+"target=\"_blank\" rel=\"noopener\" class=\"underline text-"
+"primary\">публичной офертой</a> и <a href=\"%(returns_url)s\" "
+"target=\"_blank\" rel=\"noopener\" class=\"underline text-"
+"primary\">условиями возврата денежных средств</a>"
+msgstr ""
+
+#: .\payments\templates\payments\choose.html:115
 #, python-format
 msgid "Оплатить %(amount)s ₸"
 msgstr ""
 
-#: .\payments\templates\payments\choose.html:109
+#: .\payments\templates\payments\choose.html:116
 msgid "Переходим к оплате…"
 msgstr ""
 
-#: .\payments\templates\payments\choose.html:112
+#: .\payments\templates\payments\choose.html:119
 msgid ""
 "Данные карты вводятся на защищённой странице выбранного сервиса — сайт Inter "
 "Cargo их не видит и не хранит."
 msgstr ""
 
-#: .\payments\templates\payments\choose.html:120
+#: .\payments\templates\payments\choose.html:127
 #, python-format
 msgid ""
 "Без комиссии. <a href=\"%(payment_url)s\" class=\"underline\">Условия оплаты "
@@ -9862,23 +9894,29 @@ msgstr ""
 msgid "Вопросы по оплате:"
 msgstr ""
 
-#: .\payments\views.py:89
+#: .\payments\views.py:90
 msgid "Выберите, через какой сервис оплатить картой."
 msgstr ""
 
-#: .\payments\views.py:96
+#: .\payments\views.py:94
+msgid ""
+"Чтобы оплатить, подтвердите согласие с публичной офертой и условиями "
+"возврата денежных средств."
+msgstr ""
+
+#: .\payments\views.py:103
 msgid "Сумма чека изменилась — проверьте новую сумму и оплатите ещё раз."
 msgstr ""
 
-#: .\payments\views.py:102
+#: .\payments\views.py:109
 msgid "Чек уже оплачен."
 msgstr ""
 
-#: .\payments\views.py:104
+#: .\payments\views.py:111
 msgid "Предыдущая оплата ещё обрабатывается банком."
 msgstr ""
 
-#: .\payments\views.py:120 .\payments\views.py:158
+#: .\payments\views.py:128 .\payments\views.py:166
 msgid "Платёжный сервис банка временно недоступен. Попробуйте позже."
 msgstr ""
 

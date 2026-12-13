@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 18:30+0500\n"
+"POT-Creation-Date: 2026-12-13 23:05+0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1058,7 +1058,7 @@ msgstr "Өтінім"
 
 #: .\dibuyer\models.py:147
 #: .\myprofile\templates\shared\client_transfer_card.html:19
-#: .\news\models.py:95 .\payments\models.py:72 .\support\models.py:38
+#: .\news\models.py:95 .\payments\models.py:79 .\support\models.py:38
 #: .\tgbot\models.py:74
 msgid "Создан"
 msgstr "Жасалды"
@@ -1697,7 +1697,7 @@ msgstr "өтінім"
 
 #: .\dibuyer\templates\dibuyer\ws_report.html:21
 #: .\myprofile\templates\desktop\warehouse.html:159
-#: .\myprofile\templates\desktop\warehouse.html:282
+#: .\myprofile\templates\desktop\warehouse.html:281
 msgid "посылок"
 msgstr "жіберілім"
 
@@ -2248,8 +2248,8 @@ msgid "Оплата и безопасность"
 msgstr "Төлем және қауіпсіздік"
 
 #: .\mainview\context_processors.py:233
-msgid "Отмена, обмен и возврат"
-msgstr "Бас тарту, айырбастау және қайтару"
+msgid "Отмена и возврат"
+msgstr "Бас тарту және қайтару"
 
 #: .\mainview\context_processors.py:234
 msgid "Публичная оферта"
@@ -4049,7 +4049,7 @@ msgid "Доставлен на ПВЗ"
 msgstr "ПВЗ-ге жеткізілді"
 
 #: .\myprofile\models.py:56 .\myprofile\models.py:278 .\myprofile\models.py:715
-#: .\myprofile\templates\desktop\warehouse.html:231
+#: .\myprofile\templates\desktop\warehouse.html:230
 msgid "Выдано клиенту"
 msgstr "Клиентке берілді"
 
@@ -4305,7 +4305,7 @@ msgstr "Теріс мән — сторно"
 msgid "Способ оплаты"
 msgstr "Төлем тәсілі"
 
-#: .\myprofile\models.py:480 .\payments\models.py:77
+#: .\myprofile\models.py:480 .\payments\models.py:84
 msgid "Онлайн-платёж"
 msgstr "Онлайн төлем"
 
@@ -5197,7 +5197,7 @@ msgstr "Трек-кодтар:"
 
 #: .\myprofile\templates\desktop\arrival_history.html:285
 #: .\myprofile\templates\desktop\delivered_posts.html:129
-#: .\payments\models.py:24 .\payments\models.py:74
+#: .\payments\models.py:24 .\payments\models.py:81
 #: .\payments\templates\payments\choose.html:62
 msgid "Оплачен"
 msgstr "Төленді"
@@ -5910,9 +5910,9 @@ msgstr "Төленді деп белгілеу үшін басыңыз"
 #: .\myprofile\templates\desktop\extraditions.html:52
 #: .\myprofile\templates\desktop\extraditions.html:171
 #: .\myprofile\templates\desktop\warehouse.html:183
-#: .\myprofile\templates\desktop\warehouse.html:230
-#: .\myprofile\templates\desktop\warehouse.html:235
-#: .\myprofile\templates\desktop\warehouse.html:327
+#: .\myprofile\templates\desktop\warehouse.html:229
+#: .\myprofile\templates\desktop\warehouse.html:234
+#: .\myprofile\templates\desktop\warehouse.html:326
 #: .\myprofile\templates\mobile\mobile_qr.html:47
 #: .\myprofile\templates\mobile\mobile_qr.html:113
 msgid "К оплате:"
@@ -5944,9 +5944,9 @@ msgstr "Картамен төленді:"
 #: .\myprofile\templates\desktop\extraditions.html:323
 #: .\myprofile\templates\desktop\warehouse.html:182
 #: .\myprofile\templates\desktop\warehouse.html:183
-#: .\myprofile\templates\desktop\warehouse.html:230
-#: .\myprofile\templates\desktop\warehouse.html:235
-#: .\myprofile\templates\desktop\warehouse.html:328
+#: .\myprofile\templates\desktop\warehouse.html:229
+#: .\myprofile\templates\desktop\warehouse.html:234
+#: .\myprofile\templates\desktop\warehouse.html:327
 msgid "тг"
 msgstr "тг"
 
@@ -8062,19 +8062,19 @@ msgstr "Жылдам беру"
 msgid "Описание"
 msgstr "Сипаттама"
 
-#: .\myprofile\templates\desktop\warehouse.html:239
+#: .\myprofile\templates\desktop\warehouse.html:238
 msgid "Ожидает подтверждения возврата"
 msgstr "Қайтаруды растауды күтуде"
 
-#: .\myprofile\templates\desktop\warehouse.html:247
+#: .\myprofile\templates\desktop\warehouse.html:246
 msgid "Не доехал до склада"
 msgstr "Қоймаға жетпеді"
 
-#: .\myprofile\templates\desktop\warehouse.html:261
+#: .\myprofile\templates\desktop\warehouse.html:260
 msgid "Без ячейки"
 msgstr "Ұяшықсыз"
 
-#: .\myprofile\templates\desktop\warehouse.html:292
+#: .\myprofile\templates\desktop\warehouse.html:291
 msgid "Назначить ячейку"
 msgstr "Ұяшық тағайындау"
 
@@ -8953,7 +8953,8 @@ msgstr "Түгендеу тоқтатылды — өзгерістер қолд�
 #: .\myprofile\views\inventory_session.py:632
 #, python-format
 msgid "Чеки с оплатами не удалены, их оплаты сторнированы: %(numbers)s"
-msgstr "Төлемдері бар чектер жойылмады, олардың төлемдері сторноланды: %(numbers)s"
+msgstr ""
+"Төлемдері бар чектер жойылмады, олардың төлемдері сторноланды: %(numbers)s"
 
 #: .\myprofile\views\missing_items.py:117
 #: .\myprofile\views\missing_items.py:138
@@ -9718,6 +9719,18 @@ msgstr "Жаңалық жарияланымнан алынды."
 msgid "Новость удалена."
 msgstr "Жаңалық жойылды."
 
+#: .\payments\admin.py:11 .\payments\admin.py:40
+msgid "Согласие с офертой"
+msgstr "Офертаға келісім"
+
+#: .\payments\admin.py:15
+msgid "Есть"
+msgstr "Бар"
+
+#: .\payments\admin.py:15
+msgid "Нет"
+msgstr "Жоқ"
+
 #: .\payments\apps.py:8
 msgid "Онлайн-оплата картой"
 msgstr "Картамен онлайн төлеу"
@@ -9798,19 +9811,29 @@ msgstr "Соманың чекпен сәйкессіздігі"
 msgid "IP плательщика"
 msgstr "Төлеушінің IP-і"
 
-#: .\payments\models.py:68
+#: .\payments\models.py:72
+msgid "Согласие с офертой и условиями возврата"
+msgstr "Оферта мен қайтару шарттарына келісім"
+
+#: .\payments\models.py:73
+msgid ""
+"Когда клиент подтвердил согласие с публичной офертой и условиями возврата "
+"денежных средств перед оплатой."
+msgstr "Клиент төлем алдында жария офертамен және ақшаны қайтару шарттарымен келісімін растаған уақыт."
+
+#: .\payments\models.py:75
 msgid "Последний postLink"
 msgstr "Соңғы postLink"
 
-#: .\payments\models.py:70
+#: .\payments\models.py:77
 msgid "Раскладка по позициям"
 msgstr "Позициялар бойынша бөлу"
 
-#: .\payments\models.py:73
+#: .\payments\models.py:80
 msgid "Изменён"
 msgstr "Өзгертілді"
 
-#: .\payments\models.py:78
+#: .\payments\models.py:85
 msgid "Онлайн-платежи"
 msgstr "Онлайн төлемдер"
 
@@ -9839,7 +9862,7 @@ msgstr "Бұл чектің сәлемдемелері бөлек төленед
 msgid "Сумма чека не рассчитана — оплата пока недоступна."
 msgstr "Чек сомасы есептелмеген — төлем әзірге қолжетімсіз."
 
-#: .\payments\services.py:454
+#: .\payments\services.py:467
 #, python-format
 msgid "Чек %(number)s оплачен картой: %(amount)s ₸."
 msgstr "%(number)s чегі картамен төленді: %(amount)s ₸."
@@ -9915,16 +9938,31 @@ msgstr "Банк картасы · %(bank)s"
 msgid "Тестовый режим: деньги не списываются"
 msgstr "Тесттік режим: ақша есептен шығарылмайды"
 
-#: .\payments\templates\payments\choose.html:108
+#: .\payments\templates\payments\choose.html:109
+#, python-format
+msgid ""
+"Я ознакомлен(-а) и согласен(-на) с <a href=\"%(offer_url)s\" "
+"target=\"_blank\" rel=\"noopener\" class=\"underline text-"
+"primary\">публичной офертой</a> и <a href=\"%(returns_url)s\" "
+"target=\"_blank\" rel=\"noopener\" class=\"underline text-"
+"primary\">условиями возврата денежных средств</a>"
+msgstr ""
+"<a href=\"%(offer_url)s\" target=\"_blank\" rel=\"noopener\" "
+"class=\"underline text-primary\">Жария офертамен</a> және <a "
+"href=\"%(returns_url)s\" target=\"_blank\" rel=\"noopener\" "
+"class=\"underline text-primary\">ақшаны қайтару шарттарымен</a> таныстым "
+"және келісемін"
+
+#: .\payments\templates\payments\choose.html:115
 #, python-format
 msgid "Оплатить %(amount)s ₸"
 msgstr "%(amount)s ₸ төлеу"
 
-#: .\payments\templates\payments\choose.html:109
+#: .\payments\templates\payments\choose.html:116
 msgid "Переходим к оплате…"
 msgstr "Төлемге өтудеміз…"
 
-#: .\payments\templates\payments\choose.html:112
+#: .\payments\templates\payments\choose.html:119
 msgid ""
 "Данные карты вводятся на защищённой странице выбранного сервиса — сайт Inter "
 "Cargo их не видит и не хранит."
@@ -9932,7 +9970,7 @@ msgstr ""
 "Карта деректері таңдалған сервистің қорғалған бетінде енгізіледі — Inter "
 "Cargo сайты оларды көрмейді және сақтамайды."
 
-#: .\payments\templates\payments\choose.html:120
+#: .\payments\templates\payments\choose.html:127
 #, python-format
 msgid ""
 "Без комиссии. <a href=\"%(payment_url)s\" class=\"underline\">Условия оплаты "
@@ -9994,23 +10032,31 @@ msgstr ""
 msgid "Вопросы по оплате:"
 msgstr "Төлем бойынша сұрақтар:"
 
-#: .\payments\views.py:89
+#: .\payments\views.py:90
 msgid "Выберите, через какой сервис оплатить картой."
 msgstr "Картамен қай сервис арқылы төлейтініңізді таңдаңыз."
 
-#: .\payments\views.py:96
+#: .\payments\views.py:94
+msgid ""
+"Чтобы оплатить, подтвердите согласие с публичной офертой и условиями "
+"возврата денежных средств."
+msgstr ""
+"Төлеу үшін жария офертамен және ақшаны қайтару шарттарымен келісетініңізді "
+"растаңыз."
+
+#: .\payments\views.py:103
 msgid "Сумма чека изменилась — проверьте новую сумму и оплатите ещё раз."
 msgstr "Чек сомасы өзгерді — жаңа соманы тексеріп, қайта төлеңіз."
 
-#: .\payments\views.py:102
+#: .\payments\views.py:109
 msgid "Чек уже оплачен."
 msgstr "Чек бұрын төленген."
 
-#: .\payments\views.py:104
+#: .\payments\views.py:111
 msgid "Предыдущая оплата ещё обрабатывается банком."
 msgstr "Алдыңғы төлемді банк әлі өңдеуде."
 
-#: .\payments\views.py:120 .\payments\views.py:158
+#: .\payments\views.py:128 .\payments\views.py:166
 msgid "Платёжный сервис банка временно недоступен. Попробуйте позже."
 msgstr "Банктің төлем сервисі уақытша қолжетімсіз. Кейінірек қайталаңыз."
 

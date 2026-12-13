@@ -65,6 +65,13 @@ class EpayPayment(models.Model):
     # Сумма оплачена, но чек к этому моменту вырос (допозиции) — нужен разбор вручную.
     amount_mismatch = models.BooleanField(_('Расхождение суммы с чеком'), default=False)
     payer_ip = models.GenericIPAddressField(_('IP плательщика'), null=True, blank=True)
+    # Клиент отметил галочку согласия с публичной офертой и условиями возврата
+    # денежных средств на странице оплаты (требование эквайера). Пусто — платёж
+    # создан до появления галочки.
+    terms_accepted_at = models.DateTimeField(
+        _('Согласие с офертой и условиями возврата'), null=True, blank=True,
+        help_text=_('Когда клиент подтвердил согласие с публичной офертой и условиями '
+                    'возврата денежных средств перед оплатой.'))
     postlink_payload = models.JSONField(_('Последний postLink'), default=dict, blank=True)
     # Раскладка платежа по позициям чека: [{"item_id": int, "amount": "1234"}].
     allocation = models.JSONField(_('Раскладка по позициям'), default=list, blank=True)

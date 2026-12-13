@@ -39,8 +39,7 @@
 <h2>5. Disclosure to third parties</h2>
 <p>We do not sell personal data. Data is shared only to the extent necessary to provide the services:</p>
 <ul>
-    {% for code in PAYMENT_PROVIDERS %}{% if code == 'halyk' %}<li>Halyk Bank of Kazakhstan JSC — to process payments and refunds (Halyk ePay service);</li>{% elif code == 'freedom' %}<li>Freedom Pay{% if FREEDOM_LEGAL_NAME %} ({{ FREEDOM_LEGAL_NAME }}){% endif %} — to process payments and refunds;</li>{% endif %}
-    {% endfor %}
+    <li>the acquiring bank or payment institution we have an agreement with — to process payments and refunds; bank card details are entered on that service's payment page and are not passed to us;</li>
     <li>transport and customs clearance partners — recipient data required to clear the cargo;</li>
     <li>notification services (e-mail, Telegram, browser push services) — only the contact and the notification text;</li>
     <li>state authorities — on grounds provided by law.</li>

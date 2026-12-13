@@ -79,7 +79,7 @@
         {% else %}
         <!-- Выбор провайдера -->
         <form method="post" action="{% url 'epay_pay_receipt' receipt.id %}" class="mt-6"
-              x-data="{ provider: '{% if providers|length == 1 %}{{ providers.0.code }}{% endif %}', sending: false }"
+              x-data="{ provider: '{% if providers|length == 1 %}{{ providers.0.code }}{% endif %}', agreed: false, sending: false }"
               @submit="sending = true">
           {% csrf_token %}
           <input type="hidden" name="amount" value="{{ amount|unlocalize }}">
@@ -102,7 +102,14 @@
             </div>
           </fieldset>
 
-          <button type="submit" :disabled="!provider || sending"
+          <!-- Согласие с офертой и условиями возврата: обязательно, не отмечено заранее (требование эквайера) -->
+          <label class="mt-5 flex items-start gap-3 text-sm text-gray-700 cursor-pointer">
+            <input type="checkbox" name="accept_terms" value="1" x-model="agreed" required
+                   class="mt-0.5 w-4 h-4 shrink-0 accent-green-600">
+            <span>{% url 'info_page' 'offer' as offer_url %}{% url 'info_page' 'returns' as returns_url %}{% blocktrans trimmed %}Я ознакомлен(-а) и согласен(-на) с <a href="{{ offer_url }}" target="_blank" rel="noopener" class="underline text-primary">публичной офертой</a> и <a href="{{ returns_url }}" target="_blank" rel="noopener" class="underline text-primary">условиями возврата денежных средств</a>{% endblocktrans %}</span>
+          </label>
+
+          <button type="submit" :disabled="!provider || !agreed || sending"
                   class="mt-6 w-full inline-flex items-center justify-center gap-2 bg-green-600 text-white px-6 py-3.5 rounded-lg text-base font-semibold hover:bg-green-700 transition disabled:opacity-50 disabled:cursor-not-allowed">
             <i class="ri-lock-line"></i>
             <span x-show="!sending">{% blocktrans with amount=amount|floatformat:"0g" %}Оплатить {{ amount }} ₸{% endblocktrans %}</span>

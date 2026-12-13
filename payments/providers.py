@@ -60,6 +60,24 @@ def public_codes():
     return codes or [HALYK]
 
 
+def card_brands(code):
+    """Платёжные системы (visa, mastercard, …), которые провайдер принимает по договору."""
+    if code == HALYK:
+        return list(getattr(settings, 'EPAY_CARD_BRANDS', []))
+    if code == FREEDOM:
+        return list(getattr(settings, 'FREEDOM_CARD_BRANDS', []))
+    return []
+
+
+def public_card_brands():
+    """Логотипы карт для сайта: только системы, доступные через описанных на
+    сайте провайдеров, без повторов, в порядке первого упоминания."""
+    brands = []
+    for code in public_codes():
+        brands += [b for b in card_brands(code) if b not in brands]
+    return brands
+
+
 def enabled_providers():
     """Провайдеры, через которые сейчас можно оплатить, — для выбора клиентом."""
     return [PROVIDERS[c] for c in public_codes() if is_enabled(c)]

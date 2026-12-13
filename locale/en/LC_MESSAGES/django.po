@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 18:30+0500\n"
+"POT-Creation-Date: 2026-12-13 23:05+0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1056,7 +1056,7 @@ msgstr "Request"
 
 #: .\dibuyer\models.py:147
 #: .\myprofile\templates\shared\client_transfer_card.html:19
-#: .\news\models.py:95 .\payments\models.py:72 .\support\models.py:38
+#: .\news\models.py:95 .\payments\models.py:79 .\support\models.py:38
 #: .\tgbot\models.py:74
 msgid "Создан"
 msgstr "Created"
@@ -1693,7 +1693,7 @@ msgstr "requests"
 
 #: .\dibuyer\templates\dibuyer\ws_report.html:21
 #: .\myprofile\templates\desktop\warehouse.html:159
-#: .\myprofile\templates\desktop\warehouse.html:282
+#: .\myprofile\templates\desktop\warehouse.html:281
 msgid "посылок"
 msgstr "parcels"
 
@@ -2245,8 +2245,8 @@ msgid "Оплата и безопасность"
 msgstr "Payment and security"
 
 #: .\mainview\context_processors.py:233
-msgid "Отмена, обмен и возврат"
-msgstr "Cancellation, exchange and refunds"
+msgid "Отмена и возврат"
+msgstr "Cancellation and refunds"
 
 #: .\mainview\context_processors.py:234
 msgid "Публичная оферта"
@@ -4045,7 +4045,7 @@ msgid "Доставлен на ПВЗ"
 msgstr "Delivered to PVZ"
 
 #: .\myprofile\models.py:56 .\myprofile\models.py:278 .\myprofile\models.py:715
-#: .\myprofile\templates\desktop\warehouse.html:231
+#: .\myprofile\templates\desktop\warehouse.html:230
 msgid "Выдано клиенту"
 msgstr "Issued to client"
 
@@ -4301,7 +4301,7 @@ msgstr "Negative means reversal"
 msgid "Способ оплаты"
 msgstr "Payment method"
 
-#: .\myprofile\models.py:480 .\payments\models.py:77
+#: .\myprofile\models.py:480 .\payments\models.py:84
 msgid "Онлайн-платёж"
 msgstr "Online payment"
 
@@ -5193,7 +5193,7 @@ msgstr "Track codes:"
 
 #: .\myprofile\templates\desktop\arrival_history.html:285
 #: .\myprofile\templates\desktop\delivered_posts.html:129
-#: .\payments\models.py:24 .\payments\models.py:74
+#: .\payments\models.py:24 .\payments\models.py:81
 #: .\payments\templates\payments\choose.html:62
 msgid "Оплачен"
 msgstr "Paid"
@@ -5907,9 +5907,9 @@ msgstr "Click to mark as paid"
 #: .\myprofile\templates\desktop\extraditions.html:52
 #: .\myprofile\templates\desktop\extraditions.html:171
 #: .\myprofile\templates\desktop\warehouse.html:183
-#: .\myprofile\templates\desktop\warehouse.html:230
-#: .\myprofile\templates\desktop\warehouse.html:235
-#: .\myprofile\templates\desktop\warehouse.html:327
+#: .\myprofile\templates\desktop\warehouse.html:229
+#: .\myprofile\templates\desktop\warehouse.html:234
+#: .\myprofile\templates\desktop\warehouse.html:326
 #: .\myprofile\templates\mobile\mobile_qr.html:47
 #: .\myprofile\templates\mobile\mobile_qr.html:113
 msgid "К оплате:"
@@ -5941,9 +5941,9 @@ msgstr "Paid by card:"
 #: .\myprofile\templates\desktop\extraditions.html:323
 #: .\myprofile\templates\desktop\warehouse.html:182
 #: .\myprofile\templates\desktop\warehouse.html:183
-#: .\myprofile\templates\desktop\warehouse.html:230
-#: .\myprofile\templates\desktop\warehouse.html:235
-#: .\myprofile\templates\desktop\warehouse.html:328
+#: .\myprofile\templates\desktop\warehouse.html:229
+#: .\myprofile\templates\desktop\warehouse.html:234
+#: .\myprofile\templates\desktop\warehouse.html:327
 msgid "тг"
 msgstr "KZT"
 
@@ -8056,19 +8056,19 @@ msgstr "Quick issue"
 msgid "Описание"
 msgstr "Description"
 
-#: .\myprofile\templates\desktop\warehouse.html:239
+#: .\myprofile\templates\desktop\warehouse.html:238
 msgid "Ожидает подтверждения возврата"
 msgstr "Awaiting return confirmation"
 
-#: .\myprofile\templates\desktop\warehouse.html:247
+#: .\myprofile\templates\desktop\warehouse.html:246
 msgid "Не доехал до склада"
 msgstr "Did not reach warehouse"
 
-#: .\myprofile\templates\desktop\warehouse.html:261
+#: .\myprofile\templates\desktop\warehouse.html:260
 msgid "Без ячейки"
 msgstr "No cell"
 
-#: .\myprofile\templates\desktop\warehouse.html:292
+#: .\myprofile\templates\desktop\warehouse.html:291
 msgid "Назначить ячейку"
 msgstr "Assign cell"
 
@@ -8947,7 +8947,9 @@ msgstr "Inventory cancelled — no changes were applied."
 #: .\myprofile\views\inventory_session.py:632
 #, python-format
 msgid "Чеки с оплатами не удалены, их оплаты сторнированы: %(numbers)s"
-msgstr "Receipts with payments were not deleted; their payments were reversed: %(numbers)s"
+msgstr ""
+"Receipts with payments were not deleted; their payments were reversed: "
+"%(numbers)s"
 
 #: .\myprofile\views\missing_items.py:117
 #: .\myprofile\views\missing_items.py:138
@@ -9710,6 +9712,18 @@ msgstr "News post unpublished."
 msgid "Новость удалена."
 msgstr "News post deleted."
 
+#: .\payments\admin.py:11 .\payments\admin.py:40
+msgid "Согласие с офертой"
+msgstr "Offer consent"
+
+#: .\payments\admin.py:15
+msgid "Есть"
+msgstr "Yes"
+
+#: .\payments\admin.py:15
+msgid "Нет"
+msgstr "No"
+
 #: .\payments\apps.py:8
 msgid "Онлайн-оплата картой"
 msgstr "Online card payment"
@@ -9790,19 +9804,29 @@ msgstr "Amount differs from receipt"
 msgid "IP плательщика"
 msgstr "Payer IP"
 
-#: .\payments\models.py:68
+#: .\payments\models.py:72
+msgid "Согласие с офертой и условиями возврата"
+msgstr "Consent to the offer and refund terms"
+
+#: .\payments\models.py:73
+msgid ""
+"Когда клиент подтвердил согласие с публичной офертой и условиями возврата "
+"денежных средств перед оплатой."
+msgstr "When the customer confirmed agreement with the public offer and the refund terms before paying."
+
+#: .\payments\models.py:75
 msgid "Последний postLink"
 msgstr "Last postLink"
 
-#: .\payments\models.py:70
+#: .\payments\models.py:77
 msgid "Раскладка по позициям"
 msgstr "Allocation by item"
 
-#: .\payments\models.py:73
+#: .\payments\models.py:80
 msgid "Изменён"
 msgstr "Updated"
 
-#: .\payments\models.py:78
+#: .\payments\models.py:85
 msgid "Онлайн-платежи"
 msgstr "Online payments"
 
@@ -9833,7 +9857,7 @@ msgstr ""
 msgid "Сумма чека не рассчитана — оплата пока недоступна."
 msgstr "The receipt amount is not calculated yet — payment is unavailable."
 
-#: .\payments\services.py:454
+#: .\payments\services.py:467
 #, python-format
 msgid "Чек %(number)s оплачен картой: %(amount)s ₸."
 msgstr "Receipt %(number)s paid by card: %(amount)s ₸."
@@ -9908,16 +9932,30 @@ msgstr "Bank card · %(bank)s"
 msgid "Тестовый режим: деньги не списываются"
 msgstr "Test mode: no money is charged"
 
-#: .\payments\templates\payments\choose.html:108
+#: .\payments\templates\payments\choose.html:109
+#, python-format
+msgid ""
+"Я ознакомлен(-а) и согласен(-на) с <a href=\"%(offer_url)s\" "
+"target=\"_blank\" rel=\"noopener\" class=\"underline text-"
+"primary\">публичной офертой</a> и <a href=\"%(returns_url)s\" "
+"target=\"_blank\" rel=\"noopener\" class=\"underline text-"
+"primary\">условиями возврата денежных средств</a>"
+msgstr ""
+"I have read and agree to the <a href=\"%(offer_url)s\" target=\"_blank\" "
+"rel=\"noopener\" class=\"underline text-primary\">public offer</a> and the "
+"<a href=\"%(returns_url)s\" target=\"_blank\" rel=\"noopener\" "
+"class=\"underline text-primary\">refund terms</a>"
+
+#: .\payments\templates\payments\choose.html:115
 #, python-format
 msgid "Оплатить %(amount)s ₸"
 msgstr "Pay %(amount)s ₸"
 
-#: .\payments\templates\payments\choose.html:109
+#: .\payments\templates\payments\choose.html:116
 msgid "Переходим к оплате…"
 msgstr "Redirecting to payment…"
 
-#: .\payments\templates\payments\choose.html:112
+#: .\payments\templates\payments\choose.html:119
 msgid ""
 "Данные карты вводятся на защищённой странице выбранного сервиса — сайт Inter "
 "Cargo их не видит и не хранит."
@@ -9925,7 +9963,7 @@ msgstr ""
 "Card details are entered on the secure page of the selected service — the "
 "Inter Cargo website neither sees nor stores them."
 
-#: .\payments\templates\payments\choose.html:120
+#: .\payments\templates\payments\choose.html:127
 #, python-format
 msgid ""
 "Без комиссии. <a href=\"%(payment_url)s\" class=\"underline\">Условия оплаты "
@@ -9986,23 +10024,30 @@ msgstr ""
 msgid "Вопросы по оплате:"
 msgstr "Payment questions:"
 
-#: .\payments\views.py:89
+#: .\payments\views.py:90
 msgid "Выберите, через какой сервис оплатить картой."
 msgstr "Choose the service to pay by card with."
 
-#: .\payments\views.py:96
+#: .\payments\views.py:94
+msgid ""
+"Чтобы оплатить, подтвердите согласие с публичной офертой и условиями "
+"возврата денежных средств."
+msgstr ""
+"To pay, confirm that you agree to the public offer and the refund terms."
+
+#: .\payments\views.py:103
 msgid "Сумма чека изменилась — проверьте новую сумму и оплатите ещё раз."
 msgstr "The receipt amount has changed — check the new amount and pay again."
 
-#: .\payments\views.py:102
+#: .\payments\views.py:109
 msgid "Чек уже оплачен."
 msgstr "Receipt is already paid."
 
-#: .\payments\views.py:104
+#: .\payments\views.py:111
 msgid "Предыдущая оплата ещё обрабатывается банком."
 msgstr "The previous payment is still being processed by the bank."
 
-#: .\payments\views.py:120 .\payments\views.py:158
+#: .\payments\views.py:128 .\payments\views.py:166
 msgid "Платёжный сервис банка временно недоступен. Попробуйте позже."
 msgstr "The bank payment service is temporarily unavailable. Please try later."
 

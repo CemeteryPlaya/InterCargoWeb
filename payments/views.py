@@ -8,6 +8,7 @@ from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.translation import get_language, gettext as _
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
@@ -88,6 +89,12 @@ def pay_receipt(request, receipt_id):
     if provider is None:
         messages.error(request, _('Выберите, через какой сервис оплатить картой.'))
         return back
+    # Требование эквайера: оплата только с явным согласием (галочка не отмечена заранее).
+    if request.POST.get('accept_terms') != '1':
+        messages.error(request, _('Чтобы оплатить, подтвердите согласие с публичной офертой '
+                                  'и условиями возврата денежных средств.'))
+        return back
+    terms_accepted_at = timezone.now()
     blocker = services.card_payment_blocker(receipt)
     if blocker:
         messages.info(request, blocker)
@@ -105,9 +112,10 @@ def pay_receipt(request, receipt_id):
         return back
 
     if provider == providers.FREEDOM:
-        return _pay_freedom(request, receipt)
+        return _pay_freedom(request, receipt, terms_accepted_at)
 
-    payment = services.create_payment(receipt, request.user, payer_ip=_client_ip(request))
+    payment = services.create_payment(receipt, request.user, payer_ip=_client_ip(request),
+                                      terms_accepted_at=terms_accepted_at)
     post_link = _absolute(request, 'epay_postlink')
     failure_post_link = _absolute(request, 'epay_failure_postlink')
     try:
@@ -137,10 +145,10 @@ def pay_receipt(request, receipt_id):
     })
 
 
-def _pay_freedom(request, receipt):
+def _pay_freedom(request, receipt, terms_accepted_at):
     """Freedom Pay: регистрируем платёж и уводим клиента на платёжную страницу."""
     payment = services.create_payment(receipt, request.user, payer_ip=_client_ip(request),
-                                      provider=providers.FREEDOM)
+                                      provider=providers.FREEDOM, terms_accepted_at=terms_accepted_at)
     return_url = _absolute(request, 'epay_payment_return', payment.pk)
     try:
         payment_url = freedom.init_payment(

@@ -109,7 +109,9 @@ class FreedomTestBase(TestCase):
     def start_payment(self, provider='freedom'):
         answer = signed('init_payment', pg_status='ok', pg_payment_id='987654',
                         pg_redirect_url='https://pay.fp.example/abc', pg_redirect_url_type='need data')
-        data = {'provider': provider} if provider else {}
+        data = {'accept_terms': '1'}
+        if provider:
+            data['provider'] = provider
         with mock.patch.object(freedom, '_http_post', return_value=answer) as post:
             resp = self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]), data)
         return resp, post
@@ -133,6 +135,7 @@ class FreedomPayReceiptTest(FreedomTestBase):
         self.assertEqual(payment.provider, 'freedom')
         self.assertEqual(payment.terminal, MERCHANT)
         self.assertEqual(payment.bank_transaction_id, '987654')
+        self.assertIsNotNone(payment.terms_accepted_at)  # согласие с офертой зафиксировано
         url, sent = post.call_args.args
         self.assertEqual(url, 'https://fp.example/init_payment')
         self.assertEqual(sent['pg_order_id'], payment.invoice_id)
@@ -155,7 +158,7 @@ class FreedomPayReceiptTest(FreedomTestBase):
         forged = xml(pg_status='ok', pg_payment_id='1', pg_redirect_url='https://evil.example/',
                      pg_salt='x', pg_sig='0' * 32)
         with mock.patch.object(freedom, '_http_post', return_value=forged):
-            resp = self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]), {'provider': 'freedom'})
+            resp = self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]), {'accept_terms': '1', 'provider': 'freedom'})
         self.assertRedirects(resp, reverse('payment_choose', args=[self.receipt.pk]), fetch_redirect_response=False)
         self.assertEqual(EpayPayment.objects.get().status, EpayPayment.STATUS_FAILED)
 
@@ -174,7 +177,7 @@ class FreedomPayReceiptTest(FreedomTestBase):
         with mock.patch.object(freedom, '_http_post',
                                return_value=xml(pg_status='error', pg_error_code='101',
                                                 pg_error_description='bad')):
-            resp = self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]), {'provider': 'freedom'})
+            resp = self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]), {'accept_terms': '1', 'provider': 'freedom'})
         self.assertRedirects(resp, reverse('payment_choose', args=[self.receipt.pk]), fetch_redirect_response=False)
         self.assertEqual(EpayPayment.objects.get().status, EpayPayment.STATUS_FAILED)
 
@@ -376,12 +379,13 @@ class ProviderChoiceTest(FreedomTestBase):
     def test_halyk_choice_opens_halyk_widget(self):
         token = {'access_token': 'TOKEN123', 'expires_in': 7200}
         with mock.patch.object(services, '_post_form', return_value=token):
-            resp = self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]), {'provider': 'halyk'})
+            resp = self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]), {'accept_terms': '1', 'provider': 'halyk'})
         self.assertContains(resp, 'https://pay.example/payment-api.js')
         self.assertEqual(EpayPayment.objects.get().provider, 'halyk')
 
     def test_enabled_provider_described_on_info_pages(self):
-        for slug in ('payment', 'offer', 'privacy'):
+        # Оферта и политика говорят об эквайере нейтрально; перечень — на «Оплате» и в согласии на ПД.
+        for slug in ('payment', 'personal-data'):
             resp = self.client.get(reverse('info_page', args=[slug]))
             self.assertContains(resp, 'Freedom Pay', msg_prefix=slug)
             self.assertContains(resp, 'Halyk ePay', msg_prefix=slug)
@@ -403,7 +407,33 @@ class InfoPagesProvidersTest(TestCase):
             resp = self.client.get(reverse('info_page', args=[slug]))
             self.assertContains(resp, 'Freedom Pay', msg_prefix=slug)
             self.assertNotContains(resp, 'Halyk', msg_prefix=slug)
-        self.assertContains(self.client.get(reverse('info_page', args=['offer'])), 'ТОО «Тест Пэй»')
+        self.assertContains(self.client.get(reverse('info_page', args=['payment'])), 'ТОО «Тест Пэй»')
+
+    @override_settings(EPAY_ENABLED=False, FREEDOM_ENABLED=False, PAYMENT_PROVIDERS=['freedom'])
+    def test_legal_texts_use_neutral_acquirer_wording(self):
+        offer = self.client.get(reverse('info_page', args=['offer']))
+        self.assertContains(offer, 'с которыми у Исполнителя заключён договор')
+        self.assertNotContains(offer, 'в настоящее время')
+        privacy = self.client.get(reverse('info_page', args=['privacy']))
+        self.assertContains(privacy, 'с которыми у нас заключён договор')
+        self.assertNotContains(privacy, 'в настоящее время')
+
+    def test_offer_does_not_promise_goods_replacement(self):
+        """Предмет договора — услуга доставки, не продажа: «замены товара» в оферте нет."""
+        for lang, text in (('ru', 'некачественн'), ('kk', 'тауарды ауыстыру'), ('en', 'replacement of defective')):
+            self.client.cookies['django_language'] = lang
+            resp = self.client.get(reverse('info_page', args=['offer']))
+            self.assertNotContains(resp, text, msg_prefix=lang)
+
+    @override_settings(EPAY_ENABLED=False, FREEDOM_ENABLED=False, PAYMENT_PROVIDERS=['freedom'],
+                       FREEDOM_CARD_BRANDS=['visa', 'mastercard'],
+                       EPAY_CARD_BRANDS=['visa', 'mastercard', 'unionpay', 'amex'])
+    def test_footer_shows_only_card_brands_of_described_providers(self):
+        resp = self.client.get(reverse('home'))
+        self.assertContains(resp, 'images/payments/visa.svg')
+        self.assertContains(resp, 'images/payments/mastercard.svg')
+        self.assertNotContains(resp, 'images/payments/amex.svg')
+        self.assertNotContains(resp, 'images/payments/unionpay.svg')
 
 
 class FreedomTemplateClausesTest(TestCase):
