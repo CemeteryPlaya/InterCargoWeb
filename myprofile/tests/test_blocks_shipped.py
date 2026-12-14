@@ -101,6 +101,15 @@ class ShippedCnTests(TestCase):
     def test_get_page(self):
         self.assertEqual(self.client.get(reverse('shipped_cn')).status_code, 200)
 
+    def test_page_texts_shortened(self):
+        """A/B: подпись без дубля, правило — в плейсхолдере, без «Парсинг», подсказка про перетаскивание — только на компьютере."""
+        resp = self.client.get(reverse('shipped_cn'))
+        self.assertContains(resp, 'placeholder="По одному в строке"')
+        self.assertNotContains(resp, 'Трек-коды (по одному в строке)')
+        self.assertNotContains(resp, 'Парсинг')
+        self.assertContains(resp, 'class="hidden md:block text-gray-600 mb-2">Перетащите xlsx файл сюда')
+        self.assertContains(resp, 'партия сама переходит «на таможню»')
+
     def test_client_forbidden(self):
         c = Client()
         c.login(username='SHC', password='p')
@@ -138,3 +147,12 @@ class ShippedCnTests(TestCase):
             'update_date': '2025-01-10', 'track_codes': '',
         })
         self.assertRedirects(resp, reverse('shipped_cn'))
+
+class BlocksPresentationTests(BlocksBase):
+    def test_subtitles_shortened(self):
+        c = Client()
+        c.login(username='blk', password='p')
+        resp = c.get(reverse('blocks_management'))
+        self.assertContains(resp, 'Снятие блокировки сбрасывает счётчик попыток.')
+        self.assertNotContains(resp, 'Блокировки, действующие прямо сейчас')
+        self.assertNotContains(resp, 'Журнал событий: когда блокировка')

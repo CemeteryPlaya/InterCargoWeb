@@ -1,10 +1,11 @@
 from collections import defaultdict
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
 
 from myprofile.models import Receipt, ExtraditionPackage, Extradition
+from myprofile.receipt_money import amount_due, item_paid, item_price_for_display, receipt_total
 from register.models import UserProfile
 from django.utils.translation import gettext as _
 
@@ -26,19 +27,20 @@ def mobile_qr_view(request):
     active_pkg_data = None
     if active_package:
         package_total = Decimal("0")
+        package_due = 0  # к оплате при выдаче (за вычетом оплаченного картой)
         receipts_data = []
         for receipt in active_package.receipts.all():
-            rate = receipt.price_per_kg if receipt.price_per_kg else Decimal("0")
             items_list = list(receipt.items.all())
             computed_weight = Decimal("0")
             for item in items_list:
                 weight = item.display_weight or Decimal("0")
-                item.computed_price = int((weight * rate).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+                item.computed_price = int(item_price_for_display(item))
                 computed_weight += weight
             receipt.items_list = items_list
             receipt.computed_weight = computed_weight
-            receipt.computed_price = int((computed_weight * rate).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+            receipt.computed_price = int(receipt_total(receipt))
             package_total += receipt.computed_price
+            package_due += int(amount_due(receipt))
             receipts_data.append(receipt)
 
         active_pkg_data = {
@@ -46,6 +48,7 @@ def mobile_qr_view(request):
             'qr_base64': active_package.get_qr_base64(),
             'receipts': receipts_data,
             'package_total': int(package_total),
+            'package_due': package_due,
         }
 
     # --- Готово к получению (чеки со статусом ready, не в выданных пакетах) ---
@@ -56,15 +59,18 @@ def mobile_qr_view(request):
         if not items:
             continue
         if all(item.track_code and item.track_code.status == 'ready' for item in items):
-            rate = receipt.price_per_kg if receipt.price_per_kg else Decimal("0")
             computed_weight = Decimal("0")
             for item in items:
                 weight = item.display_weight or Decimal("0")
-                item.computed_price = int((weight * rate).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+                item.computed_price = int(item_price_for_display(item))
+                # «Оплачено ранее» у позиции (spec §5.5): оплата едет с позицией
+                item.paid_amount = int(item_paid(item))
+                item.fully_paid = item.computed_price > 0 and item.paid_amount >= item.computed_price
                 computed_weight += weight
             receipt.items_list = items
             receipt.computed_weight = computed_weight
-            receipt.computed_price = int((computed_weight * rate).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+            receipt.computed_price = int(receipt_total(receipt))
+            receipt.due_amount = int(amount_due(receipt))
             ready_receipts.append(receipt)
 
     # --- История выдачи (выданные пакеты) ---
@@ -82,16 +88,15 @@ def mobile_qr_view(request):
         package_total = Decimal("0")
         receipts_data = []
         for receipt in pkg.receipts.all():
-            rate = receipt.price_per_kg if receipt.price_per_kg else Decimal("0")
             items_list = list(receipt.items.all())
             computed_weight = Decimal("0")
             for item in items_list:
                 weight = item.display_weight or Decimal("0")
-                item.computed_price = int((weight * rate).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+                item.computed_price = int(item_price_for_display(item))
                 computed_weight += weight
             receipt.items_list = items_list
             receipt.computed_weight = computed_weight
-            receipt.computed_price = int((computed_weight * rate).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+            receipt.computed_price = int(receipt_total(receipt))
             package_total += receipt.computed_price
             receipts_data.append(receipt)
 

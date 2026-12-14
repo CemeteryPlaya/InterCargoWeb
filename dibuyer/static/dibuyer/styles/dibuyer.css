@@ -110,6 +110,13 @@ body.ws .db-container,body.ws .db-topbar{max-width:1100px}
 .ws-tab{font-size:12px;letter-spacing:.5px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);
   background:var(--paper);color:var(--navy);display:inline-flex;align-items:center;gap:6px}
 .ws-tab:hover{background:var(--lav-soft)}
+/* Телефон: вкладки в одну строку с горизонтальной прокруткой */
+@media (max-width:767px){
+  .ws-tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;
+    margin-right:-18px;padding-right:18px}
+  .ws-tabs::-webkit-scrollbar{display:none}
+  .ws-tabs > a{flex-shrink:0;white-space:nowrap}
+}
 .ws-tab.is-active{background:var(--navy);border-color:var(--navy);color:var(--cream)}
 .ws-count{font-size:10px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#c25b5b;
   color:#fff;display:inline-flex;align-items:center;justify-content:center}

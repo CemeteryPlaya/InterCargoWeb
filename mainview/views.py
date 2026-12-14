@@ -2,11 +2,17 @@ from django.shortcuts import render
 from register.models import PickupPoint
 from news.services import home_news
 from tgbot.services import is_telegram_linked, get_or_create_link_url
+from mainview.seo import local_business_ld, page_seo
 
 
 def index(request):
     pickup_points = PickupPoint.objects.filter(is_active=True, show_in_registration=True)
     context = {'pickup_points': pickup_points, 'home_news': home_news(request.user)}
+
+    from myprofile.views.utils import get_global_price_per_kg
+    price = get_global_price_per_kg()
+    context.update(page_seo('home', price=price))
+    context['ld_json'] = local_business_ld(price)
 
     if request.user.is_authenticated:
         from myprofile.models import TrackCode
@@ -31,7 +37,7 @@ def index(request):
 
 
 def education(request):
-    return render(request, "desktop/education.html")
+    return render(request, "desktop/education.html", page_seo('education'))
 
 
 def about(request):
@@ -77,4 +83,5 @@ def info_page(request, slug):
         'office_points': points.filter(is_home_delivery=False).order_by('address'),
         'has_home_delivery': points.filter(is_home_delivery=True).exists(),
     }
+    context.update(page_seo(f'info_{slug}', price=context['price_per_kg'], fallback_title=titles[slug]))
     return render(request, 'desktop/info_page.html', context)

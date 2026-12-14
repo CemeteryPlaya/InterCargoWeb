@@ -123,3 +123,20 @@ class RoleSearchUsersTests(RoleManagementBase):
     def test_short_query(self):
         resp = self.client.get(reverse('role_search_users'), {'q': 'p'})
         self.assertEqual(resp.json()['users'], [])
+
+class RolePagesPresentationTests(RoleManagementBase):
+    def setUp(self):
+        self.client = Client()
+        self.client.login(username='boss', password='p')
+
+    def test_limits_below_users_list(self):
+        html = self.client.get(reverse('role_management')).content.decode()
+        self.assertLess(html.index('Пользователи с ролями'), html.index('Лимиты ролей'))
+
+    def test_edit_page_plain_labels_and_legend_in_matrix(self):
+        html = self.client.get(reverse('role_edit', args=[self.plain.id])).content.decode()
+        for jargon in ('Доп-флаги', 'аспект × действие', 'дефолты', 'Django-админке', 'Независимые допуски'):
+            self.assertNotIn(jargon, html)
+        self.assertIn('Дополнительные права', html)
+        # Легенда про пунктирные чекбоксы — внутри карточки матрицы, после её заголовка
+        self.assertLess(html.index('Права по разделам'), html.index('пунктирной рамкой'))

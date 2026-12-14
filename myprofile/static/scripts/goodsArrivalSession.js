@@ -1665,7 +1665,7 @@ document.addEventListener('DOMContentLoaded', function () {
             textWeights.value = items.map(function (i) { return i.weight; }).join('\n');
             tableView.classList.add('hidden');
             textView.classList.remove('hidden');
-            toggleBtn.innerHTML = '<i class="ri-table-line"></i> Переключить на табличный вид';
+            toggleBtn.innerHTML = '<i class="ri-table-line"></i> Табличный вид';
             isTableView = false;
             updateTextCounters();
         } else {
@@ -1676,7 +1676,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (items.length === 0) addRow();
             textView.classList.add('hidden');
             tableView.classList.remove('hidden');
-            toggleBtn.innerHTML = '<i class="ri-file-text-line"></i> Переключить на текстовый вид';
+            toggleBtn.innerHTML = '<i class="ri-file-text-line"></i> Текстовый вид';
             isTableView = true;
         }
         scheduleSave();

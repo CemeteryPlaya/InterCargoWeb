@@ -196,11 +196,11 @@
                                         target="_blank">
                                         <div>
                                             <p class="text-sm font-medium text-gray-900">
-                                                Реестр от {{ registry.created_at|date:"d.m.Y H:i" }}
+                                                {% blocktrans with date=registry.registry_date|date:"d.m.Y" %}Реестр на {{ date }}{% endblocktrans %}
                                             </p>
                                             <p class="text-sm text-gray-500 flex items-center gap-1 mt-1">
                                                 <i class="ri-calendar-line"></i>
-                                                Дата реестра: {{ registry.registry_date|date:"d.m.Y" }}
+                                                {% blocktrans with created=registry.created_at|date:"d.m.Y H:i" %}создан {{ created }}{% endblocktrans %}
                                             </p>
                                         </div>
                                     </a>

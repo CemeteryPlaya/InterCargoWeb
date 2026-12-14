@@ -46,6 +46,18 @@ class StaffViewTests(TestCase):
         self.order.refresh_from_db()
         self.assertEqual(self.order.status, 'new')
 
+    def test_manage_list_without_self_link_and_caption(self):
+        self.client.login(username='s1', password='p')
+        resp = self.client.get(reverse('dibuyer_manage'))
+        self.assertNotContains(resp, 'Рабочий раздел →')
+        self.assertNotContains(resp, 'Входящие заявки')
+
+    def test_manage_detail_links_back_to_list(self):
+        self.client.login(username='s1', password='p')
+        resp = self.client.get(reverse('dibuyer_manage_detail', args=[self.order.pk]))
+        self.assertContains(resp, 'href="%s">Все заявки' % reverse('dibuyer_manage'))
+        self.assertNotContains(resp, 'Рабочий раздел →')
+
     def test_plain_client_has_no_manage_link_on_dibuyer_home(self):
         self.client.login(username='c1', password='p')
         resp = self.client.get(reverse('dibuyer_home'))
@@ -57,6 +69,7 @@ class StaffViewTests(TestCase):
         resp = self.client.get(reverse('dibuyer_home'))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, reverse('dibuyer_manage'))
+        self.assertContains(resp, 'Рабочий раздел →')   # вход в раздел остаётся на витрине
 
 
 class StaffExportViewTests(TestCase):

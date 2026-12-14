@@ -10,7 +10,7 @@ from django.utils import timezone
 from myprofile.models import TrackCode, SortingLocation, Arrival, ArrivalSession, ArrivalSessionItem, ReceiptItem
 from register.models import UserProfile
 from myprofile import arrival_autosave
-from myprofile.views.utils import is_staff as _is_staff, resolve_owner as _resolve_owner, send_grouped_notifications, add_bulk_result_messages, get_global_price_per_kg, get_user_discount
+from myprofile.views.utils import is_staff as _is_staff, resolve_owner as _resolve_owner, keeps_case_twin_owner, send_grouped_notifications, add_bulk_result_messages, get_global_price_per_kg, get_user_discount
 from django.utils.translation import gettext as _
 from decimal import InvalidOperation
 from datetime import datetime
@@ -437,7 +437,8 @@ def complete_session(request, session_id):
                         track.weight = weight_val
                     if owner_name:
                         user, _unused = _cached_resolve_owner(owner_name)
-                        track.owner = user
+                        if not keeps_case_twin_owner(track, user, code in codes_with_receipt):
+                            track.owner = user
                     if sorting_location:
                         track.sorting_location = sorting_location
                     track.save(update_fields=['update_date', 'owner', 'weight', 'sorting_location', 'is_archived', 'archived_at'])
@@ -460,7 +461,8 @@ def complete_session(request, session_id):
                 track.weight = weight_val
             if owner_name:
                 user, _unused = _cached_resolve_owner(owner_name)
-                track.owner = user
+                if not keeps_case_twin_owner(track, user, code in codes_with_receipt):
+                    track.owner = user
                 if user and not user.is_active:
                     temp_created += 1
             if sorting_location:

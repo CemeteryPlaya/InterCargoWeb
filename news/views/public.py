@@ -4,6 +4,7 @@ from django.shortcuts import get_object_or_404, render
 
 from news.models import NewsPost
 from news.services import visible_posts
+from mainview.seo import page_seo
 
 
 def news_list(request):
@@ -29,6 +30,7 @@ def news_list(request):
         'grouped': grouped,
         'chip_categories': chip_categories,
         'active_slug': active_slug,
+        **page_seo('news'),
     })
 
 
@@ -37,4 +39,12 @@ def news_detail(request, pk):
     post = get_object_or_404(NewsPost.published.select_related('category'), pk=pk)
     if post.auth_only and not request.user.is_authenticated:
         return redirect_to_login(request.get_full_path())
-    return render(request, 'news/detail.html', {'post': post})
+    from django.conf import settings
+    context = {
+        'post': post,
+        'seo_title': f'{post.title} — Inter Cargo',
+        'seo_description': post.summary,
+    }
+    if post.cover:
+        context['seo_image'] = f'{settings.CANONICAL_SITE_URL}{post.cover.url}'
+    return render(request, 'news/detail.html', context)

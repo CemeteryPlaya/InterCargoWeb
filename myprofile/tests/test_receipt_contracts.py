@@ -9,7 +9,9 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from myprofile.models import Receipt, ReceiptItem, TrackCode
+from myprofile.models import Receipt, ReceiptItem, ReceiptItemPayment, TrackCode
+from myprofile.receipt_lifecycle import detach_items, issue_to_client
+from myprofile.receipt_money import record_payment
 from register.models import PickupPoint, UserProfile
 from myprofile.execution_validator import Severity, ExecutionContext, run_contracts
 from myprofile.models import ContractViolation
@@ -23,6 +25,8 @@ from myprofile.execution_validator.receipt_contracts import (
     print_run_has_no_foreign_items,
     split_foreign_print_checks,
     validate_receipt_readonly,
+    receipt_total_matches_items,
+    receipt_paid_flag_matches_due,
 )
 
 
@@ -250,3 +254,142 @@ class PrintWiringTests(Base):
         violations = validate_receipt_readonly(r, function_name="print_receipt")
         self.assertTrue(violations)
         self.assertTrue(ContractViolation.objects.filter(function="print_receipt").exists())
+
+
+# ─────────────────────────────────────────────────────
+# Контракты денег чека (spec §5.9)
+# ─────────────────────────────────────────────────────
+
+RATE = Decimal("2000")
+RUNTIME_LOGGER = "myprofile.execution_validator.runtime"
+
+
+class MoneyBase(Base):
+    def _money_receipt(self, weights, status="accepted_pvz", source=Receipt.SOURCE_CARGO, code="M"):
+        """Чек с позициями по тарифу RATE; total_price = Σ item_price."""
+        r = Receipt.objects.create(owner=self.user, pickup_point=self.label_a, status=status,
+                                   created_at=timezone.localdate(), source=source,
+                                   price_per_kg=RATE)
+        for n, w in enumerate(weights, 1):
+            w = Decimal(w)
+            ReceiptItem.objects.create(receipt=r, track_code=self._track(f"{code}{n}", weight=w),
+                                       weight=w, item_rate=RATE, item_price=w * RATE)
+        total = sum((Decimal(w) * RATE for w in weights), Decimal("0"))
+        Receipt.objects.filter(pk=r.pk).update(total_price=total, total_weight=sum(map(Decimal, weights)))
+        r.refresh_from_db()
+        return r
+
+
+class ReceiptTotalContractTests(MoneyBase):
+    def test_consistent_total_passes(self):
+        r = self._money_receipt(["1.0", "2.0"])
+        self.assertEqual(run_contracts([receipt_total_matches_items], self._ctx(r)), [])
+
+    def test_manual_total_update_is_a_violation(self):
+        r = self._money_receipt(["1.0", "2.0"])
+        Receipt.objects.filter(pk=r.pk).update(total_price=Decimal("5000"))
+        violations = run_contracts([receipt_total_matches_items], self._ctx(r))
+        self.assertEqual(len(violations), 1)
+        v = violations[0]
+        self.assertEqual(v.severity, Severity.WARNING)
+        self.assertEqual(v.context["receipts"], [{
+            "receipt_id": r.pk, "receipt_number": r.receipt_number,
+            "total_price": "5000", "items_sum": "6000",
+        }])
+
+    def test_dibuyer_receipt_is_exempt(self):
+        r = self._money_receipt(["1.0"], source=Receipt.SOURCE_DIBUYER)
+        Receipt.objects.filter(pk=r.pk).update(total_price=Decimal("777"))
+        self.assertEqual(run_contracts([receipt_total_matches_items], self._ctx(r)), [])
+
+
+class ReceiptPaidFlagContractTests(MoneyBase):
+    def test_paid_flag_without_payments_is_a_violation(self):
+        r = self._money_receipt(["1.0"])
+        Receipt.objects.filter(pk=r.pk).update(is_paid=True)
+        violations = run_contracts([receipt_paid_flag_matches_due], self._ctx(r))
+        self.assertEqual(len(violations), 1)
+        self.assertEqual(violations[0].context["receipts"], [{
+            "receipt_id": r.pk, "receipt_number": r.receipt_number,
+            "is_paid": True, "amount_due": "2000",
+        }])
+
+    def test_unpaid_flag_with_nothing_due_is_a_violation(self):
+        r = self._money_receipt(["1.0"])
+        record_payment([(r.items.get(), Decimal("2000"))], method=ReceiptItemPayment.METHOD_CARD)
+        Receipt.objects.filter(pk=r.pk).update(is_paid=False)
+        self.assertEqual(len(run_contracts([receipt_paid_flag_matches_due], self._ctx(r))), 1)
+
+    def test_consistent_flags_pass(self):
+        unpaid = self._money_receipt(["1.0"], code="U")
+        paid = self._money_receipt(["1.0"], code="P")
+        record_payment([(paid.items.get(), Decimal("2000"))], method=ReceiptItemPayment.METHOD_CARD)
+        for r in (unpaid, paid):
+            self.assertEqual(run_contracts([receipt_paid_flag_matches_due], self._ctx(r)), [])
+
+    def test_zero_total_and_dibuyer_receipts_are_exempt(self):
+        free = self._money_receipt(["0"], code="F")
+        partner = self._money_receipt(["1.0"], source=Receipt.SOURCE_DIBUYER, code="D")
+        for r in (free, partner):
+            Receipt.objects.filter(pk=r.pk).update(is_paid=True)
+            self.assertEqual(run_contracts([receipt_paid_flag_matches_due], self._ctx(r)), [])
+
+
+class MoneyContractWiringTests(MoneyBase):
+    """record_payment / issue_to_client / detach_items журналируют нарушения,
+    но не откатываются (WARNING)."""
+
+    def _violations(self, contract_name, function_suffix):
+        return ContractViolation.objects.filter(contract=contract_name,
+                                                function__endswith=function_suffix)
+
+    def test_record_payment_journals_total_drift_and_still_records(self):
+        r = self._money_receipt(["1.0", "2.0"])
+        Receipt.objects.filter(pk=r.pk).update(total_price=Decimal("5000"))
+        with self.assertLogs(RUNTIME_LOGGER, level="WARNING"):
+            created = record_payment([(r.items.first(), Decimal("2000"))],
+                                     method=ReceiptItemPayment.METHOD_CARD)
+        self.assertEqual(len(created), 1)
+        self.assertTrue(self._violations("receipt_total_matches_items", ".record_payment").exists())
+        self.assertFalse(self._violations("receipt_paid_flag_matches_due", ".record_payment").exists())
+
+    def test_clean_record_payment_journals_nothing(self):
+        r = self._money_receipt(["1.0"])
+        record_payment([(r.items.get(), Decimal("2000"))], method=ReceiptItemPayment.METHOD_CARD)
+        self.assertFalse(ContractViolation.objects.exists())
+
+    def test_issue_to_client_journals_total_drift_and_still_issues(self):
+        r = self._money_receipt(["1.0"])
+        Receipt.objects.filter(pk=r.pk).update(total_price=Decimal("1"))
+        with self.assertLogs(RUNTIME_LOGGER, level="WARNING"):
+            issue_to_client(Receipt.objects.filter(pk=r.pk), self.user)
+        r.refresh_from_db()
+        self.assertEqual(r.status, "claimed")
+        self.assertTrue(r.is_paid)
+        self.assertTrue(self._violations("receipt_total_matches_items", ".issue_to_client").exists())
+
+    def test_clean_issue_to_client_journals_nothing(self):
+        r = self._money_receipt(["1.0", "0.5"])
+        issue_to_client([r], self.user)
+        self.assertFalse(ContractViolation.objects.exists())
+
+    def test_detach_items_checks_source_receipt_too(self):
+        """Исходный чек (позиция из него ушла) не виден в результате detach_items —
+        контракт берёт его из аргументов до вызова."""
+        from unittest import mock
+        r = self._money_receipt(["1.0", "2.0"], status="delivered_pvz")
+        item = r.items.order_by("id").last()
+        with (
+            mock.patch("myprofile.signals._recalc_receipt_safe"),  # итоги не пересчитаны
+            self.assertLogs(RUNTIME_LOGGER, level="WARNING"),
+        ):
+            moved = detach_items([item], reason="Посылки нет", actor=self.user)
+        target = moved[item.pk]
+        self.assertNotEqual(target.pk, r.pk)
+        bad = self._violations("receipt_total_matches_items", ".detach_items").get()
+        self.assertEqual({b["receipt_id"] for b in bad.context["receipts"]}, {r.pk, target.pk})
+
+    def test_clean_detach_items_journals_nothing(self):
+        r = self._money_receipt(["1.0", "2.0"], status="delivered_pvz")
+        detach_items([r.items.order_by("id").last()], reason="Посылки нет", actor=self.user)
+        self.assertFalse(ContractViolation.objects.exists())

@@ -1,6 +1,7 @@
 from django.db import models
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.utils.translation import gettext_lazy as _
 import uuid
 import re
@@ -452,6 +453,54 @@ class ReceiptItem(models.Model):
         return self.display_track_code or str(self.id)
 
 
+class ReceiptItemPayment(models.Model):
+    """Оплата позиции чека. Записи только добавляются: исправление — сторно
+    (amount < 0), не удаление/правка. Receipt.is_paid выводится из этих записей
+    (receipt_money.refresh_paid_state)."""
+
+    METHOD_CARD, METHOD_ON_ISSUE, METHOD_MANUAL, METHOD_LEGACY = 'card', 'on_issue', 'manual', 'legacy'
+    METHOD_CHOICES = [
+        (METHOD_CARD, _('Картой онлайн')),
+        (METHOD_ON_ISSUE, _('При выдаче')),
+        (METHOD_MANUAL, _('Вручную')),
+        (METHOD_LEGACY, _('Перенос старой отметки')),
+    ]
+
+    item = models.ForeignKey(
+        ReceiptItem, on_delete=models.PROTECT, related_name='payments',
+        verbose_name=_("Позиция чека"),
+    )
+    amount = models.DecimalField(
+        max_digits=10, decimal_places=0,
+        verbose_name=_("Сумма (₸)"), help_text=_("Отрицательная — сторно"),
+    )
+    method = models.CharField(max_length=10, choices=METHOD_CHOICES, verbose_name=_("Способ оплаты"))
+    epay_payment = models.ForeignKey(
+        'payments.EpayPayment', on_delete=models.PROTECT, null=True, blank=True,
+        related_name='item_payments', verbose_name=_("Онлайн-платёж"),
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name=_("Создано"))
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='+', verbose_name=_("Кто внёс"),
+    )
+    note = models.CharField(max_length=255, blank=True, default='', verbose_name=_("Примечание"))
+    # Сторно-запись ссылается на отменённую оплату; уникальность — оплату
+    # нельзя отменить дважды.
+    reverses = models.OneToOneField(
+        'self', on_delete=models.PROTECT, null=True, blank=True,
+        related_name='reversal', verbose_name=_("Отменяет оплату"),
+    )
+
+    class Meta:
+        verbose_name = _("Оплата позиции")
+        verbose_name_plural = _("Оплаты позиций")
+        ordering = ['created_at', 'id']
+
+    def __str__(self):
+        return f"{self.item} · {self.amount} ₸ · {self.get_method_display()}"
+
+
 class ReceiptQrCode(models.Model):
     """Реестр и архив QR-кодов чеков — единое место хранения каждого
     когда-либо выданного receipt_number.
@@ -713,6 +762,13 @@ class GlobalSettings(models.Model):
         default=3, verbose_name=_("Лимит: Директор"))
     quota_support = models.PositiveIntegerField(
         default=3, verbose_name=_("Лимит: Менеджер тех.поддержки"))
+    # Автоперевод «Отправлено со склада (Китай)» → «Прибыло на таможню»
+    # (myprofile/track_lifecycle.py). Верхняя граница — окно автоматики (60 дней).
+    auto_customs_days = models.PositiveSmallIntegerField(
+        default=6, validators=[MinValueValidator(1), MaxValueValidator(59)],
+        verbose_name=_("Дней до автоперевода «Отправлено» → «На таможне»"),
+        help_text=_("Через сколько дней после даты отправки со склада в Китае посылки "
+                    "автоматически получают статус «Прибыло на таможню»."))
 
     class Meta:
         verbose_name = _("Глобальные настройки")

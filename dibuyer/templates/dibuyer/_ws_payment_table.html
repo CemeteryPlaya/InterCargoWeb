@@ -1,11 +1,11 @@
 {% load i18n %}
 <div class="card ws-scroll">
   <table class="ws-table">
-    <thead><tr>
+    {% if rows %}<thead><tr>
       <th></th><th>{% trans "Заявка" %}</th><th>{% trans "Клиент" %}</th><th>{% trans "Телефон" %}</th>
       <th class="num">{% trans "Посылок" %}</th><th class="num">{% trans "Пришло" %}</th>
       <th class="num">{% trans "Вес, кг" %}</th><th class="num">{% trans "Доставка, ₸" %}</th><th>{% trans "Пришли с" %}</th>
-    </tr></thead>
+    </tr></thead>{% endif %}
     <tbody>
     {% for r in rows %}
       <tr>

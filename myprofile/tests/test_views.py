@@ -86,6 +86,19 @@ class TrackCodesViewTest(PickupPointMixin, TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'F1')
 
+    def test_empty_description_shows_hint_and_short_counter(self):
+        TrackCode.objects.create(track_code='NODESC1', status='user_added', owner=self.user)
+        response = self.client.get(reverse('track_codes'))
+        self.assertContains(response, 'data-track-desc-empty')
+        self.assertNotContains(response, 'Количество ваших трек-кодов')
+
+    def test_filled_description_keeps_label(self):
+        TrackCode.objects.create(track_code='WDESC1', status='user_added', owner=self.user,
+                                 description='Кроссовки')
+        response = self.client.get(reverse('track_codes'))
+        self.assertContains(response, 'Кроссовки')
+        self.assertNotContains(response, 'data-track-desc-empty')
+
     def test_edit_description(self):
         track = TrackCode.objects.create(track_code='EDIT01', status='user_added', owner=self.user)
         response = self.client.post(

@@ -160,16 +160,28 @@
                     </form>
                 </div>
 
-                <!-- 6. Тест уведомлений -->
+                <!-- 6. Перенос данных клиента -->
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 mb-6">
+                    <h2 class="text-lg font-semibold mb-2">
+                        <i class="ri-user-shared-line mr-1 text-indigo-500"></i>
+                        {% trans "Перенос данных клиента" %}
+                    </h2>
+                    <p class="text-sm text-gray-600 mb-4">
+                        {% trans "Если у клиента два аккаунта — перенести его данные на основной." %}
+                    </p>
+                    <a href="{% url 'service_client_transfer' %}" class="inline-block bg-indigo-500 text-white px-6 py-3 rounded-lg hover:bg-indigo-600 transition font-medium">
+                        <i class="ri-user-shared-line mr-1"></i> {% trans "Открыть перенос данных" %}
+                    </a>
+                </div>
+
+                <!-- 7. Тест уведомлений -->
                 <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 mb-6">
                     <h2 class="text-lg font-semibold mb-2">
                         <i class="ri-notification-3-line mr-1 text-rose-500"></i>
                         {% trans "Тест уведомлений" %}
                     </h2>
                     <p class="text-sm text-gray-600 mb-4">
-                        {% trans "Отправляет пробное уведомление" %} <strong>{% trans "вам лично" %}</strong> по всем каналам:
-                        уведомление на сайте, браузерный Push, Telegram-бот и email.
-                        Используйте для проверки текстов и корректности доставки уведомлений.
+                        {% trans "Отправляет пробное уведомление" %} <strong>{% trans "вам лично" %}</strong>: {% trans "на сайт, в Push, Telegram и на email." %}
                     </p>
                     <div class="flex flex-wrap gap-3">
                         <form method="post" action="{% url 'service_test_notification' %}">

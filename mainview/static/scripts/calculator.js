@@ -2,7 +2,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const weightInput = document.getElementById('weight');
   const inc = document.getElementById('increment');
   const dec = document.getElementById('decrement');
-  const totalWeight = document.getElementById('total-weight');
   const totalPrice = document.getElementById('total-price');
   const discountEl = document.getElementById('discount');
   const RATE = parseInt(weightInput.dataset.rate) || 1859;
@@ -39,7 +38,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const w = parseFloat(weightInput.value) || 0;
     const price = w * RATE;
 
-    totalWeight.textContent = `${w.toLocaleString('ru-RU', {maximumFractionDigits: 3})} кг`;
     totalPrice.textContent = `${Math.round(price).toLocaleString()} ₸`;
 
     if (w >= 30) {

@@ -129,7 +129,7 @@
                         {% endif %}
                     </details>
                     {% empty %}
-                    <p class="text-sm text-gray-500">{% trans "Категорий пока нет — создайте первую ниже." %}</p>
+                    <p class="text-sm text-gray-500">{% trans "Категорий пока нет." %}</p>
                     {% endfor %}
                 </div>
 
@@ -166,9 +166,9 @@
                 {% endif %}
             </div>
 
-            <!-- Посты -->
+            <!-- Новости -->
             <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-                <h2 class="font-bold text-gray-900 mb-3"><i class="ri-article-line mr-1 text-primary"></i>{% trans "Посты" %}</h2>
+                <h2 class="font-bold text-gray-900 mb-3"><i class="ri-article-line mr-1 text-primary"></i>{% trans "Новости" %}</h2>
                 <div class="divide-y divide-gray-100">
                     {% for post in posts %}
                     <div class="py-3 flex flex-wrap items-center gap-3">
@@ -212,7 +212,7 @@
                         </div>
                     </div>
                     {% empty %}
-                    <p class="py-6 text-sm text-gray-500 text-center">{% trans "Постов пока нет." %}</p>
+                    <p class="py-6 text-sm text-gray-500 text-center">{% trans "Новостей пока нет." %}</p>
                     {% endfor %}
                 </div>
             </div>

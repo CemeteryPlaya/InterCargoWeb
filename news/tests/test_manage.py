@@ -108,3 +108,18 @@ class MiddlewareGateTests(TestCase):
         apply_role(user, UserProfile.ROLE_PVZ, enforce_quota=False)
         self.client.force_login(user)
         self.assertEqual(self.client.get(reverse('news_manage')).status_code, 403)
+
+class ManagePagesWordingTests(TestCase):
+    def test_list_calls_posts_news(self):
+        self.client.force_login(make_user('wording', can_view=True))
+        resp = self.client.get(reverse('news_manage'))
+        self.assertContains(resp, 'Новостей пока нет.')
+        self.assertNotContains(resp, 'Постов пока нет.')
+
+    def test_form_has_no_jargon(self):
+        self.client.force_login(make_user('wording2', can_view=True, can_create=True))
+        resp = self.client.get(reverse('news_post_create'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'необязательно — иначе покажем русский')
+        self.assertNotContains(resp, 'фолбэк')
+        self.assertNotContains(resp, 'внешним сервисом')

@@ -98,6 +98,13 @@ class ClientFlowTests(SupportBase):
         self.assertEqual(resp.status_code, 200)
         self.assertTrue(Notification.objects.filter(user=self.cli).exists())
 
+    def test_client_page_shows_support_hours(self):
+        from django.conf import settings
+        resp = self.login('cli').get(reverse('support_chat'))
+        self.assertContains(resp, 'id="support-empty"')
+        self.assertContains(resp, settings.COMPANY_INFO['schedule'])
+        self.assertNotContains(resp, 'Напишите сообщение, и оператор ответит вам')
+
     def test_client_page_renders_and_operator_redirected(self):
         c = self.login('cli')
         self.assertEqual(c.get(reverse('support_chat')).status_code, 200)
@@ -368,3 +375,11 @@ class MessengerNotificationGroupingTests(SupportBase):
         info = self._get_cat(resp, 'info')
         self.assertTrue(info['enabled'])
         self.assertEqual(info['notifications'], [])
+
+class InboxMobileLayoutTests(SupportBase):
+    def test_inbox_has_mobile_chat_screen_markup(self):
+        resp = self.login('op1').get(reverse('support_inbox'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'id="inbox-sidebar" class="w-full md:w-80')
+        self.assertContains(resp, 'id="chat-pane" class="max-md:hidden')
+        self.assertContains(resp, 'id="chat-back-btn"')

@@ -91,6 +91,34 @@
             </div>
             {% endif %}
 
+            {% if day_totals.total_tracks %}
+            <!-- Итоги дня: всего / отправлено из Китая -->
+            <!-- Телефон: две карточки (треки / вес), пары «всего · из Китая» внутри; компьютер: четыре карточки в ряд (обёртки md:contents) -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6" id="arrival-day-totals">
+                <div class="bg-white border rounded-2xl p-4 shadow-sm md:contents" data-day-totals-pair="tracks">
+                    <div class="md:bg-white md:border md:rounded-2xl md:p-4 md:shadow-sm">
+                        <div class="text-xs text-gray-500 mb-1">{% trans "Всего треков" %}</div>
+                        <div class="text-2xl font-bold text-gray-800">{{ day_totals.total_tracks }}</div>
+                    </div>
+                    <div class="mt-2.5 md:mt-0 md:bg-white md:border md:border-blue-200 md:rounded-2xl md:p-4 md:shadow-sm">
+                        <div class="text-xs text-gray-500 mb-1">{% trans "Отправлено из Китая" %}</div>
+                        <div class="text-2xl font-bold text-blue-700">{{ day_totals.cn_tracks }}</div>
+                        <div class="hidden md:block text-xs text-gray-400">{% trans "без отметки Китая" %}: {{ day_totals.no_cn_tracks }}</div>
+                    </div>
+                </div>
+                <div class="bg-white border rounded-2xl p-4 shadow-sm md:contents" data-day-totals-pair="weight">
+                    <div class="md:bg-white md:border md:rounded-2xl md:p-4 md:shadow-sm">
+                        <div class="text-xs text-gray-500 mb-1">{% trans "Общий вес" %}</div>
+                        <div class="text-2xl font-bold text-gray-800">{{ day_totals.total_weight|floatformat:3 }} <span class="text-sm font-normal text-gray-500">{% trans "кг" %}</span></div>
+                    </div>
+                    <div class="mt-2.5 md:mt-0 md:bg-white md:border md:border-blue-200 md:rounded-2xl md:p-4 md:shadow-sm">
+                        <div class="text-xs text-gray-500 mb-1">{% trans "Вес отправленных из Китая" %}</div>
+                        <div class="text-2xl font-bold text-blue-700">{{ day_totals.cn_weight|floatformat:3 }} <span class="text-sm font-normal text-gray-500">{% trans "кг" %}</span></div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
             {% if not pickups and not home_clients and not no_pickup_clients and not reschedule_clients %}
             <div class="text-center py-12 text-gray-500">
                 <i class="ri-inbox-line text-4xl mb-2"></i>
@@ -134,7 +162,7 @@
                                 <td class="py-3 px-4 text-center" data-val="{{ client.track_count }}">{{ client.track_count }}</td>
                                 <td class="py-3 px-4 text-right" data-val="{{ client.total_weight }}">{{ client.total_weight }}</td>
                                 <td class="py-3 px-4 text-right client-rate" data-val="{{ client.effective_rate }}">{{ client.effective_rate }}</td>
-                                <td class="py-3 px-4 text-right font-medium client-price" data-val="{{ client.total_price }}">{{ client.total_price }}</td>
+                                <td class="py-3 px-4 text-right font-medium client-price" data-val="{{ client.total_price }}">{{ client.total_price }}{% if client.is_estimate %} <span class="text-xs font-normal text-gray-400">{% trans "предварительно" %}</span>{% endif %}</td>
                                 <td class="py-3 px-4 text-center">
                                     <form method="post" action="{% url 'toggle_home_delivery' %}" class="inline">
                                         {% csrf_token %}
@@ -277,7 +305,7 @@
                                 <td class="py-3 px-4 text-center" data-val="{{ client.track_count }}">{{ client.track_count }}</td>
                                 <td class="py-3 px-4 text-right" data-val="{{ client.total_weight }}">{{ client.total_weight }}</td>
                                 <td class="py-3 px-4 text-right client-rate" data-val="{{ client.effective_rate }}">{{ client.effective_rate }}</td>
-                                <td class="py-3 px-4 text-right font-medium client-price" data-val="{{ client.total_price }}">{{ client.total_price }}</td>
+                                <td class="py-3 px-4 text-right font-medium client-price" data-val="{{ client.total_price }}">{{ client.total_price }}{% if client.is_estimate %} <span class="text-xs font-normal text-gray-400">{% trans "предварительно" %}</span>{% endif %}</td>
                             </tr>
                             {% endfor %}
                         </tbody>
@@ -318,13 +346,13 @@
 
             <!-- По пунктам выдачи -->
             {% for pp_id, pp_data in pickups.items %}
-            <div class="mb-6">
+            <div class="mb-2">
                 <details class="group">
                     <summary class="flex items-center justify-between cursor-pointer bg-white rounded-lg shadow border border-gray-200 px-4 py-3 hover:bg-gray-50 transition">
                         <span class="font-semibold text-gray-800">
                             <i class="ri-map-pin-line text-red-500 mr-1"></i> {{ pp_data.name }}
                         </span>
-                        <span class="text-sm text-gray-500">
+                        <span class="text-sm text-gray-500 whitespace-nowrap flex-shrink-0 ml-2">
                             {{ pp_data.clients|length }} клиентов
                             <i class="ri-arrow-down-s-line ml-1 transition-transform group-open:rotate-180"></i>
                         </span>
@@ -359,7 +387,7 @@
                                     <td class="py-3 px-4 text-center" data-val="{{ client.track_count }}">{{ client.track_count }}</td>
                                     <td class="py-3 px-4 text-right" data-val="{{ client.total_weight }}">{{ client.total_weight }}</td>
                                     <td class="py-3 px-4 text-right client-rate" data-val="{{ client.effective_rate }}">{{ client.effective_rate }}</td>
-                                    <td class="py-3 px-4 text-right font-medium client-price" data-val="{{ client.total_price }}">{{ client.total_price }}</td>
+                                    <td class="py-3 px-4 text-right font-medium client-price" data-val="{{ client.total_price }}">{{ client.total_price }}{% if client.is_estimate %} <span class="text-xs font-normal text-gray-400">{% trans "предварительно" %}</span>{% endif %}</td>
                                     <td class="py-3 px-4 text-center">
                                         <div class="flex gap-1 justify-center flex-wrap">
                                         {% if client.is_override %}

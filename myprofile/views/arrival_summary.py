@@ -13,8 +13,12 @@ from django.db.models import Q
 
 from myprofile.models import TrackCode, CustomerDiscount, Arrival, Receipt, ReceiptItem
 from myprofile.partner_receipts import partner_track_ids
+from myprofile.receipt_money import track_prices
 from myprofile.views.utils import get_global_price_per_kg, get_user_discount, get_discount_weight_threshold, is_staff as _is_staff, round_price as _round_price
-from myprofile.views.utils import add_reprint_messages, pending_receipts_snapshot, reprice_pending_receipts
+from myprofile.views.utils import (
+    add_reprint_messages, deactivate_expired_temp_discounts, pending_receipts_snapshot,
+    reprice_pending_receipts,
+)
 from myprofile.receipt_pickup import receipt_pickup_key, sync_pending_receipts_safely
 from register.models import UserProfile, PickupPoint
 from django.contrib.auth.models import User
@@ -23,7 +27,8 @@ from django.utils.translation import gettext as _
 logger = logging.getLogger(__name__)
 
 
-def _add_to_pickup(pickups, pp_id, pp_name, client_key, client_data, track_weight, partner_weight=0):
+def _add_to_pickup(pickups, pp_id, pp_name, client_key, client_data, track_weight, partner_weight=0,
+                   price=Decimal("0"), is_estimate=False):
     """Добавить клиента в группу ПВЗ (или создать группу).
     partner_weight — вес посылок Di.Buyer: в сумму Inter Cargo не входит."""
     if pp_id not in pickups:
@@ -37,6 +42,13 @@ def _add_to_pickup(pickups, pp_id, pp_name, client_key, client_data, track_weigh
     pickups[pp_id]['clients'][client_key]['track_count'] += 1
     pickups[pp_id]['clients'][client_key]['total_weight'] += track_weight or Decimal("0")
     _add_partner_weight(pickups[pp_id]['clients'][client_key], partner_weight)
+    _add_price(pickups[pp_id]['clients'][client_key], price, is_estimate)
+
+
+def _add_price(client, price, is_estimate):
+    """Сумма клиента = Σ цен его треков (позиция чека или оценка, если трека нет в чеке)."""
+    client['price_sum'] = client.get('price_sum', Decimal("0")) + (price or Decimal("0"))
+    client['is_estimate'] = client.get('is_estimate', False) or bool(is_estimate)
 
 
 def _add_partner_weight(client, partner_weight):
@@ -45,10 +57,13 @@ def _add_partner_weight(client, partner_weight):
 
 
 def _billable_price(client):
-    """Сумма Inter Cargo: вес без посылок Di.Buyer (их оплачивают партнёру) × тариф."""
+    """Сумма Inter Cargo = Σ цен треков (receipt_money; Di.Buyer — 0).
+
+    billable_weight/effective_rate остаются для кнопки скидки на странице."""
     billable = client['total_weight'] - client.get('partner_weight', Decimal("0"))
     client['billable_weight'] = float(billable)  # для пересчёта суммы на странице после скидки
-    return _round_price(billable * client['effective_rate'])
+    client.setdefault('is_estimate', False)
+    return client.get('price_sum', Decimal("0"))
 
 
 @login_required
@@ -81,10 +96,30 @@ def arrival_summary_view(request):
     no_pickup_clients = OrderedDict()  # key -> data (клиенты без ПВЗ)
     reschedule_clients = OrderedDict()  # key -> data (ПВЗ выбран после прихода — ждут переноса)
 
+    # Итоги дня: всего треков/вес и сколько из них прошло отметку
+    # «Отправлено со склада (Китай)» (есть date_shipped_cn)
+    day_totals = {
+        'total_tracks': 0, 'total_weight': Decimal("0"),
+        'cn_tracks': 0, 'cn_weight': Decimal("0"),
+    }
+
+    tracks = list(tracks)
+    prices = track_prices(tracks, partner_ids=partner_ids)
+
     for track in tracks:
         owner = track.owner
         weight = track.weight or Decimal("0")
         partner_w = weight if track.id in partner_ids else Decimal("0")
+        if track.id in partner_ids:
+            price, est = Decimal("0"), False
+        else:
+            price, est = prices[track.id]
+
+        day_totals['total_tracks'] += 1
+        day_totals['total_weight'] += weight
+        if track.date_shipped_cn:
+            day_totals['cn_tracks'] += 1
+            day_totals['cn_weight'] += weight
 
         if not owner:
             continue
@@ -141,11 +176,12 @@ def arrival_summary_view(request):
             home_clients[uid]['track_count'] += 1
             home_clients[uid]['total_weight'] += weight
             _add_partner_weight(home_clients[uid], partner_w)
+            _add_price(home_clients[uid], price, est)
         elif is_warehouse_override:
             override_pp = track.delivery_pickup
             _add_to_pickup(pickups, override_pp.id, str(override_pp), uid, {
                 **base_client, 'is_override': True,
-            }, weight, partner_w)
+            }, weight, partner_w, price, est)
         else:
             try:
                 pp = owner.userprofile.pickup
@@ -153,7 +189,7 @@ def arrival_summary_view(request):
                 pp = None
 
             if pp:
-                _add_to_pickup(pickups, pp.id, str(pp), uid, base_client, weight, partner_w)
+                _add_to_pickup(pickups, pp.id, str(pp), uid, base_client, weight, partner_w, price, est)
             else:
                 # Без ПВЗ — в список "Без пункта"
                 if uid not in no_pickup_clients:
@@ -169,6 +205,7 @@ def arrival_summary_view(request):
                 no_pickup_clients[uid]['track_count'] += 1
                 no_pickup_clients[uid]['total_weight'] += weight
                 _add_partner_weight(no_pickup_clients[uid], partner_w)
+                _add_price(no_pickup_clients[uid], price, est)
 
     # === Архивированные треки (track_code удалён, данные в ReceiptItem) ===
     archived_items = (
@@ -181,7 +218,12 @@ def arrival_summary_view(request):
         receipt = item.receipt
         weight = item.display_weight or Decimal("0")
         partner_w = weight if receipt.source == Receipt.SOURCE_DIBUYER else Decimal("0")
+        price = Decimal("0") if receipt.source == Receipt.SOURCE_DIBUYER else (item.item_price or Decimal("0"))
         owner = receipt.owner
+
+        # Трек удалён — отметку «из Китая» уже не проверить, считаем только в общем
+        day_totals['total_tracks'] += 1
+        day_totals['total_weight'] += weight
 
         if not owner:
             continue
@@ -214,8 +256,9 @@ def arrival_summary_view(request):
             home_clients[uid]['track_count'] += 1
             home_clients[uid]['total_weight'] += weight
             _add_partner_weight(home_clients[uid], partner_w)
+            _add_price(home_clients[uid], price, False)
         elif pp:
-            _add_to_pickup(pickups, pp.id, str(pp), uid, base_client, weight, partner_w)
+            _add_to_pickup(pickups, pp.id, str(pp), uid, base_client, weight, partner_w, price, False)
         else:
             if uid not in no_pickup_clients:
                 no_pickup_clients[uid] = {
@@ -230,6 +273,7 @@ def arrival_summary_view(request):
             no_pickup_clients[uid]['track_count'] += 1
             no_pickup_clients[uid]['total_weight'] += weight
             _add_partner_weight(no_pickup_clients[uid], partner_w)
+            _add_price(no_pickup_clients[uid], price, False)
 
     # Считаем total_price от общего веса (без посылок Di.Buyer — их оплачивают партнёру)
     for pp_data in pickups.values():
@@ -247,6 +291,8 @@ def arrival_summary_view(request):
 
     for client in reschedule_clients.values():
         client['total_weight'] = float(client['total_weight'])
+
+    day_totals['no_cn_tracks'] = day_totals['total_tracks'] - day_totals['cn_tracks']
 
     # ПВЗ "Со склада" (Акбулак 21, id=1)
     warehouse_pp = PickupPoint.objects.filter(id=1, is_active=True).first()
@@ -271,6 +317,7 @@ def arrival_summary_view(request):
         'discount_threshold': discount_threshold,
         'default_rate': float(default_rate),
         'arrivals': arrivals,
+        'day_totals': day_totals,
     })
 
 
@@ -423,10 +470,11 @@ def apply_discount(request):
         messages.error(request, _("Пользователь не найден."))
         return redirect(f'/profile/arrival-summary/?date={date}')
 
+    deactivate_expired_temp_discounts()
     default_rate = get_global_price_per_kg()
     CustomerDiscount.objects.filter(
         user=target_user, is_temporary=True, active=True
-    ).delete()
+    ).update(active=False)
     CustomerDiscount.objects.create(
         user=target_user, amount_per_kg=amount,
         is_temporary=True, active=True,
@@ -447,7 +495,8 @@ def apply_discount(request):
         TrackCode.all_objects.filter(id__in=day_track_ids).update(historical_price_per_kg=effective_rate)
         # Уже созданные чеки этой даты: pending — пересчитываем (иначе накладная и
         # чек клиента остаются со старой ценой), уехавшие — только предупреждаем
-        repriced, frozen = reprice_pending_receipts(target_user, date, effective_rate, day_track_ids)
+        repriced, frozen, skipped_paid = reprice_pending_receipts(
+            target_user, date, effective_rate, day_track_ids)
         if repriced:
             messages.info(request, _("Пересчитаны чеки: %(numbers)s — перепечатайте накладные.")
                           % {'numbers': ', '.join(repriced)})
@@ -455,6 +504,10 @@ def apply_discount(request):
             messages.warning(request, _(
                 "Чеки уже отправлены, скидка в них не применена: %(numbers)s."
             ) % {'numbers': ', '.join(frozen)})
+        if skipped_paid:
+            messages.warning(request, _(
+                "В чеках %(numbers)s есть оплаченные позиции — их цена не изменена."
+            ) % {'numbers': ', '.join(skipped_paid)})
     messages.success(request, f"Скидка {amount} ₸/кг применена для {target_user.username}")
 
     if is_ajax:
@@ -497,7 +550,7 @@ def refresh_arrival(request, arrival_id):
         return HttpResponseForbidden(_("У вас нет доступа."))
 
     from django.shortcuts import get_object_or_404
-    from myprofile.views.utils import resolve_owner as _resolve_owner
+    from myprofile.views.utils import keeps_case_twin_owner, resolve_owner as _resolve_owner
     from django.core.exceptions import ValidationError
     from decimal import InvalidOperation
 
@@ -537,7 +590,7 @@ def refresh_arrival(request, arrival_id):
                 if track.weight != new_weight and not has_receipt:
                     track.weight = new_weight
                     changed = True
-                if user and track.owner != user:
+                if user and track.owner != user and not keeps_case_twin_owner(track, user, has_receipt):
                     track.owner = user
                     changed = True
                 if sorting_location and track.sorting_location != sorting_location:
@@ -599,7 +652,7 @@ def refresh_day_arrivals(request):
     if not _is_staff(request.user):
         return HttpResponseForbidden(_("У вас нет доступа."))
 
-    from myprofile.views.utils import resolve_owner as _resolve_owner
+    from myprofile.views.utils import keeps_case_twin_owner, resolve_owner as _resolve_owner
     from django.core.exceptions import ValidationError
     from decimal import InvalidOperation
 
@@ -641,7 +694,7 @@ def refresh_day_arrivals(request):
                     if track.weight != new_weight and not has_receipt:
                         track.weight = new_weight
                         changed = True
-                    if user and track.owner != user:
+                    if user and track.owner != user and not keeps_case_twin_owner(track, user, has_receipt):
                         track.owner = user
                         changed = True
                     if sorting_location and track.sorting_location != sorting_location:

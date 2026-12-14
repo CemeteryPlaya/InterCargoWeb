@@ -56,8 +56,12 @@
         <!-- Пункты выдачи -->
         <div class="px-5 py-4 border-b border-gray-100">
             <p class="text-[11px] font-semibold text-gray-400 uppercase text-center mb-3">{% trans "Пункты выдачи" %}</p>
+            {% if user.is_authenticated %}
+            {# Свой ПВЗ клиент видит в карточке профиля; полный список — на странице контактов. #}
+            <a href="{% url 'info_page' 'contacts' %}" class="block text-center text-[13px] font-medium text-primary">{% trans "Все пункты выдачи" %} ›</a>
+            {% else %}
             <div class="space-y-2">
-                {% for pp in footer_pickup_points %}
+                {% for pp in footer_pickup_points|slice:":3" %}
                 <div class="flex items-start gap-2.5">
                     <i class="ri-map-pin-2-fill text-primary text-xs mt-0.5 flex-shrink-0"></i>
                     <div>
@@ -68,7 +72,9 @@
                     </div>
                 </div>
                 {% endfor %}
+                <a href="{% url 'info_page' 'contacts' %}" class="block text-xs font-medium text-primary pt-1">{% trans "Смотреть все пункты" %}</a>
             </div>
+            {% endif %}
         </div>
 
         <!-- Покупателям -->

@@ -34,7 +34,7 @@
                     </div>
                     <div>
                         <h2 class="text-2xl font-bold text-gray-900">{% trans "Чат с поддержкой" %}</h2>
-                        <p class="text-xs text-gray-500">{% trans "Обычно отвечаем в рабочее время" %}</p>
+                        <p class="text-xs text-gray-500">{% if COMPANY.schedule %}{% blocktrans with hours=COMPANY.schedule %}Отвечаем: {{ hours }}{% endblocktrans %}{% else %}{% trans "Обычно отвечаем в рабочее время" %}{% endif %}</p>
                     </div>
                 </div>
 
@@ -45,7 +45,6 @@
                         <div id="support-empty" class="flex flex-col items-center justify-center h-full text-center text-gray-400">
                             <i class="ri-customer-service-2-line text-5xl mb-3 text-gray-300"></i>
                             <p class="font-medium text-gray-500">{% trans "Задайте вопрос — мы на связи" %}</p>
-                            <p class="text-xs mt-1">{% trans "Напишите сообщение, и оператор ответит вам" %}</p>
                         </div>
                     </div>
 

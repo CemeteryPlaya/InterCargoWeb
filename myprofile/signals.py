@@ -130,7 +130,15 @@ def track_code_sync_receipt_client_status(sender, instance, created, **kwargs):
 
 
 def _update_item_weight(item, new_weight):
-    """Обновляет вес и стоимость позиции чека."""
+    """Обновляет вес и стоимость позиции чека.
+
+    У оплаченной позиции (есть ReceiptItemPayment) цена не меняется: правится только
+    вес, а чек помечается «требует внимания» (ATTENTION_PAID_WEIGHT)."""
+    if item.payments.exists():
+        item.weight = new_weight
+        item.save(update_fields=['weight'])
+        _flag_paid_weight_change(item.receipt_id)
+        return
     w = new_weight or Decimal('0')
     rate = item.item_rate or Decimal('0')
     item.weight = new_weight
@@ -138,12 +146,22 @@ def _update_item_weight(item, new_weight):
     item.save(update_fields=['weight', 'item_price'])
 
 
-def _recalc_receipt_safe(receipt):
+def _flag_paid_weight_change(receipt_id):
+    from django.utils import timezone
+    from myprofile.receipt_money import ATTENTION_PAID_WEIGHT
+    Receipt.objects.filter(pk=receipt_id).update(
+        needs_attention=True, attention_reason=ATTENTION_PAID_WEIGHT,
+        attention_at=timezone.now())
+
+
+def _recalc_receipt_safe(receipt, *, refresh_paid=True):
     """Пересчитывает total_weight (сумма весов) и total_price (сумма позиций) чека.
 
     Итог = сумма item_price позиций, т.к. позиции могут иметь разные тарифы
     (обычные посылки InterCargo + товары Di.Buyer с собственной ставкой).
-    Удаляет пустой чек.
+    Удаляет пустой чек. is_paid выводится заново из оплат позиций;
+    refresh_paid=False — только для audit_receipt_amounts: старая отметка
+    is_paid без записей оплат должна дожить до её раздела 3 (оплаты legacy).
     """
     items = list(receipt.items.all())
     if not items:
@@ -161,6 +179,9 @@ def _recalc_receipt_safe(receipt):
     receipt.total_price = total_price
     receipt._allow_content_update = True
     receipt.save(update_fields=['total_weight', 'total_price'])
+    if refresh_paid:
+        from myprofile.receipt_money import refresh_paid_state
+        refresh_paid_state(receipt)
 
 
 def _relocate_receipt_item(track, item, old_receipt, weight_changed):
@@ -204,13 +225,23 @@ def _relocate_receipt_item(track, item, old_receipt, weight_changed):
     # Обновляем вес item если изменился
     w = track.weight or Decimal('0')
     rate = item.item_rate or Decimal('0')
-    item.weight = track.weight
-    item.item_price = (w * rate).quantize(Decimal('1'), rounding=ROUND_HALF_UP)
-    item.save(update_fields=['weight', 'item_price'])
+    if item.payments.exists():
+        item.weight = track.weight
+        item.save(update_fields=['weight'])
+        if weight_changed:
+            _flag_paid_weight_change(target_receipt.pk)
+    else:
+        item.weight = track.weight
+        item.item_price = (w * rate).quantize(Decimal('1'), rounding=ROUND_HALF_UP)
+        item.save(update_fields=['weight', 'item_price'])
 
-    # Пересчитываем оба чека
+    # Пересчитываем оба чека и их is_paid (позиция унесла/принесла остаток к оплате)
+    from myprofile.receipt_money import refresh_paid_state
     _recalc_receipt_safe(old_receipt)
     _recalc_receipt_safe(target_receipt)
+    for receipt in {old_receipt.pk: old_receipt, target_receipt.pk: target_receipt}.values():
+        if receipt.pk is not None:  # опустевший старый чек удалён _recalc_receipt_safe
+            refresh_paid_state(receipt)
 
 
 # ─────────────────────────────────────────────────────────────
@@ -368,6 +399,9 @@ def remove_receipt_item_on_track_delete(sender, instance, **kwargs):
     """
     Перед удалением TrackCode — удаляем связанный ReceiptItem
     и пересчитываем (или удаляем) чек.
+
+    Оплаченную позицию не удаляем (оплаты защищены PROTECT): она остаётся в
+    чеке с track_code_str/weight, а track_code обнулит SET_NULL.
     """
     try:
         item = ReceiptItem.objects.select_related('receipt').get(track_code=instance)
@@ -375,5 +409,6 @@ def remove_receipt_item_on_track_delete(sender, instance, **kwargs):
         return
 
     receipt = item.receipt
-    item.delete()
+    if not item.payments.exists():
+        item.delete()
     _recalc_receipt_safe(receipt)

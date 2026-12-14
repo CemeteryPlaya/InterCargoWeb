@@ -2,11 +2,12 @@
 {% load i18n %}
 {% block title %}Di.Buyer — {% trans "Посылки" %}{% endblock %}
 {% block body_class %}ws{% endblock %}
+{% block ws_link %}{% endblock %}
 
 {% block content %}
   {% include 'dibuyer/_ws_tabs.html' %}
   <div class="eyebrow">{% trans "Посылки и чеки Di.Buyer" %}</div>
-  <p class="ws-hint">{% trans "Все посылки заявок: где сейчас, в каком чеке и отмечена ли оплата. Эти посылки не попадают в финансы Inter Cargo — оплату принимает партнёр." %}</p>
+  <p class="ws-hint">{% trans "Эти посылки не входят в финансы Inter Cargo — оплату принимает партнёр." %}</p>
 
   <form class="card ws-filters" method="get">
     <input class="fld" type="search" name="q" value="{{ q }}" placeholder="{% trans 'Трек-код, клиент, телефон или № заявки' %}">
@@ -24,11 +25,11 @@
 
   <div class="card ws-scroll">
     <table class="ws-table">
-      <thead><tr>
+      {% if rows %}<thead><tr>
         <th>{% trans "Трек-код" %}</th><th>{% trans "Заявка" %}</th><th>{% trans "Клиент" %}</th>
         <th>{% trans "Статус" %}</th><th class="num">{% trans "Вес, кг" %}</th>
         <th class="num">{% trans "Доставка, ₸" %}</th><th>{% trans "Чек" %}</th><th>{% trans "Оплата" %}</th>
-      </tr></thead>
+      </tr></thead>{% endif %}
       <tbody>
       {% for r in rows %}
         <tr>

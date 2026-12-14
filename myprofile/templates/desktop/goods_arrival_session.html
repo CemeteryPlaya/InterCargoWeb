@@ -35,7 +35,7 @@
                 <h1 class="text-lg font-bold text-center">{% trans "Сессия прихода" %}</h1>
             </div>
             <!-- Заголовок -->
-            <div class="flex items-center justify-between mb-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
                 <div>
                     <h2 class="text-2xl font-bold text-gray-900 hidden md:block">
                         Сессия прихода #{{ session.id }}
@@ -53,7 +53,7 @@
                         {% trans "Дата:" %} <strong>{{ session.date|date:"d.m.Y" }}</strong>
                         {% if session.sorting_location %} | Сортировка: <strong>{{ session.sorting_location }}</strong>{% endif %}
                         | Создал: <strong>{{ session.created_by.get_full_name|default:session.created_by.username }}</strong>
-                        {% trans "| Начата:" %} <strong>{{ session.created_at|date:"d.m.Y H:i" }}</strong>
+                        {% trans "| Начата:" %} <strong>{% if session.created_at|date:"Y-m-d" == session.date|date:"Y-m-d" %}{{ session.created_at|date:"H:i" }}{% else %}{{ session.created_at|date:"d.m.Y H:i" }}{% endif %}</strong>
                     </p>
                 </div>
                 <div class="flex items-center gap-3">
@@ -174,7 +174,7 @@
                 <div class="flex items-center gap-3 mb-4 flex-wrap">
                     <button type="button" id="form_toggle_btn"
                         class="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600 transition text-sm">
-                        <i class="ri-table-line"></i> {% trans "Переключить на текстовый вид" %}
+                        <i class="ri-table-line"></i> {% trans "Текстовый вид" %}
                     </button>
                     <span id="row_counter" class="text-sm font-medium text-gray-600"></span>
                     {% if can_edit %}
@@ -196,6 +196,15 @@
 
                 <!-- Табличный вид (по умолчанию) -->
                 <div id="table_view">
+                    <style>
+                        /* Телефон: без колонки №, узкие отступы — поля трек-кода и логина видны целиком */
+                        @media (max-width: 767px) {
+                            #table_view th:first-child, #table_view td:first-child { display: none; }
+                            #table_view th, #table_view td { padding: 6px 3px !important; }
+                            #table_view td input { min-width: 0; width: 100%; padding-left: 6px; padding-right: 6px; }
+                            #table_view th { text-transform: none; }
+                        }
+                    </style>
                     <div class="overflow-x-auto">
                     <table class="min-w-full bg-white border border-gray-200">
                         <thead>

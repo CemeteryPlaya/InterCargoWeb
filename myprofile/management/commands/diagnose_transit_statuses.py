@@ -11,9 +11,9 @@ from django.db import connection
 
 from myprofile.models import TrackCode
 from myprofile.track_lifecycle import (
-    AUTO_CUSTOMS_DAYS, AUTO_CUSTOMS_MAX_AGE_DAYS, LEGACY_STATUS_CHECK, TRANSIT_STATUSES,
+    AUTO_CUSTOMS_MAX_AGE_DAYS, LEGACY_STATUS_CHECK, TRANSIT_STATUSES,
     auto_advance_shipped_to_customs, backfill_transit_dates, drop_legacy_status_check,
-    overdue_shipped_count, stale_shipped_count,
+    get_auto_customs_days, overdue_shipped_count, stale_shipped_count,
     legacy_status_check_exists,
 )
 
@@ -41,7 +41,7 @@ class Command(BaseCommand):
         self._line(no_date == 0, f'Треки «в пути» без даты отправки (автоперевод их не видит): {no_date}')
 
         overdue = overdue_shipped_count()
-        self._line(overdue == 0, f'Просроченные «Отправлено» (старше {AUTO_CUSTOMS_DAYS} дн.): {overdue}')
+        self._line(overdue == 0, f'Просроченные «Отправлено» (старше {get_auto_customs_days()} дн.): {overdue}')
         stale = stale_shipped_count()
         self.stdout.write(f'INFO «Отправлено» старше {AUTO_CUSTOMS_MAX_AGE_DAYS} дн. — автоматика не трогает, '
                           f'разобрать вручную: {stale}')

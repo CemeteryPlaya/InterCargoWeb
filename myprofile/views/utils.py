@@ -32,17 +32,16 @@ def notify_in_user_language(user, message_func):
     msg = translate_for_user(user, message_func)
     Notification.objects.create(user=user, message=msg, push_status=Notification.PUSH_PENDING)
 
-def cleanup_expired_temp_discounts():
-    """Удаляет просроченные разовые скидки (созданные до сегодня)."""
+def deactivate_expired_temp_discounts():
+    """Выключает (не удаляет) просроченные разовые скидки; возвращает их число."""
     today = timezone.localdate()
-    CustomerDiscount.objects.filter(
+    return CustomerDiscount.objects.filter(
         is_temporary=True, active=True, created_at__date__lt=today
-    ).delete()
+    ).update(active=False)
 
 
 def get_user_discount(user):
-    """Возвращает активную скидку (₸/кг) для пользователя."""
-    cleanup_expired_temp_discounts()
+    """Возвращает активную скидку (₸/кг) для пользователя (без побочных эффектов)."""
     today = timezone.localdate()
     discounts = CustomerDiscount.objects.filter(user=user, active=True).order_by('-created_at')
 
@@ -94,6 +93,10 @@ def _recalc_receipt(receipt, effective_rate):
     receipt.price_per_kg = effective_rate
     receipt._allow_content_update = True
     receipt.save(update_fields=['total_weight', 'total_price', 'price_per_kg'])
+    # Состав/цены изменились — is_paid выводится заново из оплат позиций
+    # (чеки Di.Buyer и с нулевой суммой refresh_paid_state не трогает).
+    from myprofile.receipt_money import refresh_paid_state
+    refresh_paid_state(receipt)
 
 
 from myprofile.execution_validator import validate_execution, ExecutionValidationError
@@ -321,16 +324,45 @@ def round_price(value):
     return int(Decimal(str(value)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
+def find_owner_by_login(username):
+    """Клиент по логину без учёта регистра (логины клиентов хранятся в верхнем
+    регистре, оператор прихода может ввести «ivan» вместо «IVAN»).
+
+    Среди аккаунтов-двойников («ivan» и «IVAN») предпочитается активный, затем
+    точное совпадение, затем старший. None — если аккаунта нет.
+    """
+    username = (username or '').strip()
+    if not username:
+        return None
+    candidates = list(User.objects.filter(username__iexact=username).order_by('id'))
+    if not candidates:
+        return None
+    return min(candidates, key=lambda u: (not u.is_active, u.username != username, u.id))
+
+
+def keeps_case_twin_owner(track, user, has_receipt):
+    """Приход назначает треку владельца user, а трек в чеке и записан на аккаунт-
+    двойник того же логина в другом регистре: владельца не меняем. Смена владельца
+    вынула бы позицию из чека в новый pending-чек (signals._relocate_receipt_item) —
+    доставленный чек снова попал бы в «Доставку». Двойника переносят целиком:
+    «Сервис → Перенос данных клиента» (myprofile/client_transfer.py)."""
+    owner = track.owner
+    return bool(
+        has_receipt and owner is not None and user is not None and owner.pk != user.pk
+        and owner.username.lower() == user.username.lower()
+    )
+
+
 def resolve_owner(username):
     """
-    Ищет пользователя по логину. Возвращает (user, None).
-    Если пользователь не существует — создаёт неактивного User + UserProfile(is_registered=False).
+    Ищет пользователя по логину без учёта регистра. Возвращает (user, None).
+    Если пользователь не существует — создаёт неактивного User (логин в верхнем
+    регистре, как при регистрации) + UserProfile(is_registered=False).
     Второй элемент всегда None (для обратной совместимости).
     """
-    try:
-        user = User.objects.get(username=username)
-    except User.DoesNotExist:
-        user = User.objects.create_user(username=username, is_active=False)
+    user = find_owner_by_login(username)
+    if user is None:
+        user = User.objects.create_user(username=username.strip().upper(), is_active=False)
         UserProfile.objects.create(user=user, phone='', is_registered=False)
         return user, None
 
@@ -358,16 +390,26 @@ def send_grouped_notifications(notif_counts, status):
         notify_in_user_language(user, _make_msg)
 
 
-def _reprice_receipt_items(receipt, old_rate, new_rate):
+def _reprice_receipt_items(receipt, old_rate, new_rate, skipped_paid=None):
     """Позиции pending-чека по тарифу old_rate → new_rate; True, если чек изменился.
+
+    Оплаченные позиции (есть ReceiptItemPayment) не пересчитываются; если передан
+    список skipped_paid, в него добавляется True на каждую пропущенную позицию.
 
     Не трогаем позиции со своей ставкой: rate_override трека (товары Di.Buyer,
     бесплатные) и позиции, тариф которых не совпадает с old_rate (например, разовая
     скидка другой даты)."""
     changed = False
+    if skipped_paid is None:
+        skipped_paid = []
     for item in receipt.items.select_related('track_code'):
         override = item.track_code.rate_override if item.track_code_id else None
         if override is not None or (item.item_rate and item.item_rate != old_rate):
+            continue
+        if item.payments.exists():
+            # Цена оплаченной позиции не меняется сама (скидкой/весом)
+            if item.item_rate != new_rate:
+                skipped_paid.append(True)
             continue
         weight = item.display_weight or Decimal("0")
         item.item_rate = new_rate
@@ -387,9 +429,11 @@ def reprice_pending_receipts(user, receipt_date, new_rate, track_ids=()):
     (сводка показывает посылки прихода этой даты, у которых delivered_date бывает
     другой). Пересчитываются только pending-чеки (ещё не отправлены — D4) и только
     позиции по тарифу чека: у товаров Di.Buyer своя ставка, её не трогаем.
-    Возвращает (номера пересчитанных чеков, номера уже отправленных — их не меняем).
+    Оплаченные позиции не пересчитываются. Возвращает (номера пересчитанных чеков,
+    номера уже отправленных — их не меняем, номера чеков с пропущенными оплаченными
+    позициями).
     """
-    repriced, frozen = [], []
+    repriced, frozen, skipped_paid = [], [], []
     receipts = Receipt.objects.filter(owner=user, source=Receipt.SOURCE_CARGO).filter(
         models_q(created_at=receipt_date) | models_q(items__track_code_id__in=list(track_ids))
     ).distinct().order_by('id')
@@ -397,9 +441,12 @@ def reprice_pending_receipts(user, receipt_date, new_rate, track_ids=()):
         if receipt.status != 'pending':
             frozen.append(receipt.receipt_number)
             continue
-        if _reprice_receipt_items(receipt, receipt.price_per_kg, new_rate):
+        skipped = []
+        if _reprice_receipt_items(receipt, receipt.price_per_kg, new_rate, skipped):
             repriced.append(receipt.receipt_number)
-    return repriced, frozen
+        if skipped:
+            skipped_paid.append(receipt.receipt_number)
+    return repriced, frozen, skipped_paid
 
 
 def reprice_after_discount_change(user, old_discount, new_discount):
@@ -407,22 +454,26 @@ def reprice_after_discount_change(user, old_discount, new_discount):
     тарифу клиента, пересчитываются по новому. Чеки после pending не меняются (D4).
 
     Позиции с особой ставкой (Di.Buyer, разовая скидка сводки на другую дату)
-    остаются как были. Возвращает (пересчитанные, уже отправленные по старому тарифу).
+    остаются как были, оплаченные позиции тоже. Возвращает (пересчитанные, уже
+    отправленные по старому тарифу, чеки с пропущенными оплаченными позициями).
     """
     base = get_global_price_per_kg()
     old_rate, new_rate = base - old_discount, base - new_discount
-    repriced, frozen = [], []
+    repriced, frozen, skipped_paid = [], [], []
     if user is None or old_rate == new_rate:
-        return repriced, frozen
+        return repriced, frozen, skipped_paid
     for receipt in (Receipt.objects.filter(owner=user, source=Receipt.SOURCE_CARGO)
                     .exclude(status='claimed').order_by('id')):
         if receipt.status != 'pending':
             if receipt.price_per_kg == old_rate:
                 frozen.append(receipt.receipt_number)
             continue
-        if _reprice_receipt_items(receipt, old_rate, new_rate):
+        skipped = []
+        if _reprice_receipt_items(receipt, old_rate, new_rate, skipped):
             repriced.append(receipt.receipt_number)
-    return repriced, frozen
+        if skipped:
+            skipped_paid.append(receipt.receipt_number)
+    return repriced, frozen, skipped_paid
 
 
 def pending_receipts_snapshot(user):

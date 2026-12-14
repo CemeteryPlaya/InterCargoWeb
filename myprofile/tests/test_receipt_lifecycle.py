@@ -150,3 +150,28 @@ class DeriveClientStatusTests(TestCase):
         self.assertEqual(result, 'sorting')
         self.receipt.refresh_from_db()
         self.assertEqual(self.receipt.client_status, 'sorting')
+
+
+class NoDirectIsPaidUpdatesTests(TestCase):
+    """is_paid чека выставляет только receipt_money (оплаты по позициям):
+    во views и админке нет прямых присваиваний is_paid=True."""
+
+    UPDATE_RE = r'\.update\([^)]*\bis_paid=True'
+    ATTR_RE = r'\.is_paid\s*=\s*True'
+
+    def _sources(self):
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1]
+        files = sorted((root / 'views').glob('*.py')) + [root / 'admin.py']
+        for path in files:
+            lines = path.read_text(encoding='utf-8').splitlines()
+            code = '\n'.join(l for l in lines if not l.lstrip().startswith('#'))
+            yield path.name, code
+
+    def test_no_direct_is_paid_updates(self):
+        import re
+        for name, code in self._sources():
+            for pattern in (self.UPDATE_RE, self.ATTR_RE):
+                m = re.search(pattern, code)
+                # assertIsNone, а не assertNotRegex: тот печатает весь файл
+                self.assertIsNone(m, f"{name}: {m.group(0) if m else ''}")

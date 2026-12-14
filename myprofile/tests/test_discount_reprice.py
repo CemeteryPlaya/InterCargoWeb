@@ -15,6 +15,7 @@ from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.test import TestCase
+from django.utils import timezone
 from django.urls import reverse
 
 from myprofile.models import Arrival, CustomerDiscount, GlobalSettings, Receipt, TrackCode
@@ -128,7 +129,7 @@ class SummaryDiscountBeforeReceiptTests(DiscountRepriceBase):
                                          weight=Decimal('2.000'), delivered_date=D)
         self.client.post(reverse('apply_discount'), {
             'user_id': self.cli.id, 'amount_per_kg': '400', 'date': D.isoformat()})
-        # Следующий день: разовая скидка истекла (get_user_discount её удалит)
+        # Следующий день: разовая скидка истекла
         CustomerDiscount.objects.filter(user=self.cli).update(
             created_at=datetime.datetime(2020, 1, 1, tzinfo=datetime.timezone.utc))
         TrackCode.objects.filter(pk=track.pk).update(status='shipping_pp')
@@ -142,3 +143,45 @@ class SummaryDiscountBeforeReceiptTests(DiscountRepriceBase):
         CustomerDiscount.objects.create(user=self.cli, amount_per_kg=Decimal('300'))
         r = create_receipts_for_user(self.cli, statuses=['delivered'])
         self.assert_receipt(r, '1700', '3400')
+
+
+class TempDiscountHistoryTests(DiscountRepriceBase):
+    def _yesterday(self, disc):
+        CustomerDiscount.objects.filter(pk=disc.pk).update(
+            created_at=timezone.now() - datetime.timedelta(days=1))
+
+    def test_get_user_discount_does_not_delete_yesterday_temp(self):
+        from myprofile.views.utils import get_user_discount
+        d = CustomerDiscount.objects.create(user=self.cli, amount_per_kg=Decimal('500'),
+                                            is_temporary=True)
+        self._yesterday(d)
+        self.assertEqual(get_user_discount(self.cli), Decimal('0'))
+        self.assertTrue(CustomerDiscount.objects.filter(pk=d.pk).exists())
+
+    def test_apply_discount_deactivates_previous_temp(self):
+        other = User.objects.create_user(username='DISC2002')
+        stale = CustomerDiscount.objects.create(user=other, amount_per_kg=Decimal('50'),
+                                                is_temporary=True)
+        self._yesterday(stale)
+        for amount in ('300', '400'):
+            self.client.post(reverse('apply_discount'), {
+                'user_id': self.cli.id, 'amount_per_kg': amount, 'date': D.isoformat()})
+        temps = CustomerDiscount.objects.filter(user=self.cli, is_temporary=True)
+        self.assertEqual(temps.count(), 2)
+        self.assertEqual(temps.get(amount_per_kg=Decimal('300')).active, False)
+        self.assertEqual(temps.get(amount_per_kg=Decimal('400')).active, True)
+        # apply_discount заодно выключает просроченные разовые скидки (любых клиентов)
+        stale.refresh_from_db()
+        self.assertFalse(stale.active)
+
+    def test_deactivate_expired_temp_discounts(self):
+        from myprofile.views.utils import deactivate_expired_temp_discounts
+        old = CustomerDiscount.objects.create(user=self.cli, amount_per_kg=Decimal('1'),
+                                              is_temporary=True)
+        new = CustomerDiscount.objects.create(user=self.cli, amount_per_kg=Decimal('2'),
+                                              is_temporary=True)
+        self._yesterday(old)
+        self.assertEqual(deactivate_expired_temp_discounts(), 1)
+        old.refresh_from_db(); new.refresh_from_db()
+        self.assertFalse(old.active)
+        self.assertTrue(new.active)

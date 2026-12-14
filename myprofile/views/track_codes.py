@@ -29,6 +29,18 @@ def _create_track_or_existing(track):
         return existing, False
 
 
+def _find_existing_track(code):
+    """Трек по коду: точное совпадение, иначе единственное без учёта регистра
+    (клиент ввёл «yt123», а склад загрузил «YT123»)."""
+    track = TrackCode.all_objects.filter(track_code=code).first()
+    if track is not None:
+        return track
+    matches = list(TrackCode.all_objects.filter(track_code__iexact=code)[:2])
+    if len(matches) == 1:
+        return matches[0]
+    raise TrackCode.DoesNotExist
+
+
 def _duplicate_message(request, existing):
     if existing is not None and existing.owner_id == request.user.id:
         messages.warning(request, _("Этот трек-код уже добавлен в ваш список."))
@@ -98,7 +110,7 @@ def track_codes_view(request):
         if track_code_str:
             try:
                 # Проверяем, существует ли уже такой трек-код (включая архивные)
-                existing_track = TrackCode.all_objects.get(track_code=track_code_str)
+                existing_track = _find_existing_track(track_code_str)
 
                 if existing_track.owner is None:
                     if existing_track.status == 'unidentified':

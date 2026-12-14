@@ -45,6 +45,16 @@ class DeliveryAccessTests(DeliveryBase):
         c.login(username='drv', password='p')
         self.assertEqual(c.get(reverse('delivery')).status_code, 200)
 
+    def test_mobile_short_tab_labels(self):
+        """A/B: на телефоне вкладки короткие, на компьютере — полные."""
+        c = Client()
+        c.login(username='drv', password='p')
+        html = c.get(reverse('delivery')).content.decode()
+        for short, full in [('Взять', 'Взять в доставку'), ('Завершить', 'Завершить доставку'),
+                            ('Выдача', 'Выдача товара'), ('История', 'История доставок')]:
+            self.assertIn(f'<span class="md:hidden">{short}</span>', html)
+            self.assertIn(f'<span class="hidden md:inline">{full}</span>', html)
+
 
 class TakeDeliveryTests(DeliveryBase):
     def setUp(self):

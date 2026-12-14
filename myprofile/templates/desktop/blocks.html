@@ -59,7 +59,7 @@
                         <span class="ml-1 text-sm font-normal text-gray-500">({{ active_count }})</span>
                     </h2>
                     <p class="text-sm text-gray-600 mb-4">
-                        {% trans "Блокировки, действующие прямо сейчас. Снятие блокировки сбрасывает счётчик попыток." %}
+                        {% trans "Снятие блокировки сбрасывает счётчик попыток." %}
                     </p>
 
                     {% if active_blocks %}
@@ -124,13 +124,10 @@
 
                 <!-- История блокировок -->
                 <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 mb-6">
-                    <h2 class="text-lg font-semibold mb-1">
+                    <h2 class="text-lg font-semibold mb-4">
                         <i class="ri-history-line mr-1 text-gray-500"></i>
                         {% trans "История блокировок" %}
                     </h2>
-                    <p class="text-sm text-gray-600 mb-4">
-                        {% trans "Журнал событий: когда блокировка была наложена и когда снята." %}
-                    </p>
 
                     {% if history %}
                     <div class="overflow-x-auto">

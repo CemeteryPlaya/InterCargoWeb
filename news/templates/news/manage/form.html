@@ -90,7 +90,7 @@
                 </div>
 
                 <details class="bg-white rounded-2xl border border-gray-100 shadow-sm" {% if form.title_kk.value %}open{% endif %}>
-                    <summary class="px-5 py-4 cursor-pointer select-none font-bold text-gray-900">Қазақша <span class="text-xs font-normal text-gray-400">({% trans "необязательно, фолбэк на русский" %})</span></summary>
+                    <summary class="px-5 py-4 cursor-pointer select-none font-bold text-gray-900">Қазақша <span class="text-xs font-normal text-gray-400">({% trans "необязательно — иначе покажем русский" %})</span></summary>
                     <div class="px-5 pb-5 space-y-4">
                         <label class="block text-sm text-gray-600">{% trans "Заголовок (каз)" %}
                             <div class="mt-1">{{ form.title_kk }}</div>
@@ -106,7 +106,7 @@
                 </details>
 
                 <details class="bg-white rounded-2xl border border-gray-100 shadow-sm" {% if form.title_en.value %}open{% endif %}>
-                    <summary class="px-5 py-4 cursor-pointer select-none font-bold text-gray-900">English <span class="text-xs font-normal text-gray-400">({% trans "необязательно, фолбэк на русский" %})</span></summary>
+                    <summary class="px-5 py-4 cursor-pointer select-none font-bold text-gray-900">English <span class="text-xs font-normal text-gray-400">({% trans "необязательно — иначе покажем русский" %})</span></summary>
                     <div class="px-5 pb-5 space-y-4">
                         <label class="block text-sm text-gray-600">{% trans "Заголовок (англ)" %}
                             <div class="mt-1">{{ form.title_en }}</div>
@@ -123,7 +123,6 @@
 
                 <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-4">
                     <h2 class="font-bold text-gray-900">{% trans "Публикация" %}</h2>
-                    <p class="text-xs text-gray-400">{% trans "Перед публикацией подготовьте переводы внешним сервисом и вставьте в разделы выше." %}</p>
                     <div class="flex flex-wrap items-center gap-5">
                         <label class="flex items-center gap-2 text-sm text-gray-700">
                             {{ form.is_published }} {% trans "Опубликован" %}

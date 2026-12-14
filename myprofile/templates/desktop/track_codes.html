@@ -78,10 +78,10 @@
             <div x-data="{ addModal: false, archiveMode: false, selectedIds: [], editModal: false, editTrackId: null, editDescription: '' }">
                 <!-- Кнопка -->
                 <div
-                    class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-4 bg-white p-4 rounded-2xl shadow-sm border border-gray-100 items-center">
+                    class="grid grid-cols-[auto_1fr] gap-2 mt-4 bg-white p-4 rounded-2xl shadow-sm border border-gray-100 items-center">
                     <div class="flex items-center">
                         <p class="text-gray-800 font-medium">
-                            <strong>Количество ваших трек-кодов: {{ track_codes|length }}</strong>
+                            <strong>{% trans "Всего" %}: {{ track_codes|length }}</strong>
                         </p>
                     </div>
                     <div class="flex items-center justify-end gap-2">
@@ -160,44 +160,44 @@
                 </div>
 
             <!-- Filters -->
-            <div class="flex flex-wrap gap-2 mb-4">
+            <div class="flex flex-nowrap overflow-x-auto [scrollbar-width:none] -mr-4 pr-4 md:flex-wrap md:overflow-visible md:mr-0 md:pr-0 gap-2 mb-4">
                 <button onclick="toggleFilter('')"
-                    class="px-4 py-2 rounded-lg text-sm font-medium transition-colors
+                    class="shrink-0 whitespace-nowrap px-4 py-2 rounded-lg text-sm font-medium transition-colors
                     {% if not current_filters %}bg-gray-800 text-white{% else %}bg-white text-gray-700 hover:bg-gray-100 border border-gray-300{% endif %}">
                     {% trans "Все" %}
                 </button>
                 <button onclick="toggleFilter('ready')"
-                    class="px-4 py-2 rounded-lg text-sm font-medium transition-colors
+                    class="shrink-0 whitespace-nowrap px-4 py-2 rounded-lg text-sm font-medium transition-colors
                     {% if 'ready' in current_filters %}bg-green-600 text-white{% else %}bg-white text-gray-700 hover:bg-green-50 border border-green-200{% endif %}">
                     {% trans "Доставлен на ПВЗ" %}
                 </button>
                 <button onclick="toggleFilter('user_added')"
-                    class="px-4 py-2 rounded-lg text-sm font-medium transition-colors
+                    class="shrink-0 whitespace-nowrap px-4 py-2 rounded-lg text-sm font-medium transition-colors
                     {% if 'user_added' in current_filters %}bg-red-600 text-white{% else %}bg-white text-gray-700 hover:bg-red-50 border border-red-200{% endif %}">
                     {% trans "Добавлен" %}
                 </button>
                 <button onclick="toggleFilter('warehouse_cn')"
-                    class="px-4 py-2 rounded-lg text-sm font-medium transition-colors
+                    class="shrink-0 whitespace-nowrap px-4 py-2 rounded-lg text-sm font-medium transition-colors
                     {% if 'warehouse_cn' in current_filters %}bg-orange-500 text-white{% else %}bg-white text-gray-700 hover:bg-orange-50 border border-orange-200{% endif %}">
                     {% trans "На складе (Китай)" %}
                 </button>
                 <button onclick="toggleFilter('shipped_cn')"
-                    class="px-4 py-2 rounded-lg text-sm font-medium transition-colors
+                    class="shrink-0 whitespace-nowrap px-4 py-2 rounded-lg text-sm font-medium transition-colors
                     {% if 'shipped_cn' in current_filters %}bg-yellow-500 text-white{% else %}bg-white text-gray-700 hover:bg-yellow-50 border border-yellow-200{% endif %}">
                     {% trans "Отправлен (Китай)" %}
                 </button>
                 <button onclick="toggleFilter('delivered')"
-                    class="px-4 py-2 rounded-lg text-sm font-medium transition-colors
+                    class="shrink-0 whitespace-nowrap px-4 py-2 rounded-lg text-sm font-medium transition-colors
                     {% if 'delivered' in current_filters %}bg-purple-600 text-white{% else %}bg-white text-gray-700 hover:bg-purple-50 border border-purple-200{% endif %}">
                     {% trans "На сортировке" %}
                 </button>
                 <button onclick="toggleFilter('shipping_pp')"
-                    class="px-4 py-2 rounded-lg text-sm font-medium transition-colors
+                    class="shrink-0 whitespace-nowrap px-4 py-2 rounded-lg text-sm font-medium transition-colors
                     {% if 'shipping_pp' in current_filters %}bg-gray-600 text-white{% else %}bg-white text-gray-700 hover:bg-gray-100 border border-gray-300{% endif %}">
                     {% trans "В доставке" %}
                 </button>
                 <button onclick="toggleFilter('claimed')"
-                    class="px-4 py-2 rounded-lg text-sm font-medium transition-colors
+                    class="shrink-0 whitespace-nowrap px-4 py-2 rounded-lg text-sm font-medium transition-colors
                     {% if 'claimed' in current_filters %}bg-blue-600 text-white{% else %}bg-white text-gray-700 hover:bg-blue-50 border border-blue-200{% endif %}">
                     {% trans "Выдано" %}
                 </button>
@@ -248,8 +248,12 @@
                     <p><strong>{% trans "Где отсортирован:" %}</strong> {{ code.sorting_location }}</p>
                     {% endif %}
                     <div class="relative">
+                        {% if code.description %}
                         <p class="{% if code.status != 'shipping_pp' %}pr-12{% endif %}"><strong>{% trans "Описание:" %}</strong> <span x-text="'{{ code.description }}'">{{
                                 code.description }}</span></p>
+                        {% elif code.status != 'shipping_pp' %}
+                        <p class="pr-12 text-gray-400" data-track-desc-empty>{% trans "Добавить описание" %}</p>
+                        {% endif %}
                         {% if code.status != 'shipping_pp' %}
                         <button
                             @click="editModal = true; editTrackId = {{ code.id }}; editDescription = '{{ code.description|escapejs }}'"

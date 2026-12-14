@@ -40,6 +40,15 @@ def is_enabled(code):
     return False
 
 
+def is_test(code):
+    """Провайдер работает в тестовом контуре — деньги не списываются."""
+    if code == HALYK:
+        return bool(settings.EPAY_TEST_MODE)
+    if code == FREEDOM:
+        return bool(getattr(settings, 'FREEDOM_TEST_MODE', True))
+    return False
+
+
 def any_enabled():
     return any(is_enabled(code) for code in PROVIDERS)
 
@@ -49,6 +58,24 @@ def public_codes():
     codes = [c for c in getattr(settings, 'PAYMENT_PROVIDERS', [HALYK]) if c in PROVIDERS]
     codes += [c for c in PROVIDERS if c not in codes and is_enabled(c)]
     return codes or [HALYK]
+
+
+def card_brands(code):
+    """Платёжные системы (visa, mastercard, …), которые провайдер принимает по договору."""
+    if code == HALYK:
+        return list(getattr(settings, 'EPAY_CARD_BRANDS', []))
+    if code == FREEDOM:
+        return list(getattr(settings, 'FREEDOM_CARD_BRANDS', []))
+    return []
+
+
+def public_card_brands():
+    """Логотипы карт для сайта: только системы, доступные через описанных на
+    сайте провайдеров, без повторов, в порядке первого упоминания."""
+    brands = []
+    for code in public_codes():
+        brands += [b for b in card_brands(code) if b not in brands]
+    return brands
 
 
 def enabled_providers():

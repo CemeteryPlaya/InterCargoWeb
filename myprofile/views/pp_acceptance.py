@@ -15,6 +15,7 @@ from myprofile.views.utils import bulk_get_or_create_storage_cells
 from myprofile.receipt_lifecycle import (
     accept_at_pvz, get_receipts_for_tracks, ReceiptLifecycleError,
 )
+from myprofile.views.missing_items import can_mark_missing, missing_candidates
 from register.models import UserProfile, PickupPoint
 from django.utils.translation import gettext as _
 
@@ -570,7 +571,7 @@ def attention_required_view(request):
     pickups = defaultdict(lambda: defaultdict(lambda: defaultdict(lambda: {
         'name': '', 'login': '', 'owner_id': None, 'owner_type': None,
         'added_by': '', 'added_by_set': set(), 'receipts': [], 'track_count': 0, 'total_weight': 0.0,
-        'attention_at': None,
+        'attention_at': None, 'missing_candidates': [],
     })))
 
     for receipt in receipts:
@@ -611,6 +612,13 @@ def attention_required_view(request):
             w = item.display_weight if hasattr(item, 'display_weight') else (item.weight or 0)
             client['total_weight'] += float(w or 0)
 
+        # «Посылки нет» по треку (чеки «Не принято при приёмке на ПВЗ»)
+        client['missing_candidates'].extend(
+            {'id': track.id, 'code': track.track_code, 'not_accepted': stamped,
+             'receipt_number': receipt.receipt_number}
+            for track, stamped in missing_candidates(receipt)
+        )
+
     attention_data = []
     for pickup_name, reasons in sorted(pickups.items()):
         reasons_list = []
@@ -629,6 +637,7 @@ def attention_required_view(request):
 
     return render(request, "desktop/attention_required.html", {
         'attention_data': attention_data,
+        'can_mark_missing': can_mark_missing(request.user),
     })
 
 

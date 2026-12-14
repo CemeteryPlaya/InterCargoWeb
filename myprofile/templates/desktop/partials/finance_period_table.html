@@ -1,0 +1,60 @@
+{% load i18n %}
+{# Таблица периодов финсводки. rows — строки _grouped_rows; foot — итоговая строка (опц.); period — 'day' | 'month' #}
+<div class="overflow-x-auto">
+    <table class="w-full text-sm">
+        <thead>
+            <tr class="bg-gray-50 text-gray-600 border-b">
+                <th class="px-4 py-3 text-left font-medium">{% if period == 'month' %}{% trans "Месяц" %}{% else %}{% trans "Дата" %}{% endif %}</th>
+                <th class="px-4 py-3 text-right font-medium">{% trans "Чеков" %}</th>
+                <th class="px-4 py-3 text-right font-medium">{% trans "Треков" %}</th>
+                <th class="px-4 py-3 text-right font-medium">{% trans "Треков из Китая" %}</th>
+                <th class="px-4 py-3 text-right font-medium">{% trans "Вес (кг)" %}</th>
+                <th class="px-4 py-3 text-right font-medium">{% trans "Вес из Китая (кг)" %}</th>
+                <th class="px-4 py-3 text-right font-medium">{% trans "Сумма (₸)" %}</th>
+                <th class="px-4 py-3 text-right font-medium">{% trans "Оплачено (₸)" %}</th>
+                <th class="px-4 py-3 text-right font-medium">{% trans "Не оплачено (₸)" %}</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100">
+            {% for row in rows %}
+            {% if period == 'month' %}
+            <tr class="hover:bg-gray-50 cursor-pointer"
+                onclick="window.location='{% url 'finance_summary' %}?mode=monthly&month={{ row.month|date:'Y-m' }}{% if selected_pickup %}&pickup={{ selected_pickup|urlencode|escapejs }}{% endif %}'">
+                <td class="px-4 py-3 text-gray-800 font-medium {% if row.month|date:'Y-m' == selected_month %}text-primary{% endif %}">{{ row.month|date:"F Y" }}</td>
+            {% else %}
+            <tr class="hover:bg-gray-50 cursor-pointer"
+                onclick="window.location='{% url 'finance_summary' %}?mode=daily&date={{ row.created_at|date:'Y-m-d' }}{% if selected_pickup %}&pickup={{ selected_pickup|urlencode|escapejs }}{% endif %}'">
+                <td class="px-4 py-3 text-gray-800 font-medium {% if row.created_at == selected_date %}text-primary{% endif %}">{{ row.created_at|date:"d.m.Y" }}</td>
+            {% endif %}
+                <td class="px-4 py-3 text-right text-gray-700">{{ row.total_receipts }}</td>
+                <td class="px-4 py-3 text-right text-gray-700">{{ row.total_tracks }}</td>
+                <td class="px-4 py-3 text-right text-blue-700">{{ row.cn_tracks }}</td>
+                <td class="px-4 py-3 text-right text-gray-700">{{ row.total_weight|floatformat:3 }}</td>
+                <td class="px-4 py-3 text-right text-blue-700">{{ row.cn_weight|floatformat:3 }}</td>
+                <td class="px-4 py-3 text-right text-gray-800 font-medium">{{ row.total_amount|floatformat:0 }}</td>
+                <td class="px-4 py-3 text-right text-green-600">{{ row.paid_amount|floatformat:0 }}</td>
+                <td class="px-4 py-3 text-right {% if row.unpaid_amount > 0 %}text-red-600{% else %}text-gray-400{% endif %}">{{ row.unpaid_amount|floatformat:0 }}</td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="9" class="px-4 py-8 text-center text-gray-500">{% trans "Нет данных за этот период" %}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+        {% if foot and rows %}
+        <tfoot>
+            <tr class="bg-gray-50 border-t-2 border-gray-200 font-semibold text-gray-800">
+                <td class="px-4 py-3">{% trans "Итого" %}</td>
+                <td class="px-4 py-3 text-right">{{ foot.total_receipts }}</td>
+                <td class="px-4 py-3 text-right">{{ foot.total_tracks }}</td>
+                <td class="px-4 py-3 text-right text-blue-700">{{ foot.cn_tracks }}</td>
+                <td class="px-4 py-3 text-right">{{ foot.total_weight|floatformat:3 }}</td>
+                <td class="px-4 py-3 text-right text-blue-700">{{ foot.cn_weight|floatformat:3 }}</td>
+                <td class="px-4 py-3 text-right">{{ foot.total_amount|floatformat:0 }}</td>
+                <td class="px-4 py-3 text-right text-green-600">{{ foot.paid_amount|floatformat:0 }}</td>
+                <td class="px-4 py-3 text-right text-red-600">{{ foot.unpaid_amount|floatformat:0 }}</td>
+            </tr>
+        </tfoot>
+        {% endif %}
+    </table>
+</div>

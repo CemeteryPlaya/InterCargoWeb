@@ -59,21 +59,21 @@
 
             <!-- Табы -->
             <div class="flex border-b border-gray-200 mb-6 overflow-x-auto" style="scrollbar-width: none;">
-                <button id="tab-take" class="tab-delivery-btn shrink-0 whitespace-nowrap px-4 md:px-6 py-3 font-medium text-sm border-b-2 border-primary text-primary transition-colors"
+                <button id="tab-take" class="tab-delivery-btn flex-auto md:flex-none shrink-0 whitespace-nowrap px-3 md:px-6 py-3 font-medium text-sm border-b-2 border-primary text-primary transition-colors"
                     data-tab="take">
-                    <i class="ri-truck-line"></i> {% trans "Взять в доставку" %}
+                    <i class="ri-truck-line hidden md:inline"></i> <span class="md:hidden">{% trans "Взять" %}</span><span class="hidden md:inline">{% trans "Взять в доставку" %}</span>
                 </button>
-                <button id="tab-complete" class="tab-delivery-btn shrink-0 whitespace-nowrap px-4 md:px-6 py-3 font-medium text-sm border-b-2 border-transparent text-gray-500 hover:text-gray-700 transition-colors"
+                <button id="tab-complete" class="tab-delivery-btn flex-auto md:flex-none shrink-0 whitespace-nowrap px-3 md:px-6 py-3 font-medium text-sm border-b-2 border-transparent text-gray-500 hover:text-gray-700 transition-colors"
                     data-tab="complete">
-                    <i class="ri-checkbox-circle-line"></i> {% trans "Завершить доставку" %}
+                    <i class="ri-checkbox-circle-line hidden md:inline"></i> <span class="md:hidden">{% trans "Завершить" %}</span><span class="hidden md:inline">{% trans "Завершить доставку" %}</span>
                 </button>
-                <button id="tab-issue" class="tab-delivery-btn shrink-0 whitespace-nowrap px-4 md:px-6 py-3 font-medium text-sm border-b-2 border-transparent text-gray-500 hover:text-gray-700 transition-colors"
+                <button id="tab-issue" class="tab-delivery-btn flex-auto md:flex-none shrink-0 whitespace-nowrap px-3 md:px-6 py-3 font-medium text-sm border-b-2 border-transparent text-gray-500 hover:text-gray-700 transition-colors"
                     data-tab="issue">
-                    <i class="ri-hand-coin-line"></i> {% trans "Выдача товара" %}
+                    <i class="ri-hand-coin-line hidden md:inline"></i> <span class="md:hidden">{% trans "Выдача" %}</span><span class="hidden md:inline">{% trans "Выдача товара" %}</span>
                 </button>
-                <button id="tab-history" class="tab-delivery-btn shrink-0 whitespace-nowrap px-4 md:px-6 py-3 font-medium text-sm border-b-2 border-transparent text-gray-500 hover:text-gray-700 transition-colors"
+                <button id="tab-history" class="tab-delivery-btn flex-auto md:flex-none shrink-0 whitespace-nowrap px-3 md:px-6 py-3 font-medium text-sm border-b-2 border-transparent text-gray-500 hover:text-gray-700 transition-colors"
                     data-tab="history">
-                    <i class="ri-history-line"></i> {% trans "История доставок" %}
+                    <i class="ri-history-line hidden md:inline"></i> <span class="md:hidden">{% trans "История" %}</span><span class="hidden md:inline">{% trans "История доставок" %}</span>
                 </button>
             </div>
 

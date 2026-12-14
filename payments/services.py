@@ -22,7 +22,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import timedelta
-from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
+from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.core.cache import cache
@@ -46,6 +46,13 @@ LANGUAGES = {'ru': 'rus', 'kk': 'kaz', 'en': 'eng'}
 DESCRIPTION_MAX_BYTES = 125
 # Сколько ждать операцию в банке, прежде чем считать попытку брошенной.
 ABANDONED_AFTER = timedelta(hours=1)
+# Статусы чека, в которых открыта онлайн-оплата: чек ушёл в доставку.
+ONLINE_PAYABLE_STATUSES = ('in_delivery', 'delivered_pvz', 'accepted_pvz')
+# bank_status попытки, по которой банк держит деньги клиента, но не списал их:
+# 'authorized' — Freedom Pay (pg_captured=0), 'AUTH' — Halyk ePay (двухстадийная).
+HELD_BANK_STATUSES = {'authorized', 'AUTH'}
+# Причина «Требует внимания» и примечание сторно при возврате денег банком.
+REFUND_NOTE = 'Возврат по карте'
 
 
 class EpayError(Exception):
@@ -53,6 +60,12 @@ class EpayError(Exception):
 
 
 # ── HTTP ─────────────────────────────────────────────
+
+def user_agent():
+    """User-Agent запросов к платёжным API. Стандартный «Python-urllib/3.x»
+    Cloudflare перед api.freedompay.kz отклоняет (HTTP 403, error code 1010)."""
+    return f'InterCargo/{getattr(settings, "APP_VERSION", "1")} (+https://cargointer.kz)'
+
 
 def _request_json(req):
     try:
@@ -74,6 +87,7 @@ def _post_form(url, data):
     req = urllib.request.Request(url, data=payload, method='POST', headers={
         'Content-Type': 'application/x-www-form-urlencoded',
         'Accept': 'application/json',
+        'User-Agent': user_agent(),
     })
     return _request_json(req)
 
@@ -82,6 +96,7 @@ def _get_json(url, token):
     req = urllib.request.Request(url, method='GET', headers={
         'Authorization': f'Bearer {token}',
         'Accept': 'application/json',
+        'User-Agent': user_agent(),
     })
     return _request_json(req)
 
@@ -89,26 +104,9 @@ def _get_json(url, token):
 # ── Сумма и номер заказа ─────────────────────────────
 
 def receipt_amount(receipt):
-    """Сумма к оплате по чеку — так же, как её видит клиент в «Чеках»
-    (myprofile.views.customer_paycheks): цена позиции из item_price, для старых
-    позиций без цены — вес × тариф чека."""
-    if receipt.price_per_kg > 0:
-        rate = receipt.price_per_kg
-    elif receipt.total_weight > 0:
-        rate = receipt.total_price / receipt.total_weight
-    else:
-        from myprofile.views.utils import get_global_price_per_kg, get_user_discount
-        rate = get_global_price_per_kg()
-        if receipt.owner_id:
-            rate -= get_user_discount(receipt.owner)
-    total = Decimal('0')
-    for item in receipt.items.all():
-        if item.item_price:
-            total += item.item_price
-        else:
-            weight = item.display_weight or Decimal('0')
-            total += (weight * rate).quantize(Decimal('1'), rounding=ROUND_HALF_UP)
-    return total.quantize(Decimal('0.01'))
+    """Сумма к оплате по чеку — остаток по его позициям (receipt_money.amount_due)."""
+    from myprofile.receipt_money import amount_due
+    return amount_due(receipt).quantize(Decimal('0.01'))
 
 
 def receipts_with_partner_items(receipt_ids):
@@ -128,17 +126,30 @@ def receipts_with_partner_items(receipt_ids):
 
 
 def card_payment_blocker(receipt):
-    """Причина, по которой чек нельзя оплатить картой, или None."""
+    """Причина, по которой чек нельзя оплатить картой, или None.
+
+    Онлайн-оплата открыта, только когда чек ушёл в доставку
+    (ONLINE_PAYABLE_STATUSES): в pending состав и скидки ещё меняются."""
     from django.utils.translation import gettext as _
+    from myprofile.receipt_money import receipt_total
+    paid = _('Чек %(number)s уже оплачен.') % {'number': receipt.receipt_number}
+    if receipt.status == 'claimed':
+        return _('Чек уже выдан.')
+    # is_paid без записей оплат — старая отметка (до раскладки по позициям):
+    # повторно не списываем.
     if receipt.is_paid:
-        return _('Чек %(number)s уже оплачен.') % {'number': receipt.receipt_number}
+        return paid
     if receipt.source == receipt.SOURCE_DIBUYER or receipts_with_partner_items([receipt.pk]):
         from dibuyer.access import dibuyer_is_enabled
         if not dibuyer_is_enabled():  # полный рубильник — без названия сервиса
             return _('Посылки этого чека оплачиваются отдельно — онлайн-оплата недоступна.')
         return _('В чеке есть товары партнёрского сервиса Di.Buyer — их оплачивают партнёру напрямую, поэтому онлайн-оплата этого чека недоступна.')
-    if receipt_amount(receipt) <= 0:
+    if receipt_total(receipt) <= 0:
         return _('Сумма чека не рассчитана — оплата пока недоступна.')
+    if receipt.status not in ONLINE_PAYABLE_STATUSES:
+        return _('Оплата станет доступна после отправки чека на ПВЗ.')
+    if receipt_amount(receipt) <= 0:
+        return paid
     return None
 
 
@@ -159,22 +170,33 @@ def _truncate_bytes(text, limit):
 
 # ── Создание оплаты ──────────────────────────────────
 
-def create_payment(receipt, user, payer_ip=None, provider=HALYK):
+def create_payment(receipt, user, payer_ip=None, provider=HALYK, terms_accepted_at=None):
+    """Попытка оплаты чека на его остаток. Снимок раскладки (allocation) —
+    какие позиции и на сколько покрывает платёж; по нему mark_paid пишет оплаты."""
+    from myprofile.receipt_money import item_due
     if provider == FREEDOM:
         terminal, test_mode = str(settings.FREEDOM_MERCHANT_ID), settings.FREEDOM_TEST_MODE
     else:
         terminal, test_mode = settings.EPAY_TERMINAL_ID, settings.EPAY_TEST_MODE
+    allocation = []
+    for item in receipt.items.order_by('id'):
+        due = item_due(item)
+        if due > 0:
+            allocation.append({'item_id': item.id, 'amount': str(due)})
+    amount = sum((Decimal(a['amount']) for a in allocation), Decimal('0'))
     return EpayPayment.objects.create(
         provider=provider,
         receipt=receipt,
         receipt_number=receipt.receipt_number,
         user=user,
         invoice_id=new_invoice_id(),
-        amount=receipt_amount(receipt),
+        amount=amount.quantize(Decimal('0.01')),
+        allocation=allocation,
         terminal=terminal,
         test_mode=test_mode,
         secret_hash=secrets.token_urlsafe(24),
         payer_ip=payer_ip,
+        terms_accepted_at=terms_accepted_at,
     )
 
 
@@ -303,45 +325,89 @@ def sync_payment(payment):
             return payment
         return mark_paid(payment, tx)
     if status_name in FAILED_STATUSES:
-        payment.status = EpayPayment.STATUS_FAILED
+        # «Неудачный» — только условным UPDATE в БД: копия могла устареть (платёж
+        # уже «Оплачен» параллельной сверкой/postLink) — тогда его не трогаем.
+        mark_failed(payment, bank_status=status_name)
+        return payment
     payment.bank_status = status_name
-    payment.save(update_fields=['status', 'bank_status', 'updated_at'])
+    payment.save(update_fields=['bank_status', 'updated_at'])
     return payment
 
 
+def mark_failed(payment, **values):
+    """«Новый» → «Неудачный» условно в БД: только если платёж там всё ещё «new»
+    и без оплат по позициям. Устаревшая копия (платёж уже «Оплачен» в другом
+    процессе) ничего не затирает. ``values`` — доп. поля (bank_status, reason;
+    можно выражения F/Case). Возвращает True, если перевёл; ``payment``
+    перечитывается из БД в любом случае."""
+    updated = EpayPayment.objects.filter(
+        pk=payment.pk, status=EpayPayment.STATUS_NEW, item_payments__isnull=True,
+    ).update(status=EpayPayment.STATUS_FAILED, updated_at=timezone.now(), **values)
+    payment.refresh_from_db()
+    return updated == 1
+
+
+def _allocation_items(payment):
+    """[(позиция, сумма)] по снимку раскладки платежа или None, если снимок
+    не сходится: позиции нет в БД или Σ сумм ≠ сумме платежа. Позиция могла
+    переехать в другой чек — оплата пишется туда, где она сейчас."""
+    from myprofile.models import ReceiptItem
+    try:
+        rows = [(int(a['item_id']), Decimal(str(a['amount']))) for a in payment.allocation or []]
+    except (KeyError, TypeError, ValueError, InvalidOperation):
+        return None
+    if not rows or sum((amount for _id, amount in rows), Decimal('0')) != payment.amount:
+        return None
+    items = ReceiptItem.objects.select_related('receipt').in_bulk([item_id for item_id, _a in rows])
+    if any(item_id not in items for item_id, _a in rows):
+        return None
+    return [(items[item_id], amount) for item_id, amount in rows]
+
+
 def mark_paid(payment, tx=None):
-    """Отмечает платёж и чек оплаченными. Чек отмечается, только если оплачена
-    вся его текущая сумма (иначе amount_mismatch — разбор вручную)."""
-    from myprofile.models import Receipt
+    """Отмечает платёж оплаченным и раскладывает его по позициям из снимка
+    (ReceiptItemPayment method='card'); is_paid затронутых чеков пересчитывает
+    record_payment. Снимок не сходится или позиции переплачены (двойное
+    списание) — amount_mismatch, разбор вручную. Общий путь Halyk и Freedom."""
+    from myprofile.models import ReceiptItemPayment
+    from myprofile.receipt_money import item_overpaid, record_payment
 
     tx = tx or {}
     with transaction.atomic():
         payment = EpayPayment.objects.select_for_update().get(pk=payment.pk)
-        if payment.status == EpayPayment.STATUS_PAID:
+        # Идемпотентно: повторный колбэк/сверка не раскладывает платёж второй раз,
+        # а запоздалый «успех» не возвращает возвращённый платёж в «Оплачен».
+        if payment.status in (EpayPayment.STATUS_PAID, EpayPayment.STATUS_REFUNDED):
             return payment
-        now = timezone.now()
+        if payment.item_payments.exists():
+            # Раскладка уже записана, а статус платежа не «Оплачен» (его затёрла
+            # устаревшая копия) — чиним только статус: без повторной раскладки,
+            # amount_mismatch не сбрасывается.
+            logger.warning('ePay %s: раскладка есть, статус был «%s» — восстановлен «Оплачен»',
+                           payment.invoice_id, payment.status)
+            payment.status = EpayPayment.STATUS_PAID
+            payment.paid_at = payment.paid_at or timezone.now()
+            payment.save(update_fields=['status', 'paid_at', 'updated_at'])
+            return payment
         payment.status = EpayPayment.STATUS_PAID
-        payment.paid_at = now
+        payment.paid_at = timezone.now()
         payment.bank_status = tx.get('statusName') or payment.bank_status or 'CHARGE'
         payment.bank_transaction_id = tx.get('id') or payment.bank_transaction_id
         payment.card_mask = tx.get('cardMask') or payment.card_mask
 
-        receipt = Receipt.objects.select_for_update().filter(pk=payment.receipt_id).first()
-        due = receipt_amount(receipt) if receipt else None
-        if receipt is None:
-            # Чек слит/удалён, пока клиент платил — деньги получены, разбор вручную.
+        allocations = _allocation_items(payment)
+        if allocations is None:
+            # Позицию удалили (или снимок испорчен), пока клиент платил —
+            # деньги получены, разбор вручную.
             payment.amount_mismatch = True
-            logger.error('ePay %s: оплачен чек %s, которого больше нет',
+            logger.error('ePay %s: раскладка платежа по чеку %s не сходится — оплата не разложена',
                          payment.invoice_id, payment.receipt_number)
-        elif payment.amount >= due:
-            if not receipt.is_paid:
-                receipt.is_paid = True
-                receipt.paid_at = now
-                receipt.save(update_fields=['is_paid', 'paid_at'])
         else:
-            payment.amount_mismatch = True
-            logger.error('ePay %s: оплачено %s ₸, а чек %s уже %s ₸ — чек не отмечен оплаченным',
-                         payment.invoice_id, payment.amount, payment.receipt_number, due)
+            record_payment(allocations, method=ReceiptItemPayment.METHOD_CARD, epay_payment=payment)
+            if any(item_overpaid(item) > 0 for item, _amount in allocations):
+                payment.amount_mismatch = True
+                logger.error('ePay %s: позиции чека %s оплачены повторно — нужен возврат',
+                             payment.invoice_id, payment.receipt_number)
         payment.save()
 
     if payment.user_id and not payment.amount_mismatch:
@@ -350,12 +416,44 @@ def mark_paid(payment, tx=None):
 
 
 def _set_refunded(payment, tx):
-    payment.status = EpayPayment.STATUS_REFUNDED
-    payment.bank_status = tx.get('statusName') or 'REFUND'
-    payment.save(update_fields=['status', 'bank_status', 'updated_at'])
-    # Отметку «оплачен» на чеке не снимаем автоматически: чек мог быть
-    # оплачен повторно на ПВЗ. Возвраты разбирает бухгалтер по журналу платежей.
-    logger.warning('ePay %s: возврат по чеку %s', payment.invoice_id, payment.receipt_id)
+    """Банк вернул деньги: платёж «Возвращён», его оплаты позиций — сторно.
+    Если чек уже выдан — «Требует внимания» (деньги за выданное не получены)."""
+    from myprofile.models import Receipt
+    from myprofile.receipt_money import storno_payments
+    with transaction.atomic():
+        payment.status = EpayPayment.STATUS_REFUNDED
+        payment.bank_status = tx.get('statusName') or 'REFUND'
+        payment.save(update_fields=['status', 'bank_status', 'updated_at'])
+        reversals = storno_payments(list(payment.item_payments.filter(amount__gt=0)), note=REFUND_NOTE)
+        receipt_ids = {r.item.receipt_id for r in reversals}
+        Receipt.objects.filter(pk__in=receipt_ids, status='claimed').update(
+            needs_attention=True, attention_reason=REFUND_NOTE, attention_at=timezone.now())
+    logger.warning('ePay %s: возврат по чеку %s', payment.invoice_id, payment.receipt_number)
+
+
+def settle_open_attempts(receipt):
+    """Сверяет с банком незавершённые («new») попытки оплаты чека перед новой.
+
+    Возвращает попытку, из-за которой новую начинать нельзя (защита от двойного
+    списания): банк уже списал деньги (платёж стал «Оплачен»), держит их
+    (HELD_BANK_STATUSES) или попытка всё ещё «new» и моложе ABANDONED_AFTER —
+    клиент может быть на платёжной странице; так же, если банк недоступен.
+    None — можно начинать новую попытку."""
+    young_after = timezone.now() - ABANDONED_AFTER
+    open_attempts = EpayPayment.objects.filter(
+        receipt=receipt, status=EpayPayment.STATUS_NEW).order_by('created_at')
+    blocking = None
+    for attempt in open_attempts:
+        try:
+            attempt = sync_payment(attempt)
+        except EpayError:
+            logger.exception('ePay %s: не удалось сверить попытку перед новой оплатой', attempt.invoice_id)
+        if attempt.status == EpayPayment.STATUS_PAID:
+            return attempt
+        if attempt.status == EpayPayment.STATUS_NEW and blocking is None and (
+                attempt.bank_status in HELD_BANK_STATUSES or attempt.created_at > young_after):
+            blocking = attempt
+    return blocking
 
 
 def _notify_paid(payment):
@@ -401,12 +499,16 @@ def handle_postlink(payload):
         value = payload.get(src)
         if value:
             setattr(payment, dst, str(value)[:payment._meta.get_field(dst).max_length])
+    fields = [dst for src, dst in POSTLINK_FIELDS.items() if payload.get(src)]
     try:
         payment.reason_code = int(payload.get('reasonCode'))
+        fields.append('reason_code')
     except (TypeError, ValueError):
         pass
     payment.postlink_payload = payload
-    payment.save()
+    # Только поля уведомления: копия могла устареть (платёж уже «Оплачен»
+    # параллельной сверкой) — её статус/paid_at/amount_mismatch не пишем.
+    payment.save(update_fields=[*fields, 'postlink_payload', 'updated_at'])
 
     try:
         return sync_payment(payment)
@@ -438,12 +540,19 @@ def sync_pending_payments(hours=72):
             counts['errors'] += 1
             logger.exception('ePay sync %s', payment.invoice_id)
             continue
-        if payment.status == EpayPayment.STATUS_NEW and payment.created_at < now - ABANDONED_AFTER:
+        # «authorized» (Freedom Pay, pg_captured=0) — деньги клиента заблокированы:
+        # это не брошенная оплата, сверяем дальше, пока не спишутся или не вернутся.
+        if (payment.status == EpayPayment.STATUS_NEW and payment.bank_status != 'authorized'
+                and payment.created_at < now - ABANDONED_AFTER):
             # Банк операцию так и не увидел — клиент закрыл страницу оплаты.
             # Позже пришедший postLink всё равно переведёт платёж в «Оплачен».
-            payment.status = EpayPayment.STATUS_FAILED
-            payment.reason = payment.reason or 'abandoned'
-            payment.save(update_fields=['status', 'reason', 'updated_at'])
+            # Условно в БД: платёж с раскладкой (деньги уже по позициям) или
+            # ставший «Оплачен» параллельно брошенным не помечается.
+            EpayPayment.objects.filter(
+                pk=payment.pk, status=EpayPayment.STATUS_NEW, item_payments__isnull=True,
+            ).update(status=EpayPayment.STATUS_FAILED, reason=payment.reason or 'abandoned',
+                     updated_at=timezone.now())
+            payment.refresh_from_db()
         if payment.status == EpayPayment.STATUS_PAID:
             counts['paid'] += 1
         elif payment.status == EpayPayment.STATUS_FAILED:

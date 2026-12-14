@@ -119,6 +119,7 @@ def move_tracks_to_date(owner, tracks, new_date):
     правило ПВЗ; при нарушении операция откатывается.
     """
     from myprofile.models import Receipt, ReceiptItem
+    from myprofile.receipt_money import refresh_paid_state
     from myprofile.views.utils import _recalc_receipt
 
     track_ids = {t.id for t in tracks}
@@ -143,6 +144,7 @@ def move_tracks_to_date(owner, tracks, new_date):
 
     for r in Receipt.objects.filter(pk__in=touched):
         _recalc_receipt(r, r.price_per_kg)
+        refresh_paid_state(r)  # оплаты едут с позициями — is_paid по новому составу
 
     sync_pending_receipts_safely(owner)
 
@@ -189,6 +191,7 @@ def sync_pending_receipts_for_user(user):
     4. Итоги пересчитываются, метка и ссылка на оплату — по authoritative-ПВЗ.
     """
     from myprofile.models import Receipt, ReceiptItem, ReceiptQrCode
+    from myprofile.receipt_money import refresh_paid_state
     from myprofile.views.utils import _recalc_receipt
 
     summary = SyncSummary()
@@ -262,6 +265,7 @@ def sync_pending_receipts_for_user(user):
 
     for r in Receipt.objects.filter(pk__in=touched):
         _recalc_receipt(r, r.price_per_kg)
+        refresh_paid_state(r)  # оплаты едут с позициями — is_paid по новому составу
 
     # 4. Ссылка, метка и ссылка на оплату — по authoritative-ПВЗ
     #    (после переименования ПВЗ метка обновляется до текущего названия)

@@ -33,6 +33,16 @@ class PrintDocumentsViewTests(DocumentsBase):
         resp = self.client.get(reverse('print_documents'))
         self.assertEqual(resp.status_code, 200)
 
+    def test_registry_row_shows_date_once(self):
+        """A/B: «Реестр на <дата реестра>» + «создан <дата-время>», без дубля."""
+        reg = ClientRegistry.objects.create(registry_date=self.today, pickup_points=[self.pp.id])
+        resp = self.client.get(reverse('print_documents'))
+        created = timezone.localtime(reg.created_at).strftime('%d.%m.%Y %H:%M')
+        self.assertContains(resp, 'Реестр на ' + self.today.strftime('%d.%m.%Y'))
+        self.assertContains(resp, 'создан ' + created)
+        self.assertNotContains(resp, 'Дата реестра:')
+        self.assertNotContains(resp, 'Реестр от ')
+
     def test_create_registry_redirects_to_pdf(self):
         TrackCode.objects.create(
             track_code='DOC1', status='delivered', owner=self.cli,

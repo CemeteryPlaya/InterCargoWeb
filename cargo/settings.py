@@ -60,6 +60,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'django.contrib.sitemaps',
     'django_extensions',
     'rosetta',
     'mainview',
@@ -89,7 +90,7 @@ MIDDLEWARE = [
     'analytics.middleware.PageViewMiddleware',
 ]
 
-APP_VERSION = '1.6.3.1'
+APP_VERSION = '1.6.5'
 
 ROOT_URLCONF = 'cargo.urls'
 
@@ -109,9 +110,11 @@ TEMPLATES = [
                 'mainview.context_processors.pickup_points',
                 'mainview.context_processors.app_version',
                 'mainview.context_processors.current_language',
+                'mainview.context_processors.seo',
                 'mainview.context_processors.role_management_access',
                 'mainview.context_processors.nav_access',
                 'mainview.context_processors.company_info',
+                'mainview.context_processors.holiday_theme',
                 'dibuyer.context_processors.dibuyer_enabled',
                 'support.context_processors.support_badges',
             ],
@@ -333,6 +336,10 @@ TELEGRAM_SITE_URL = os.getenv('SITE_URL')
 # БИН/ИИН, график работы, телефоны поддержки. Пустые значения не выводятся,
 # а `manage.py check` предупреждает о них (mainview/checks.py).
 _DEFAULT_ADDRESS = 'Республика Казахстан, Жамбылская обл., г. Тараз, массив Арай-2, д. 13'
+# Основной (канонический) адрес сайта без / в конце: canonical, sitemap.xml, robots.txt,
+# JSON-LD. Отдельно от SITE_URL (тот бывает ngrok/локальным для Telegram/Epay).
+CANONICAL_SITE_URL = os.getenv('CANONICAL_SITE_URL', 'https://cargointer.kz').rstrip('/')
+
 COMPANY_INFO = {
     'brand': os.getenv('COMPANY_BRAND', 'Inter Cargo'),
     'legal_name': os.getenv('COMPANY_LEGAL_NAME', 'ИП INTER Service'),
@@ -392,7 +399,7 @@ else:
     EPAY_API_URL = 'https://epay-api.homebank.kz'
 # Абсолютный адрес сайта для postLink/backLink (за Nginx request.scheme = http).
 EPAY_SITE_URL = (os.getenv('EPAY_SITE_URL') or os.getenv('SITE_URL') or '').rstrip('/')
-# Логотипы платёжных систем в футере — только те, что приняты по договору с банком.
+# Карты, принимаемые Halyk ePay по договору (логотипы в футере, если Halyk описан на сайте).
 EPAY_CARD_BRANDS = [
     b.strip() for b in os.getenv('EPAY_CARD_BRANDS', 'visa,mastercard,unionpay,amex').split(',') if b.strip()
 ]
@@ -412,13 +419,19 @@ FREEDOM_SECRET_KEY = os.getenv('FREEDOM_SECRET_KEY', '')
 FREEDOM_API_URL = (os.getenv('FREEDOM_API_URL') or 'https://api.freedompay.kz').rstrip('/')
 # Юрлицо платёжной организации из договора — выводится в оферте и политике.
 FREEDOM_LEGAL_NAME = os.getenv('FREEDOM_LEGAL_NAME', '')
+# Карты, принимаемые Freedom Pay по договору (логотипы в футере). Банк требует
+# показывать только платёжные системы, реально доступные клиенту при оплате.
+FREEDOM_CARD_BRANDS = [
+    b.strip() for b in os.getenv('FREEDOM_CARD_BRANDS', 'visa,mastercard').split(',') if b.strip()
+]
 
 # Какие эквайеры описаны на сайте (оферта, «Оплата», политика, логотипы) — в этом
 # порядке. Включённый провайдер (*_ENABLED=true) добавляется сам; список нужен,
 # чтобы описать банк на сайте ДО включения оплаты: банк проверяет сайт до выдачи
-# терминала. Значения: halyk, freedom.
+# терминала. Значения: halyk, freedom. По умолчанию — Freedom Pay: Halyk ePay
+# не подключён, а описывать на сайте недоступный клиенту сервис нельзя.
 PAYMENT_PROVIDERS = [
-    p.strip() for p in os.getenv('PAYMENT_PROVIDERS', 'halyk').split(',') if p.strip()
+    p.strip() for p in os.getenv('PAYMENT_PROVIDERS', 'freedom').split(',') if p.strip()
 ]
 
 # ─────────────────────────────────────────────────────

@@ -1,0 +1,135 @@
+{% load i18n static l10n %}
+<!DOCTYPE html>
+<html lang="{{ CURRENT_LANGUAGE|default:'ru' }}">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% trans "Оплата чека" %} — Inter Cargo</title>
+  <link rel="icon" type="image/x-icon" href="{% static 'images/favicon.ico' %}">
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="{% static 'scripts/tailwindConfig.js' %}?v={{ APP_VERSION }}"></script>
+  <script src="{% static 'scripts/core.js' %}?v={{ APP_VERSION }}"></script>
+  <script src="{% static 'scripts/menu.js' %}?v={{ APP_VERSION }}"></script>
+  <script src="{% static 'scripts/notifications.js' %}?v={{ APP_VERSION }}"></script>
+  <script src="{% static 'scripts/notifyButton.js' %}?v={{ APP_VERSION }}"></script>
+  <script src="{% static 'scripts/cdn.min.js' %}?v={{ APP_VERSION }}" defer></script>
+  <link rel="stylesheet" href="{% static 'styles/css2.css' %}?v={{ APP_VERSION }}" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Pacifico&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'styles/styles.css' %}?v={{ APP_VERSION }}" />
+  <link rel="stylesheet" href="{% static 'styles/remixicon/remixicon.css' %}?v={{ APP_VERSION }}" />
+</head>
+
+<body class="bg-gray-50 min-h-screen">
+  {% include 'shared/header.html' %}
+
+  <div class="flex min-h-screen">
+    {% include 'mobile/sidebar.html' %}
+
+    <div class="flex-1 min-w-0 px-4 md:px-8 py-6 md:py-8">
+      <!-- Мобильный хедер -->
+      <div class="md:hidden sticky top-0 z-20 bg-white border-b border-gray-200 px-4 py-3.5 -mx-4 -mt-6 mb-4 flex items-center">
+        <a href="{% url 'delivered_posts' %}" class="text-gray-600 text-xl leading-none" aria-label="{% trans 'К чекам' %}"><i class="ri-arrow-left-line"></i></a>
+        <h1 class="flex-1 text-lg font-bold text-center pr-5">{% trans "Оплата чека" %}</h1>
+      </div>
+
+      <div class="max-w-xl mx-auto">
+        <a href="{% url 'delivered_posts' %}" class="hidden md:inline-flex items-center gap-1 text-sm text-gray-500 hover:text-primary mb-4">
+          <i class="ri-arrow-left-line"></i> {% trans "К чекам" %}
+        </a>
+        <h1 class="text-2xl font-bold text-gray-900 mb-6 hidden md:block">{% trans "Оплата чека" %}</h1>
+
+        {% if messages %}
+        <div class="mb-4">
+          {% for message in messages %}
+          <div class="p-4 mb-3 rounded-lg text-sm font-medium
+                      {% if message.tags == 'success' %}bg-green-100 text-green-800
+                      {% elif message.tags == 'error' %}bg-red-100 text-red-800
+                      {% elif message.tags == 'warning' %}bg-yellow-100 text-yellow-800
+                      {% else %}bg-gray-100 text-gray-800{% endif %}">{{ message }}</div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        <!-- Что оплачиваем -->
+        <section class="bg-white border border-gray-200 rounded-2xl shadow-sm p-5">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <p class="text-sm font-bold text-gray-800">{% blocktrans with id=receipt.id %}Чек #{{ id }}{% endblocktrans %}</p>
+              <p class="text-xs text-gray-500 mt-0.5">{{ receipt.receipt_number }} · {{ receipt.created_at|date:"d.m.Y" }}</p>
+            </div>
+            {% if receipt.is_paid %}
+            <span class="text-xs font-semibold text-green-600 whitespace-nowrap"><i class="ri-checkbox-circle-line"></i> {% trans "Оплачен" %}</span>
+            {% endif %}
+          </div>
+          <dl class="mt-4 grid grid-cols-2 gap-y-1 text-sm">
+            <dt class="text-gray-500">{% trans "Посылок" %}</dt><dd class="text-right text-gray-800">{{ items_count }}</dd>
+            <dt class="text-gray-500">{% trans "Вес" %}</dt><dd class="text-right text-gray-800">{{ total_weight }} {% trans "кг" %}</dd>
+            {% if receipt.pickup_point %}<dt class="text-gray-500">{% trans "Пункт выдачи" %}</dt><dd class="text-right text-gray-800">{{ receipt.pickup_point }}</dd>{% endif %}
+          </dl>
+          <div class="mt-4 pt-4 border-t border-dashed border-gray-200 flex items-baseline justify-between">
+            <span class="text-sm text-gray-600">{% trans "К оплате" %}</span>
+            <span class="text-3xl font-bold text-gray-900 tabular-nums">{{ amount|floatformat:"0g" }} ₸</span>
+          </div>
+        </section>
+
+        {% if blocker %}
+        <div class="mt-4 p-4 rounded-lg bg-gray-100 text-sm text-gray-700">{{ blocker }}</div>
+        <a href="{% url 'delivered_posts' %}" class="mt-4 inline-block w-full text-center bg-primary text-white px-6 py-3 rounded-lg font-medium hover:bg-opacity-90 transition">{% trans "К моим чекам" %}</a>
+        {% else %}
+        <!-- Выбор провайдера -->
+        <form method="post" action="{% url 'epay_pay_receipt' receipt.id %}" class="mt-6"
+              x-data="{ provider: '{% if providers|length == 1 %}{{ providers.0.code }}{% endif %}', agreed: false, sending: false }"
+              @submit="sending = true">
+          {% csrf_token %}
+          <input type="hidden" name="amount" value="{{ amount|unlocalize }}">
+          <fieldset>
+            <legend class="text-base font-semibold text-gray-900 mb-3">{% trans "Способ оплаты" %}</legend>
+            <div class="space-y-3">
+              {% for p in providers %}
+              <label class="flex items-center gap-3 bg-white border-2 rounded-xl p-4 cursor-pointer transition hover:border-green-500"
+                     :class="provider === '{{ p.code }}' ? 'border-green-600 ring-2 ring-green-100' : 'border-gray-200'">
+                <input type="radio" name="provider" value="{{ p.code }}" x-model="provider" required
+                       class="w-4 h-4 accent-green-600" {% if providers|length == 1 %}checked{% endif %}>
+                <span class="flex-1 min-w-0">
+                  <span class="block text-sm font-semibold text-gray-900">{{ p.name }}</span>
+                  <span class="block text-xs text-gray-500">{% blocktrans with bank=p.bank %}Банковская карта · {{ bank }}{% endblocktrans %}</span>
+                  {% if p.test %}<span class="inline-block mt-1 text-[11px] font-medium text-orange-600">{% trans "Тестовый режим: деньги не списываются" %}</span>{% endif %}
+                </span>
+                <i class="ri-bank-card-line text-2xl text-gray-400"></i>
+              </label>
+              {% endfor %}
+            </div>
+          </fieldset>
+
+          <!-- Согласие с офертой и условиями возврата: обязательно, не отмечено заранее (требование эквайера) -->
+          <label class="mt-5 flex items-start gap-3 text-sm text-gray-700 cursor-pointer">
+            <input type="checkbox" name="accept_terms" value="1" x-model="agreed" required
+                   class="mt-0.5 w-4 h-4 shrink-0 accent-green-600">
+            <span>{% url 'info_page' 'offer' as offer_url %}{% url 'info_page' 'returns' as returns_url %}{% blocktrans trimmed %}Я ознакомлен(-а) и согласен(-на) с <a href="{{ offer_url }}" target="_blank" rel="noopener" class="underline text-primary">публичной офертой</a> и <a href="{{ returns_url }}" target="_blank" rel="noopener" class="underline text-primary">условиями возврата денежных средств</a>{% endblocktrans %}</span>
+          </label>
+
+          <button type="submit" :disabled="!provider || !agreed || sending"
+                  class="mt-6 w-full inline-flex items-center justify-center gap-2 bg-green-600 text-white px-6 py-3.5 rounded-lg text-base font-semibold hover:bg-green-700 transition disabled:opacity-50 disabled:cursor-not-allowed">
+            <i class="ri-lock-line"></i>
+            <span x-show="!sending">{% blocktrans with amount=amount|floatformat:"0g" %}Оплатить {{ amount }} ₸{% endblocktrans %}</span>
+            <span x-show="sending" x-cloak>{% trans "Переходим к оплате…" %}</span>
+          </button>
+          <p class="text-xs text-gray-500 text-center mt-3">
+            {% trans "Данные карты вводятся на защищённой странице выбранного сервиса — сайт Inter Cargo их не видит и не хранит." %}
+          </p>
+        </form>
+
+        <div class="flex flex-wrap items-center justify-center gap-1.5 mt-5">
+          {% include 'shared/_payment_logos.html' with logo_height='20px' %}
+        </div>
+        <p class="text-xs text-gray-500 text-center mt-2">
+          {% url 'info_page' 'payment' as payment_url %}{% blocktrans trimmed %}Без комиссии. <a href="{{ payment_url }}" class="underline">Условия оплаты и безопасность</a>{% endblocktrans %}
+        </p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</body>
+
+</html>

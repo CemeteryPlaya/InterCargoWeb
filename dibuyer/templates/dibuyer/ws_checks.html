@@ -2,6 +2,7 @@
 {% load i18n %}
 {% block title %}Di.Buyer — {% trans "Проверки" %}{% endblock %}
 {% block body_class %}ws{% endblock %}
+{% block ws_link %}{% endblock %}
 
 {% block content %}
   {% include 'dibuyer/_ws_tabs.html' %}
@@ -17,8 +18,8 @@
         <h3>{{ c.title }}</h3>
         {% if c.rows %}<span class="ws-count">{{ c.rows|length }}</span>{% else %}<span class="ws-ok req-meta">{% trans "ок" %}</span>{% endif %}
       </div>
-      <p class="ws-hint" style="margin:6px 0 0">{{ c.hint }}</p>
       {% if c.rows %}
+        <p class="ws-hint" style="margin:6px 0 0">{{ c.hint }}</p>
         <ul class="ws-list">
           {% for r in c.rows|slice:":50" %}
             <li>{% if r.order_id and dibuyer_is_staff %}<a href="{% url 'dibuyer_manage_detail' r.order_id %}">{{ r.text }}</a>{% else %}{{ r.text }}{% endif %}</li>

@@ -1,0 +1,2 @@
+{% load static i18n %}
+{% if HOLIDAY %}{{ HOLIDAY.decor|json_script:"holiday-theme" }}<script defer src="{% static 'scripts/holiday.js' %}?v={{ APP_VERSION }}"></script>{% endif %}

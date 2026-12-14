@@ -229,6 +229,45 @@ class InventoryLegacyTests(InventoryBase):
         self.assertTrue(track.is_accepted_pp)
         self.assertEqual(track.delivery_pickup, self.pp)
 
+    def test_legacy_receipt_items_have_real_prices(self):
+        resp = self._add(client_id=self.cli.id, track_count=3,
+                         total_weight='3.000', total_price='10000')
+        self.assertEqual(resp.status_code, 200)
+        receipt = Receipt.objects.get(receipt_number=resp.json()['row']['receipt_number'])
+        items = list(receipt.items.all())
+        self.assertEqual(sum(i.item_price for i in items), Decimal('10000'))
+        for i in items:
+            self.assertEqual(i.item_rate, Decimal('3333.33'))
+        self.assertEqual(receipt.price_per_kg, Decimal('3333.33'))
+        self.assertEqual(receipt.total_price, Decimal('10000'))
+
+    def test_legacy_receipt_weight_change_keeps_price_consistent(self):
+        from myprofile.receipt_money import round_tenge
+        resp = self._add(client_id=self.cli.id, track_count=3,
+                         total_weight='3.000', total_price='10000')
+        receipt = Receipt.objects.get(receipt_number=resp.json()['row']['receipt_number'])
+        item = receipt.items.first()
+        track = item.track_code
+        track.weight = Decimal('2.000')
+        track.save()
+        item.refresh_from_db()
+        receipt.refresh_from_db()
+        self.assertEqual(item.item_price, round_tenge(Decimal('2.000') * item.item_rate))
+        self.assertEqual(receipt.total_price,
+                         sum(i.item_price for i in receipt.items.all()))
+        self.assertGreater(receipt.total_price, 0)
+
+    def test_legacy_zero_price_allowed(self):
+        resp = self._add(client_id=self.cli.id, track_count=2,
+                         total_weight='2.000', total_price='0')
+        self.assertEqual(resp.status_code, 200)
+        receipt = Receipt.objects.get(receipt_number=resp.json()['row']['receipt_number'])
+        for i in receipt.items.all():
+            self.assertEqual(i.item_price, 0)
+            self.assertEqual(i.item_rate, 0)
+        self.assertEqual(receipt.price_per_kg, 0)
+        self.assertEqual(receipt.total_price, 0)
+
     def test_legacy_numbering_continues(self):
         TrackCode.objects.create(track_code='INVCLI-5', status='ready', owner=self.cli)
         resp = self._add(client_id=self.cli.id, track_count=1,
@@ -502,3 +541,41 @@ class InventoryCancelTests(InventoryBase):
         TrackCode.objects.create(track_code='KEEP-EXTRA', status='ready', owner=keeper)
         self.c.post(reverse('inventory_session_cancel'), {'session_id': self.session.id})
         self.assertTrue(User.objects.filter(username='keeper').exists())
+
+    def test_cancel_with_paid_legacy_receipt_stornos_instead_of_delete(self):
+        """spec §6a: откат инвентаризации — сторно, а не удаление. Legacy-чек с
+        оплатами (выдан за время сессии) не удаляется (PROTECT → не 500)."""
+        from django.contrib.messages import get_messages
+        from myprofile.models import ReceiptItemPayment
+        from myprofile.receipt_money import paid_total, settle_receipt
+        resp = self.c.post(reverse('inventory_add_legacy'), json.dumps({
+            'session_id': self.session.id,
+            'new_client': {'username': 'payer', 'phone': '1'},
+            'track_count': 2, 'total_weight': '2.000', 'total_price': '2000',
+        }), content_type='application/json')
+        number = resp.json()['row']['receipt_number']
+        paid_receipt = Receipt.objects.get(receipt_number=number)
+        settle_receipt(paid_receipt, method=ReceiptItemPayment.METHOD_ON_ISSUE, actor=self.driver)
+        other = self.c.post(reverse('inventory_add_legacy'), json.dumps({
+            'session_id': self.session.id,
+            'new_client': {'username': 'unpaid', 'phone': '2'},
+            'track_count': 1, 'total_weight': '1.000', 'total_price': '1000',
+        }), content_type='application/json').json()['row']['receipt_number']
+
+        resp = self.c.post(reverse('inventory_session_cancel'), {'session_id': self.session.id})
+
+        self.assertEqual(resp.status_code, 302)
+        paid_receipt.refresh_from_db()
+        self.assertEqual(paid_total(paid_receipt), Decimal('0'))
+        self.assertFalse(paid_receipt.is_paid)
+        storno = ReceiptItemPayment.objects.filter(amount__lt=0)
+        self.assertEqual(storno.count(), 2)
+        self.assertTrue(all(p.note == 'Отмена инвентаризации' for p in storno))
+        self.assertTrue(User.objects.filter(username='payer').exists())
+        # Чек без оплат по-прежнему удаляется
+        self.assertFalse(Receipt.objects.filter(receipt_number=other).exists())
+        self.assertFalse(User.objects.filter(username='unpaid').exists())
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, 'cancelled')
+        msgs = ' '.join(str(m) for m in get_messages(resp.wsgi_request))
+        self.assertIn(number, msgs)

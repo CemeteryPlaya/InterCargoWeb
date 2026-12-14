@@ -44,10 +44,14 @@ class EpayTestBase(TestCase):
                                    item_price=Decimal('3000'), item_rate=Decimal('2000'))
         ReceiptItem.objects.create(receipt=self.receipt, track_code_str='YT2', weight=Decimal('1.000'),
                                    item_price=Decimal('2000'), item_rate=Decimal('2000'))
+        # Онлайн-оплата открыта, только когда чек ушёл в доставку; статус — через
+        # queryset, без побочных эффектов жизненного цикла.
+        Receipt.objects.filter(pk=self.receipt.pk).update(status='in_delivery')
+        self.receipt.refresh_from_db()
 
     def start_payment(self):
         with mock.patch.object(services, '_post_form', return_value=TOKEN) as post:
-            resp = self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]))
+            resp = self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]), {'accept_terms': '1'})
         return resp, post
 
     def postlink(self, payment, status_name, bank_amount=None, **extra):
@@ -67,8 +71,17 @@ class EpayTestBase(TestCase):
 class PayReceiptTest(EpayTestBase):
     @override_settings(EPAY_ENABLED=False)
     def test_disabled_returns_404(self):
-        resp = self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]))
+        resp = self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]), {'accept_terms': '1'})
         self.assertEqual(resp.status_code, 404)
+        self.assertFalse(EpayPayment.objects.exists())
+
+    def test_without_terms_consent_payment_not_started(self):
+        for data in ({}, {'provider': 'halyk'}, {'provider': 'halyk', 'accept_terms': ''}):
+            with mock.patch.object(services, '_post_form', return_value=TOKEN) as post:
+                resp = self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]), data)
+            self.assertRedirects(resp, reverse('payment_choose', args=[self.receipt.pk]),
+                                 fetch_redirect_response=False)
+            post.assert_not_called()
         self.assertFalse(EpayPayment.objects.exists())
 
     def test_creates_payment_with_receipt_amount_and_renders_widget(self):
@@ -78,6 +91,7 @@ class PayReceiptTest(EpayTestBase):
         self.assertEqual(payment.amount, Decimal('5000.00'))
         self.assertEqual(payment.terminal, TERMINAL)
         self.assertRegex(payment.invoice_id, r'^\d{6,15}$')
+        self.assertIsNotNone(payment.terms_accepted_at)  # согласие с офертой зафиксировано
         sent = post.call_args.args[1]
         self.assertEqual(sent['invoiceID'], payment.invoice_id)
         self.assertEqual(sent['amount'], '5000')
@@ -97,13 +111,13 @@ class PayReceiptTest(EpayTestBase):
         self.receipt.is_paid = True
         self.receipt.save(update_fields=['is_paid'])
         resp, post = self.start_payment()
-        self.assertRedirects(resp, reverse('delivered_posts'), fetch_redirect_response=False)
+        self.assertRedirects(resp, reverse('payment_choose', args=[self.receipt.pk]), fetch_redirect_response=False)
         post.assert_not_called()
 
     def test_bank_unavailable_shows_error(self):
         with mock.patch.object(services, '_post_form', side_effect=services.EpayError('down')):
-            resp = self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]))
-        self.assertRedirects(resp, reverse('delivered_posts'), fetch_redirect_response=False)
+            resp = self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]), {'accept_terms': '1'})
+        self.assertRedirects(resp, reverse('payment_choose', args=[self.receipt.pk]), fetch_redirect_response=False)
         self.assertEqual(EpayPayment.objects.get().status, EpayPayment.STATUS_FAILED)
 
     def test_partner_dibuyer_receipt_not_payable_by_card(self):
@@ -117,19 +131,108 @@ class PayReceiptTest(EpayTestBase):
         ReceiptItem.objects.create(receipt=self.receipt, track_code=track, weight=Decimal('1'),
                                    item_price=Decimal('1000'))
         resp, post = self.start_payment()
-        self.assertRedirects(resp, reverse('delivered_posts'), fetch_redirect_response=False)
+        self.assertRedirects(resp, reverse('payment_choose', args=[self.receipt.pk]), fetch_redirect_response=False)
         post.assert_not_called()
         self.assertFalse(EpayPayment.objects.exists())
         page = self.client.get(reverse('delivered_posts'))
-        self.assertNotContains(page, reverse('epay_pay_receipt', args=[self.receipt.pk]))
+        self.assertNotContains(page, reverse('payment_choose', args=[self.receipt.pk]))
         self.assertContains(page, 'Di.Buyer')
 
-    def test_receipts_page_has_no_pay_button_in_pre_production(self):
-        """Ветка pre-production: форма онлайн-оплаты в «Чеках» закомментирована —
-        кнопки нет даже при EPAY_ENABLED=true. После подключения эквайринга вернуть
-        проверку «кнопка есть только при включённом флаге»."""
+    def test_receipts_page_links_to_payment_page(self):
         resp = self.client.get(reverse('delivered_posts'))
-        self.assertNotContains(resp, reverse('epay_pay_receipt', args=[self.receipt.pk]))
+        self.assertContains(resp, reverse('payment_choose', args=[self.receipt.pk]))
+
+    @override_settings(EPAY_ENABLED=False, FREEDOM_ENABLED=False)
+    def test_no_pay_button_when_acquiring_disabled(self):
+        resp = self.client.get(reverse('delivered_posts'))
+        self.assertNotContains(resp, reverse('payment_choose', args=[self.receipt.pk]))
+
+    def test_paid_receipt_has_no_pay_button(self):
+        Receipt.objects.filter(pk=self.receipt.pk).update(is_paid=True)
+        resp = self.client.get(reverse('delivered_posts'))
+        self.assertNotContains(resp, reverse('payment_choose', args=[self.receipt.pk]))
+
+
+class ChooseProviderPageTest(EpayTestBase):
+    """Страница оплаты: сумма чека и выбор провайдера."""
+
+    def url(self):
+        return reverse('payment_choose', args=[self.receipt.pk])
+
+    def test_shows_amount_and_enabled_provider(self):
+        resp = self.client.get(self.url())
+        self.assertContains(resp, '5000')
+        self.assertContains(resp, 'name="amount" value="5000.00"')
+        self.assertContains(resp, 'Halyk ePay')
+        self.assertNotContains(resp, 'value="freedom"')
+        self.assertContains(resp, reverse('epay_pay_receipt', args=[self.receipt.pk]))
+
+    def test_admin_shows_terms_consent(self):
+        from django.contrib.auth import get_user_model
+        from django.utils import timezone
+        admin_user = get_user_model().objects.create_superuser('root_terms', 'r@example.com', 'x')
+        self.client.force_login(admin_user)
+        EpayPayment.objects.create(invoice_id='111111', amount=Decimal('10'), terminal='t', secret_hash='h',
+                                   terms_accepted_at=timezone.now())
+        EpayPayment.objects.create(invoice_id='222222', amount=Decimal('10'), terminal='t', secret_hash='h')
+        url = reverse('admin:payments_epaypayment_changelist')
+        resp = self.client.get(url, {'terms': 'yes'})
+        self.assertContains(resp, '111111')
+        self.assertNotContains(resp, '222222')
+        resp = self.client.get(url, {'terms': 'no'})
+        self.assertContains(resp, '222222')
+        self.assertNotContains(resp, '111111')
+
+    def test_terms_consent_checkbox_required_and_not_prechecked(self):
+        import re
+        resp = self.client.get(self.url())
+        tag = re.search(r'<input[^>]*name="accept_terms"[^>]*>', resp.content.decode())
+        self.assertIsNotNone(tag)
+        self.assertIn('required', tag.group(0))
+        self.assertNotIn('checked', tag.group(0))
+        self.assertContains(resp, reverse('info_page', args=['offer']))
+        self.assertContains(resp, reverse('info_page', args=['returns']))
+
+    @override_settings(FREEDOM_ENABLED=True, FREEDOM_MERCHANT_ID='1', FREEDOM_SECRET_KEY='s')
+    def test_lists_all_enabled_providers(self):
+        resp = self.client.get(self.url())
+        self.assertContains(resp, 'value="halyk"')
+        self.assertContains(resp, 'value="freedom"')
+
+    @override_settings(EPAY_ENABLED=False)
+    def test_404_when_no_provider_enabled(self):
+        self.assertEqual(self.client.get(self.url()).status_code, 404)
+
+    def test_foreign_receipt_404(self):
+        other = User.objects.create_user('OTHER0001', password='pw')
+        Receipt.objects.filter(pk=self.receipt.pk).update(owner=other)
+        self.assertEqual(self.client.get(self.url()).status_code, 404)
+
+    def test_login_required(self):
+        self.client.logout()
+        self.assertEqual(self.client.get(self.url()).status_code, 302)
+
+    def test_paid_receipt_shows_reason_without_form(self):
+        Receipt.objects.filter(pk=self.receipt.pk).update(is_paid=True)
+        resp = self.client.get(self.url())
+        self.assertContains(resp, 'уже оплачен')
+        self.assertNotContains(resp, 'name="provider"')
+
+    def test_amount_changed_since_page_opened(self):
+        """Чек дополнили, пока страница оплаты была открыта: платёж не создаётся."""
+        with mock.patch.object(services, '_post_form', return_value=TOKEN) as post:
+            resp = self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]),
+                                    {'accept_terms': '1', 'provider': 'halyk', 'amount': '3000.00'})
+        self.assertRedirects(resp, self.url(), fetch_redirect_response=False)
+        post.assert_not_called()
+        self.assertFalse(EpayPayment.objects.exists())
+
+    def test_shown_amount_matches(self):
+        with mock.patch.object(services, '_post_form', return_value=TOKEN):
+            resp = self.client.post(reverse('epay_pay_receipt', args=[self.receipt.pk]),
+                                    {'accept_terms': '1', 'provider': 'halyk', 'amount': '5000.00'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(EpayPayment.objects.get().amount, Decimal('5000.00'))
 
 
 class PostlinkTest(EpayTestBase):
@@ -186,15 +289,19 @@ class PostlinkTest(EpayTestBase):
         resp = self.client.post(reverse('epay_postlink'), data='not json', content_type='application/json')
         self.assertEqual(resp.status_code, 400)
 
-    def test_receipt_grew_after_payment_flagged(self):
+    def test_receipt_grew_after_payment_leaves_new_item_due(self):
+        """Платёж покрывает позиции из снимка; добавленная позже — остаётся к оплате."""
+        from myprofile.receipt_money import amount_due
         ReceiptItem.objects.create(receipt=self.receipt, track_code_str='YT3', weight=Decimal('1'),
                                    item_price=Decimal('2000'))
         self.postlink(self.payment, 'CHARGE')
         self.payment.refresh_from_db()
         self.receipt.refresh_from_db()
         self.assertEqual(self.payment.status, EpayPayment.STATUS_PAID)
-        self.assertTrue(self.payment.amount_mismatch)
+        self.assertFalse(self.payment.amount_mismatch)
+        self.assertEqual(self.payment.item_payments.count(), 2)
         self.assertFalse(self.receipt.is_paid)
+        self.assertEqual(amount_due(self.receipt), Decimal('2000'))
 
     def test_receipt_deleted_during_payment_keeps_log(self):
         """Слияние pending-чеков удаляет пустой чек — оплата не должна это блокировать."""

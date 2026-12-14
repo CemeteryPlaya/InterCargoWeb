@@ -15,7 +15,7 @@ function switchTab(tab) {
         loginTab.classList.add('text-gray-700', 'hover:text-primary');
         registerForm.classList.remove('hidden');
         loginForm.classList.add('hidden');
-        sectionTitle.textContent = _i18n.regTitle || 'РЕГИСТРАЦИЯ';
+        if (sectionTitle) sectionTitle.textContent = _i18n.regTitle || 'РЕГИСТРАЦИЯ';
         sectionHeading.textContent = _i18n.regHeading || 'Регистрация нового клиента';
         sectionDescription.textContent = _i18n.regDesc || 'Заполните форму ниже, чтобы зарегистрироваться в нашей системе и начать пользоваться услугами доставки из Китая';
     } else {
@@ -25,7 +25,7 @@ function switchTab(tab) {
         registerTab.classList.add('text-gray-700', 'hover:text-primary');
         loginForm.classList.remove('hidden');
         registerForm.classList.add('hidden');
-        sectionTitle.textContent = _i18n.loginTitle || 'АВТОРИЗАЦИЯ';
+        if (sectionTitle) sectionTitle.textContent = _i18n.loginTitle || 'АВТОРИЗАЦИЯ';
         sectionHeading.textContent = _i18n.loginHeading || 'Вход клиента';
         sectionDescription.textContent = _i18n.loginDesc || 'Заполните форму ниже, чтобы войти в свой аккаунт в нашей системе и начать пользоваться услугами доставки из Китая';
     }

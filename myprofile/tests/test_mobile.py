@@ -30,6 +30,10 @@ class MobileParcelsTests(TestCase):
         self.assertEqual(cats['user_added'], 1)
         self.assertEqual(cats['ready'], 1)
 
+    def test_add_banner_has_no_subtitle(self):
+        resp = self.client.get(reverse('mobile_parcels'))
+        self.assertNotContains(resp, 'Отследить новую посылку')
+
     def test_archive_ajax(self):
         t = TrackCode.objects.create(track_code='AR', status='user_added', owner=self.user)
         resp = self.client.post(reverse('mobile_archive_track'), {'track_id': t.id})
@@ -156,6 +160,19 @@ class MobileQrTests(TestCase):
         resp = self.client.get(reverse('mobile_qr'))
         self.assertEqual(resp.status_code, 200)
 
+    def test_quick_issue_button_label(self):
+        from myprofile.models import ReceiptItem
+        track = TrackCode.objects.create(track_code='RDY1', status='ready', owner=self.user)
+        receipt = Receipt.objects.create(
+            owner=self.user, total_weight=1, total_price=1000, price_per_kg=1000,
+        )
+        ReceiptItem.objects.create(receipt=receipt, track_code=track)
+        resp = self.client.get(reverse('mobile_qr'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'quickIssueBtn')
+        self.assertContains(resp, 'Получить посылки')
+        self.assertNotContains(resp, 'Сформировать пакет')
+
     def test_view_with_active_package(self):
         pkg = ExtraditionPackage.objects.create(user=self.user, is_issued=False)
         receipt = Receipt.objects.create(
@@ -164,3 +181,42 @@ class MobileQrTests(TestCase):
         pkg.receipts.add(receipt)
         resp = self.client.get(reverse('mobile_qr'))
         self.assertEqual(resp.status_code, 200)
+
+    def test_active_package_shows_amount_due(self):
+        """Пакет выдачи: «К оплате» за вычетом оплаченного картой."""
+        from decimal import Decimal
+        from myprofile.models import ReceiptItem, ReceiptItemPayment
+        from myprofile.receipt_money import record_payment
+        pkg = ExtraditionPackage.objects.create(user=self.user, is_issued=False)
+        receipt = Receipt.objects.create(owner=self.user, price_per_kg=1000)
+        items = [ReceiptItem.objects.create(
+            receipt=receipt,
+            track_code=TrackCode.objects.create(track_code=code, status='ready', owner=self.user),
+            item_rate=Decimal('1000'), item_price=Decimal('1500')) for code in ('MQD1', 'MQD2')]
+        record_payment([(items[0], Decimal('1500'))], method=ReceiptItemPayment.METHOD_CARD)
+        pkg.receipts.add(receipt)
+
+        resp = self.client.get(reverse('mobile_qr'))
+
+        self.assertEqual(resp.context['active_package']['package_due'], 1500)
+        self.assertContains(resp, 'К оплате:')
+
+    def test_ready_receipt_marks_items_paid_earlier(self):
+        """spec §5.5: у позиции с оплатой — «Оплачено ранее X» / «Оплачено»."""
+        from decimal import Decimal
+        from myprofile.models import ReceiptItem, ReceiptItemPayment
+        from myprofile.receipt_money import record_payment
+        receipt = Receipt.objects.create(owner=self.user, price_per_kg=1000)
+        full, part, _none = [ReceiptItem.objects.create(
+            receipt=receipt,
+            track_code=TrackCode.objects.create(track_code=code, status='ready', owner=self.user),
+            item_rate=Decimal('1000'), item_price=Decimal('1500')) for code in ('MQP1', 'MQP2', 'MQP3')]
+        card = ReceiptItemPayment.METHOD_CARD
+        record_payment([(full, Decimal('1500')), (part, Decimal('400'))], method=card)
+
+        resp = self.client.get(reverse('mobile_qr'))
+
+        html = resp.content.decode()
+        self.assertIn('Оплачено ранее 400 тг', html)
+        self.assertEqual(html.count('Оплачено ранее'), 1)
+        self.assertIn('<span class="text-green-700">Оплачено</span>', html)

@@ -1,5 +1,6 @@
 import json
 import logging
+from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.contrib import messages
@@ -7,6 +8,7 @@ from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.translation import get_language, gettext as _
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
@@ -37,6 +39,35 @@ def _client_ip(request):
     return ip or None
 
 
+@login_required
+def choose_provider(request, receipt_id):
+    """Страница оплаты чека: сумма к оплате и выбор провайдера (Halyk ePay,
+    Freedom Pay, …). Форма уходит в `pay_receipt`."""
+    _require_enabled()
+    receipt = get_object_or_404(Receipt, pk=receipt_id, owner=request.user)
+    items = list(receipt.items.all())
+    return render(request, 'payments/choose.html', {
+        'receipt': receipt,
+        'amount': services.receipt_amount(receipt),
+        'blocker': services.card_payment_blocker(receipt),
+        'providers': [dict(p, test=providers.is_test(p['code'])) for p in providers.enabled_providers()],
+        'items_count': len(items),
+        'total_weight': sum((item.display_weight or Decimal('0') for item in items), Decimal('0')),
+    })
+
+
+def _amount_changed(request, receipt):
+    """Сумма, которую клиент видел на странице оплаты, разошлась с текущей
+    суммой чека (чек дополнили, пока страница была открыта)."""
+    shown = request.POST.get('amount')
+    if not shown:
+        return False
+    try:
+        return Decimal(shown).quantize(Decimal('0.01')) != services.receipt_amount(receipt)
+    except (InvalidOperation, ValueError):
+        return True
+
+
 def _chosen_provider(request):
     """Провайдер из формы (`provider`); единственный включённый — по умолчанию."""
     enabled = [p['code'] for p in providers.enabled_providers()]
@@ -53,19 +84,38 @@ def pay_receipt(request, receipt_id):
     (Halyk ePay или Freedom Pay)."""
     _require_enabled()
     receipt = get_object_or_404(Receipt, pk=receipt_id, owner=request.user)
+    back = redirect('payment_choose', receipt.pk)
     provider = _chosen_provider(request)
     if provider is None:
         messages.error(request, _('Выберите, через какой сервис оплатить картой.'))
-        return redirect('delivered_posts')
+        return back
+    # Требование эквайера: оплата только с явным согласием (галочка не отмечена заранее).
+    if request.POST.get('accept_terms') != '1':
+        messages.error(request, _('Чтобы оплатить, подтвердите согласие с публичной офертой '
+                                  'и условиями возврата денежных средств.'))
+        return back
+    terms_accepted_at = timezone.now()
     blocker = services.card_payment_blocker(receipt)
     if blocker:
         messages.info(request, blocker)
-        return redirect('delivered_posts')
+        return back
+    if _amount_changed(request, receipt):
+        messages.warning(request, _('Сумма чека изменилась — проверьте новую сумму и оплатите ещё раз.'))
+        return back
+    # Прошлая попытка могла уже списать или заблокировать деньги — вторую не начинаем.
+    existing = services.settle_open_attempts(receipt)
+    if existing is not None:
+        if existing.status == EpayPayment.STATUS_PAID:
+            messages.info(request, _('Чек уже оплачен.'))
+        else:
+            messages.info(request, _('Предыдущая оплата ещё обрабатывается банком.'))
+        return back
 
     if provider == providers.FREEDOM:
-        return _pay_freedom(request, receipt)
+        return _pay_freedom(request, receipt, terms_accepted_at)
 
-    payment = services.create_payment(receipt, request.user, payer_ip=_client_ip(request))
+    payment = services.create_payment(receipt, request.user, payer_ip=_client_ip(request),
+                                      terms_accepted_at=terms_accepted_at)
     post_link = _absolute(request, 'epay_postlink')
     failure_post_link = _absolute(request, 'epay_failure_postlink')
     try:
@@ -76,7 +126,7 @@ def pay_receipt(request, receipt_id):
         payment.reason = 'token error'
         payment.save(update_fields=['status', 'reason', 'updated_at'])
         messages.error(request, _('Платёжный сервис банка временно недоступен. Попробуйте позже.'))
-        return redirect('delivered_posts')
+        return redirect('payment_choose', receipt.pk)
 
     return_url = _absolute(request, 'epay_payment_return', payment.pk)
     payment_object = services.build_payment_object(
@@ -95,10 +145,10 @@ def pay_receipt(request, receipt_id):
     })
 
 
-def _pay_freedom(request, receipt):
+def _pay_freedom(request, receipt, terms_accepted_at):
     """Freedom Pay: регистрируем платёж и уводим клиента на платёжную страницу."""
     payment = services.create_payment(receipt, request.user, payer_ip=_client_ip(request),
-                                      provider=providers.FREEDOM)
+                                      provider=providers.FREEDOM, terms_accepted_at=terms_accepted_at)
     return_url = _absolute(request, 'epay_payment_return', payment.pk)
     try:
         payment_url = freedom.init_payment(
@@ -114,7 +164,7 @@ def _pay_freedom(request, receipt):
         payment.reason = 'init error'
         payment.save(update_fields=['status', 'reason', 'updated_at'])
         messages.error(request, _('Платёжный сервис банка временно недоступен. Попробуйте позже.'))
-        return redirect('delivered_posts')
+        return redirect('payment_choose', receipt.pk)
     return redirect(payment_url)
 
 

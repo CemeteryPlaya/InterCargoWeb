@@ -3,11 +3,10 @@
 {% block title %}Di.Buyer — {% trans "Заявки" %}{% endblock %}
 
 {% block body_class %}ws{% endblock %}
+{% block ws_link %}{% endblock %}
 {% block content %}
   {% include 'dibuyer/_ws_tabs.html' with ws_tab='orders' %}
-  <div class="eyebrow">{% trans "Входящие заявки" %}</div>
-
-  <div class="card" style="display:flex;gap:8px;flex-wrap:wrap">
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:16px 0">
     <a class="chip {% if not status_filter %}chip-purchased{% else %}chip-new{% endif %}" href="{% url 'dibuyer_manage' %}">{% trans "Все" %}</a>
     {% for key, label in status_choices %}
       <a class="chip {% if status_filter == key %}chip-purchased{% else %}chip-{{ key }}{% endif %}" href="{% url 'dibuyer_manage' %}?status={{ key }}">{{ label }}</a>

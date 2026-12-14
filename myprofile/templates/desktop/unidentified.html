@@ -16,6 +16,17 @@
     <link rel="stylesheet" href="{% static 'styles/css2.css' %}?v={{ APP_VERSION }}" />
     <link rel="stylesheet" href="{% static 'styles/styles.css' %}?v={{ APP_VERSION }}" />
     <link rel="stylesheet" href="{% static 'styles/remixicon/remixicon.css' %}?v={{ APP_VERSION }}" />
+    <style>
+        /* Телефон: каждая посылка — карточка (трек-код, клиент, вес, место, дата, кнопки друг под другом) */
+        @media (max-width: 767px) {
+            main section table thead { display: none; }
+            main section table, main section table tbody, main section table tr, main section table td { display: block; width: 100%; }
+            main section table tr { padding: 10px 0; }
+            main section table td { padding: 3px 16px !important; text-align: left !important; }
+            main section table td:empty { display: none; }
+            main section table td > div { justify-content: flex-start !important; }
+        }
+    </style>
 </head>
 <body class="bg-gray-50 min-h-screen">
     {% include 'shared/header.html' %}
@@ -26,9 +37,8 @@
             <div class="md:hidden sticky top-0 z-20 bg-white border-b border-gray-200 px-4 py-3.5 -mx-4 -mt-6 mb-4">
                 <h1 class="text-lg font-bold text-center">{% trans "Неопознанные посылки" %}</h1>
             </div>
-            <header class="hidden md:block">
+            <header class="hidden md:block md:!mt-0">
                 <h1 class="text-2xl font-bold text-gray-900 hidden md:block">{% trans "Неопознанные посылки" %}</h1>
-                <p class="text-sm text-gray-500 mt-1">{% trans "Посылки без владельца на сортировочном складе" %}</p>
             </header>
 
             {% if messages %}
@@ -97,7 +107,6 @@
                         <i class="ri-user-received-line mr-1"></i>
                         {% trans "Заявлено клиентами:" %} <span class="text-orange-600" id="claimedCount">{{ claimed|length }}</span>
                     </h2>
-                    <span class="text-xs text-orange-600 bg-orange-100 px-2 py-1 rounded-full">{% trans "Требует подтверждения" %}</span>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-sm">

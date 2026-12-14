@@ -88,32 +88,26 @@
                 <div class="bg-white border rounded-2xl p-4 shadow-sm">
                     <div class="text-xs text-gray-500">{% trans "Посетители" %}</div>
                     <div class="text-2xl font-bold text-gray-800">{{ aud.visitors }}</div>
-                    <div class="text-[11px] text-gray-400 leading-snug mt-1">{% trans "разные люди (браузеры), заходившие на сайт" %}</div>
                 </div>
                 <div class="bg-white border rounded-2xl p-4 shadow-sm">
                     <div class="text-xs text-gray-500">{% trans "Визиты" %}</div>
                     <div class="text-2xl font-bold text-gray-800">{{ aud.visits }}</div>
-                    <div class="text-[11px] text-gray-400 leading-snug mt-1">{% trans "заходы на сайт; после 30 минут без действий — новый визит" %}</div>
                 </div>
                 <div class="bg-white border rounded-2xl p-4 shadow-sm">
                     <div class="text-xs text-gray-500">{% trans "Просмотры" %}</div>
                     <div class="text-2xl font-bold text-gray-800">{{ aud.views }}</div>
-                    <div class="text-[11px] text-gray-400 leading-snug mt-1">{% trans "сколько раз открывали страницы" %}</div>
                 </div>
                 <div class="bg-white border rounded-2xl p-4 shadow-sm">
                     <div class="text-xs text-gray-500">{% trans "Глубина просмотра" %}</div>
                     <div class="text-2xl font-bold text-gray-800">{{ aud.depth }}</div>
-                    <div class="text-[11px] text-gray-400 leading-snug mt-1">{% trans "страниц в среднем за один визит" %}</div>
                 </div>
                 <div class="bg-white border rounded-2xl p-4 shadow-sm">
                     <div class="text-xs text-gray-500">{% trans "Время визита" %}</div>
                     <div class="text-2xl font-bold text-gray-800">{{ aud.avg_visit_label }}</div>
-                    <div class="text-[11px] text-gray-400 leading-snug mt-1">{% trans "сколько в среднем проводят на сайте за визит" %}</div>
                 </div>
                 <div class="bg-white border rounded-2xl p-4 shadow-sm">
                     <div class="text-xs text-gray-500">{% trans "Отказы" %}</div>
                     <div class="text-2xl font-bold text-gray-800">{{ aud.bounce_pct }}%</div>
-                    <div class="text-[11px] text-gray-400 leading-snug mt-1">{% trans "визиты, где открыли одну страницу и ушли" %}</div>
                 </div>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
@@ -125,12 +119,19 @@
                 <div class="bg-white border rounded-2xl p-4 shadow-sm">
                     <div class="flex justify-between text-sm"><span class="text-gray-600">{% trans "Вошли в личный кабинет" %}</span><b>{{ aud.auth_visitors }} · {{ aud.auth_pct }}%</b></div>
                     <div class="h-2 bg-gray-100 rounded-full mt-2"><div class="h-2 rounded-full bg-green-500" style="width:{{ aud.auth_pct|stringformat:'s' }}%"></div></div>
-                    <div class="text-[11px] text-gray-400 mt-1">{% trans "доля посетителей-клиентов (авторизованных)" %}</div>
                 </div>
             </div>
             <details class="mb-6 text-sm text-gray-600 bg-white border rounded-2xl px-4 py-3">
                 <summary class="cursor-pointer font-medium text-gray-700"><i class="ri-question-line text-primary"></i> {% trans "Как считаются показатели" %}</summary>
                 <ul class="list-disc pl-5 mt-2 space-y-1 text-xs leading-relaxed">
+                    <li><b>{% trans "Посетители" %}</b> — {% trans "разные люди (браузеры), заходившие на сайт" %}</li>
+                    <li><b>{% trans "Визиты" %}</b> — {% trans "заходы на сайт; после 30 минут без действий — новый визит" %}</li>
+                    <li><b>{% trans "Просмотры" %}</b> — {% trans "сколько раз открывали страницы" %}</li>
+                    <li><b>{% trans "Глубина просмотра" %}</b> — {% trans "страниц в среднем за один визит" %}</li>
+                    <li><b>{% trans "Время визита" %}</b> — {% trans "сколько в среднем проводят на сайте за визит" %}</li>
+                    <li><b>{% trans "Отказы" %}</b> — {% trans "визиты, где открыли одну страницу и ушли" %}</li>
+                    <li><b>{% trans "Вошли в личный кабинет" %}</b> — {% trans "доля посетителей-клиентов (авторизованных)" %}</li>
+                    <li><b>{% trans "Города" %}</b> — {% trans "Выбранный город, город пункта выдачи клиента или определённый по IP" %}</li>
                     <li>{% trans "Посетитель определяется по анонимной cookie (без имени и телефона). Один человек с телефона и компьютера — два посетителя." %}</li>
                     <li>{% trans "Роботы поисковиков, превью ссылок в мессенджерах и сервисы проверки сайта не учитываются." %}</li>
                     <li>{% trans "Просмотры сотрудников (склад, ПВЗ, водители, администраторы) по умолчанию исключены — это не аудитория. Их можно включить переключателем выше." %}</li>
@@ -166,18 +167,18 @@
             {% endif %}
 
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
-                {% trans "Источники трафика" as t %}{% trans "Откуда приходят визиты" as h %}
-                {% include 'analytics/_bars.html' with title=t hint=h icon='ri-route-line' rows=aud_sources %}
-                {% trans "Устройства" as t %}{% trans "Доля посетителей по типу устройства" as h %}
-                {% include 'analytics/_bars.html' with title=t hint=h icon='ri-smartphone-line' rows=aud_devices %}
+                {% trans "Источники трафика" as t %}
+                {% include 'analytics/_bars.html' with title=t hint='' icon='ri-route-line' rows=aud_sources %}
+                {% trans "Устройства" as t %}
+                {% include 'analytics/_bars.html' with title=t hint='' icon='ri-smartphone-line' rows=aud_devices %}
                 {% trans "Операционные системы" as t %}
                 {% include 'analytics/_bars.html' with title=t hint='' icon='ri-android-line' rows=aud_os %}
                 {% trans "Браузеры" as t %}
                 {% include 'analytics/_bars.html' with title=t hint='' icon='ri-global-line' rows=aud_browsers %}
-                {% trans "Язык сайта" as t %}{% trans "На каком языке смотрят сайт" as h %}
-                {% include 'analytics/_bars.html' with title=t hint=h icon='ri-translate-2' rows=aud_languages %}
-                {% trans "Города" as t %}{% trans "Выбранный город, город пункта выдачи клиента или определённый по IP" as h %}
-                {% include 'analytics/_bars.html' with title=t hint=h icon='ri-map-pin-line' rows=aud_cities %}
+                {% trans "Язык сайта" as t %}
+                {% include 'analytics/_bars.html' with title=t hint='' icon='ri-translate-2' rows=aud_languages %}
+                {% trans "Города" as t %}
+                {% include 'analytics/_bars.html' with title=t hint='' icon='ri-map-pin-line' rows=aud_cities %}
             </div>
 
             <!-- Время активности -->
@@ -210,12 +211,12 @@
             </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-                {% trans "Страницы входа" as t %}{% trans "С каких страниц начинают визит" as h %}
-                {% include 'analytics/_bars.html' with title=t hint=h icon='ri-login-box-line' rows=aud_landing %}
-                {% trans "Сайты-источники" as t %}{% trans "Какие сайты и соцсети ведут к нам" as h %}
-                {% include 'analytics/_bars.html' with title=t hint=h icon='ri-links-line' rows=aud_referrers %}
-                {% trans "Рекламные кампании (UTM)" as t %}{% trans "Переходы по ссылкам с UTM-метками" as h %}
-                {% include 'analytics/_bars.html' with title=t hint=h icon='ri-megaphone-line' rows=aud_campaigns %}
+                {% trans "Страницы входа" as t %}
+                {% include 'analytics/_bars.html' with title=t hint='' icon='ri-login-box-line' rows=aud_landing %}
+                {% trans "Сайты-источники" as t %}
+                {% include 'analytics/_bars.html' with title=t hint='' icon='ri-links-line' rows=aud_referrers %}
+                {% trans "Рекламные кампании (UTM)" as t %}
+                {% include 'analytics/_bars.html' with title=t hint='' icon='ri-megaphone-line' rows=aud_campaigns %}
             </div>
 
             <!-- Рекламные места -->

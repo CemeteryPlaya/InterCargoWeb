@@ -220,3 +220,61 @@ class ShippedCnBatchedNotificationsTests(TestCase):
         )
         self.assertEqual(grouped_status, {})
         self.assertEqual(len(skip_ids), 2)
+
+
+class MyReceiptsAmountDueTests(TestCase):
+    """Бот «Мои чеки»: «Сумма к оплате» — остаток по позициям (amount_due), кнопка
+    оплаты — только когда есть остаток и чек ушёл в доставку. Telegram API не
+    вызывается: Message замокан."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from decimal import Decimal
+        from myprofile.models import Receipt, ReceiptItem, ReceiptItemPayment
+        from myprofile.receipt_money import record_payment
+        cls.user = User.objects.create_user(username='TGR1', password='p')
+
+        def receipt(status, codes, paid):
+            r = Receipt.objects.create(owner=cls.user, status=status, price_per_kg=Decimal('1000'),
+                                       total_weight=Decimal('2'), total_price=Decimal('3000'))
+            items = [ReceiptItem.objects.create(receipt=r, track_code_str=c, weight=Decimal('1'),
+                                                item_rate=Decimal('1000'), item_price=Decimal('1500'))
+                     for c in codes]
+            if paid:
+                record_payment([(items[0], Decimal(paid))], method=ReceiptItemPayment.METHOD_CARD)
+            return r
+        cls.part = receipt('in_delivery', ('TG1', 'TG2'), '1500')    # к оплате 1500, кнопка есть
+        cls.full = receipt('delivered_pvz', ('TG3',), '1500')         # к оплате 0 — без кнопки
+        cls.pending = receipt('pending', ('TG4',), None)              # pending — без кнопки
+
+    def _show(self):
+        from unittest import mock
+        from asgiref.sync import async_to_sync
+        from tgbot.bot import receipt_handlers
+        message = mock.Mock()
+        message.chat.id = 555
+        message.answer = mock.AsyncMock()
+        profile = mock.Mock(user_id=self.user.id)
+        with mock.patch.object(receipt_handlers, 'get_telegram_profile',
+                               mock.AsyncMock(return_value=profile)), \
+                mock.patch.object(receipt_handlers, 'get_lang_by_chat', mock.AsyncMock(return_value='ru')):
+            async_to_sync(receipt_handlers.show_my_receipts)(message)
+        return {self._number(call.args[0]): (call.args[0], call.kwargs.get('reply_markup'))
+                for call in message.answer.call_args_list}
+
+    @staticmethod
+    def _number(text):
+        import re
+        return re.search(r'Чек №(\S+?)</b>', text).group(1)
+
+    def test_shows_amount_due_and_pay_button_only_when_payable(self):
+        sent = self._show()
+        text, kb = sent[self.part.receipt_number]
+        self.assertIn('Сумма к оплате: <b>1500 ₸</b>', text)
+        self.assertIsNotNone(kb)
+        text, kb = sent[self.full.receipt_number]
+        self.assertIn('Сумма к оплате: <b>0 ₸</b>', text)
+        self.assertIsNone(kb)
+        text, kb = sent[self.pending.receipt_number]
+        self.assertIn('Сумма к оплате: <b>1500 ₸</b>', text)
+        self.assertIsNone(kb)

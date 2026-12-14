@@ -2,11 +2,12 @@
 {% load i18n %}
 {% block title %}Di.Buyer — {% trans "Отчёт" %}{% endblock %}
 {% block body_class %}ws{% endblock %}
+{% block ws_link %}{% endblock %}
 
 {% block content %}
   {% include 'dibuyer/_ws_tabs.html' %}
   <div class="eyebrow">{% trans "Отчёт партнёра" %}</div>
-  <p class="ws-hint">{% trans "Заявки, созданные за период: сколько посылок, какой вес и стоимость доставки, что оплачено и выдано. CSV открывается в Excel." %}</p>
+  <p class="ws-hint">{% trans "Заявки, созданные за период. CSV открывается в Excel." %}</p>
 
   <form class="card ws-filters" method="get">
     <label class="req-meta">{% trans "с" %} <input class="fld" type="date" name="from" value="{{ date_from|date:'Y-m-d' }}"></label>
@@ -30,11 +31,11 @@
 
   <div class="card ws-scroll">
     <table class="ws-table">
-      <thead><tr>
+      {% if rows %}<thead><tr>
         <th>{% trans "Заявка" %}</th><th>{% trans "Создана" %}</th><th>{% trans "Клиент" %}</th><th>{% trans "Статус" %}</th>
         <th class="num">{% trans "Посылок" %}</th><th class="num">{% trans "Выдано" %}</th>
         <th class="num">{% trans "Вес, кг" %}</th><th class="num">{% trans "Доставка, ₸" %}</th><th>{% trans "Оплата" %}</th>
-      </tr></thead>
+      </tr></thead>{% endif %}
       <tbody>
       {% for r in rows %}
         <tr>

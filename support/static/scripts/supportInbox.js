@@ -29,6 +29,9 @@ document.addEventListener('DOMContentLoaded', function () {
     var tabs = document.querySelectorAll('.inbox-tab');
     var placeholder = document.getElementById('chat-placeholder');
     var chatArea = document.getElementById('chat-area');
+    var sidebarEl = document.getElementById('inbox-sidebar');
+    var chatPane = document.getElementById('chat-pane');
+    var backBtn = document.getElementById('chat-back-btn');
     var chatTitle = document.getElementById('chat-title');
     var chatSubtitle = document.getElementById('chat-subtitle');
     var claimBtn = document.getElementById('chat-claim-btn');
@@ -242,6 +245,26 @@ document.addEventListener('DOMContentLoaded', function () {
         returnBtn.classList.toggle('hidden', !chat.can_return || chat.status === 'closed');
     }
 
+    // Телефон: открытый чат занимает экран вместо списка (на md+ обе колонки видны всегда)
+    function showMobileChat(open) {
+        if (sidebarEl) sidebarEl.classList.toggle('max-md:hidden', open);
+        if (chatPane) chatPane.classList.toggle('max-md:hidden', !open);
+    }
+
+    function closeActiveChat() {
+        activeChatId = null;
+        chatArea.classList.add('hidden');
+        placeholder.classList.remove('hidden');
+        showMobileChat(false);
+    }
+
+    if (backBtn) {
+        backBtn.addEventListener('click', function () {
+            closeActiveChat();
+            renderList();
+        });
+    }
+
     function openChat(chatId) {
         activeChatId = chatId;
         lastId = 0;
@@ -249,6 +272,7 @@ document.addEventListener('DOMContentLoaded', function () {
         messagesEl.innerHTML = '';
         placeholder.classList.add('hidden');
         chatArea.classList.remove('hidden');
+        showMobileChat(true);
         renderList();
         loadChatMessages(true);
         replyInput.focus();
@@ -262,9 +286,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (r.status === 403) {
                     // Доступ потерян (чат передан) — закрываем окно чата
                     if (chatId === activeChatId) {
-                        activeChatId = null;
-                        chatArea.classList.add('hidden');
-                        placeholder.classList.remove('hidden');
+                        closeActiveChat();
                         loadInbox();
                     }
                     return null;

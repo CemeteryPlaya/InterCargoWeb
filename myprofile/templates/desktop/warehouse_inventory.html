@@ -71,7 +71,6 @@
                 <th style="width:20%">{% trans "Клиент" %}</th>
                 <th style="width:8%">{% trans "Посылок" %}</th>
                 <th style="width:10%">{% trans "Вес (кг)" %}</th>
-                <th style="width:10%">{% trans "Приходов" %}</th>
                 <th>{% trans "Даты приходов" %}</th>
             </tr>
         </thead>
@@ -88,7 +87,6 @@
                 </td>
                 <td>{{ item.track_count }}</td>
                 <td>{{ item.total_weight|floatformat:2 }}</td>
-                <td>{{ item.arrival_count }}</td>
                 <td class="dates-list">
                     {% for ad in item.arrival_dates %}
                     {% if ad.date %}{{ ad.date|date:"d.m.Y" }}{% else %}Без даты{% endif %}
