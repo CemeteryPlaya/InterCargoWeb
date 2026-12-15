@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 23:05+0500\n"
+"POT-Creation-Date: 2026-12-15 03:12+0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -45,12 +45,12 @@ msgstr "Планшет"
 msgid "Не определено"
 msgstr "Анықталмаған"
 
-#: .\analytics\audience.py:24 .\cargo\settings.py:179
+#: .\analytics\audience.py:24 .\cargo\settings.py:161
 #: .\myprofile\templates\desktop\settings.html:186
 msgid "Русский"
 msgstr "Орысша"
 
-#: .\analytics\audience.py:24 .\cargo\settings.py:180
+#: .\analytics\audience.py:24 .\cargo\settings.py:162
 #: .\myprofile\templates\desktop\settings.html:194
 msgid "Қазақша"
 msgstr "Қазақша"
@@ -863,7 +863,13 @@ msgstr "Жарнамалық сілтемелер (UTM)"
 msgid "Внутренние переходы"
 msgstr "Ішкі өтулер"
 
-#: .\cargo\settings.py:181
+#: .\cargo\middleware.py:45
+msgid ""
+"Редактирование переводов на этом сервере отключено: переводы правятся "
+"локально и выкатываются через git."
+msgstr "Бұл серверде аудармаларды өңдеу өшірілген: аудармалар жергілікті түрде түзетіліп, git арқылы жеткізіледі."
+
+#: .\cargo\settings.py:163
 msgid "English"
 msgstr "Ағылшынша"
 
@@ -9819,7 +9825,9 @@ msgstr "Оферта мен қайтару шарттарына келісім"
 msgid ""
 "Когда клиент подтвердил согласие с публичной офертой и условиями возврата "
 "денежных средств перед оплатой."
-msgstr "Клиент төлем алдында жария офертамен және ақшаны қайтару шарттарымен келісімін растаған уақыт."
+msgstr ""
+"Клиент төлем алдында жария офертамен және ақшаны қайтару шарттарымен "
+"келісімін растаған уақыт."
 
 #: .\payments\models.py:75
 msgid "Последний postLink"

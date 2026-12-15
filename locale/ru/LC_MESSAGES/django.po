@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 23:05+0500\n"
+"POT-Creation-Date: 2026-12-15 03:12+0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -47,12 +47,12 @@ msgstr ""
 msgid "Не определено"
 msgstr ""
 
-#: .\analytics\audience.py:24 .\cargo\settings.py:179
+#: .\analytics\audience.py:24 .\cargo\settings.py:161
 #: .\myprofile\templates\desktop\settings.html:186
 msgid "Русский"
 msgstr "Русский"
 
-#: .\analytics\audience.py:24 .\cargo\settings.py:180
+#: .\analytics\audience.py:24 .\cargo\settings.py:162
 #: .\myprofile\templates\desktop\settings.html:194
 msgid "Қазақша"
 msgstr "Қазақша"
@@ -832,7 +832,13 @@ msgstr ""
 msgid "Внутренние переходы"
 msgstr ""
 
-#: .\cargo\settings.py:181
+#: .\cargo\middleware.py:45
+msgid ""
+"Редактирование переводов на этом сервере отключено: переводы правятся "
+"локально и выкатываются через git."
+msgstr ""
+
+#: .\cargo\settings.py:163
 msgid "English"
 msgstr "English"
 

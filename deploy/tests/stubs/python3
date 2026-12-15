@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Стаб системного python3 (PYTHON_BIN стенда). calls.log: «python3 <argv>».
+# `-m venv [опции] DIR` → DIR/bin/python (копия стаба venv-python, chmod +x), DIR/bin/python3
+#   (ссылка), DIR/bin/pip (→ python -m pip), DIR/pyvenv.cfg; счётчик созданий —
+#   $STUB_DIR/.count.venv (и строка в calls.log).
+# Прочие вызовы передаются настоящему python3 из PATH (кроме стабов), если он есть, иначе выход 1.
+set -Eeuo pipefail
+: "${STUB_DIR:?стаб вызывается только внутри стенда}"
+# shellcheck source=/dev/null  # копия deploy/tests/lib.sh, её кладёт world_new
+. "$STUB_DIR/lib.sh"
+stub_signal_hook python3 "$@"
+
+self_dir=$(cd "$(dirname "$0")" && pwd)
+
+if [[ ${1-} == -m && ${2-} == venv ]]; then
+    dir=''
+    for a in "${@:3}"; do
+        [[ $a == -* ]] || dir=$a
+    done
+    [[ -n $dir ]] || { echo "python3 (стаб): -m venv без каталога" >&2; exit 2; }
+    mkdir -p "$dir/bin"
+    cp "$self_dir/venv-python" "$dir/bin/python"
+    chmod +x "$dir/bin/python"
+    ln -sfn python "$dir/bin/python3"
+    cat >"$dir/bin/pip" <<'EOF'
+#!/usr/bin/env bash
+exec "$(dirname "$0")/python" -m pip "$@"
+EOF
+    chmod +x "$dir/bin/pip"
+    printf 'home = %s\nversion = 3.12.0-stub\n' "$self_dir" >"$dir/pyvenv.cfg"
+    stub_counter venv >/dev/null
+    exit 0
+fi
+
+real=''
+while IFS= read -r p; do
+    if [[ $(dirname "$p") != "$self_dir" ]]; then
+        real=$p
+        break
+    fi
+done < <(type -a -P python3 || true)
+[[ -n $real ]] || { echo "python3 (стаб): настоящего python3 нет, вызов не поддержан: $*" >&2; exit 1; }
+exec "$real" "$@"

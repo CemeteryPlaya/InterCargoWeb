@@ -1,0 +1,7 @@
+# Скрипты выката и CI исполняются bash на Ubuntu: при core.autocrlf=true (Windows) CRLF
+# сломал бы их, поэтому в рабочем дереве — всегда LF.
+deploy/** text eol=lf
+.github/** text eol=lf
+*.sh text eol=lf
+deploy/cargointer-deploy text eol=lf
+deploy/tests/stubs/* text eol=lf

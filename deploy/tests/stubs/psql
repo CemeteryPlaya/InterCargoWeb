@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Стаб psql (bash-стенд выката): только запись вызова в calls.log («psql <argv>») —
+# выкат и проверки не должны ходить в БД напрямую, тесты утверждают, что вызовов нет.
+set -Eeuo pipefail
+: "${STUB_DIR:?стаб вызывается только внутри стенда}"
+# shellcheck source=/dev/null  # копия deploy/tests/lib.sh, её кладёт world_new
+. "$STUB_DIR/lib.sh"
+stub_signal_hook psql "$@"
+exit 0
