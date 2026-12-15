@@ -244,18 +244,25 @@ class FindClientTests(DomainBase):
 
 
 class NotificationQueueTests(DomainBase):
-    def test_queue(self):
-        TelegramNotification.objects.create(user=self.user, title='ok', message='m', is_sent=True)
-        TelegramNotification.objects.create(
-            user=self.user, title='pending', message='m2')
-        TelegramNotification.objects.create(
-            user=self.user, title='failed', message='m3', retry_count=5,
-            last_error='boom Authorization: Bearer abc123def')
+    def make(self, title, **kw):
+        return TelegramNotification.objects.create(user=self.user, title=title, message='m', **kw)
+
+    def test_states_and_order(self):
+        now = timezone.now()
+        self.make('sent-ok', is_sent=True, sent_at=now, last_error='')
+        self.make('pending')
+        self.make('retrying', retry_count=2, last_error='x')
+        self.make('failed', is_sent=True, sent_at=now, retry_count=5,
+                  last_error='FAILED: boom Authorization: Bearer abc123def')
+        self.make('perm', is_sent=True, sent_at=now, retry_count=5, last_error='PERMANENT: blocked')
+        self.make('failed-old', is_sent=True, sent_at=now - timedelta(days=8), last_error='FAILED: old')
         res = call('notification_queue')
         items = res['structuredContent']['notifications']
-        self.assertEqual([i['untrusted']['title'] for i in items], ['failed', 'pending'])
-        self.assertTrue(items[0]['failed'])
-        self.assertFalse(items[1]['failed'])
+        states = {i['untrusted']['title']: i['state'] for i in items}
+        self.assertEqual(states, {'failed': 'failed', 'perm': 'permanent',
+                                  'pending': 'pending', 'retrying': 'retrying'})
+        self.assertEqual({i['state'] for i in items[:2]}, {'failed', 'permanent'})
+        self.assertEqual([i['state'] for i in items[2:]], ['retrying', 'pending'])
         self.assertEqual(items[0]['user'], 'Client1')
         self.assertNotIn('abc123def', text_of(res))
         self.assertNotIn('last_error', items[0])

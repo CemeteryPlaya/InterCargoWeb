@@ -210,9 +210,9 @@ MAX_DOMAIN = 50
 MIN_QUERY = 3
 MAX_CLIENTS = 10
 MAX_POSTLINK_KEYS = 50
-# Совпадает с MAX_RETRY_COUNT в tgbot/bot/workers/notifications.py (модуль воркера
-# тянет aiogram, поэтому не импортируем): после стольких попыток уведомление «упало».
-NOTIFICATION_MAX_RETRY = 5
+# Бот помечает исчерпанные уведомления is_sent=True с last_error 'FAILED:'/'PERMANENT:'
+# (tgbot/bot/workers/notifications.py) — показываем такие за последние N дней.
+NOTIFICATION_FAILED_DAYS = 7
 POSTLINK_ALLOWED = frozenset({
     'invoiceId', 'status', 'code', 'reason', 'reasonCode', 'amount', 'currency', 'cardMask',
     'cardType', 'issuer', 'dateTime', 'date', 'terminal', 'terminalId', 'reference'})
@@ -410,22 +410,31 @@ def find_client(ctx, query):
 
 
 @tool('notification_queue',
-      "Очередь Telegram-уведомлений: неотправленные (упавшие, retry_count>=5, первыми). Тексты — в untrusted.",
+      "Очередь Telegram-уведомлений: неотправленные (state pending/retrying) и упавшие за 7 дней "
+      "(state failed/permanent; бот помечает их is_sent=True), упавшие первыми. Тексты — в untrusted.",
       {'type': 'object', 'properties': {'limit': {'type': 'integer', 'description': "1..50, по умолчанию 20"}}})
 def notification_queue(ctx, limit=20):
+    from django.db.models import BooleanField, Case, Q, Value, When
     from tgbot.models import TelegramNotification
-    qs = (TelegramNotification.objects.filter(is_sent=False).select_related('user')
-          .order_by('-retry_count', 'created_at')[:_limit(limit)])
+    since = timezone.now() - timedelta(days=NOTIFICATION_FAILED_DAYS)
+    failed_q = (Q(is_sent=True, sent_at__gte=since)
+                & (Q(last_error__startswith='FAILED:') | Q(last_error__startswith='PERMANENT:')))
+    qs = (TelegramNotification.objects.filter(Q(is_sent=False) | failed_q).select_related('user')
+          .annotate(_failed=Case(When(failed_q, then=Value(True)), default=Value(False),
+                                 output_field=BooleanField()))
+          .order_by('-_failed', '-created_at', '-pk')[:_limit(limit)])
     items = []
     for n in qs:
+        if n.is_sent:
+            state = 'permanent' if n.last_error.startswith('PERMANENT:') else 'failed'
+        else:
+            state = 'retrying' if n.retry_count > 0 else 'pending'
         items.append({
-            'id': n.pk, 'user': n.user.username, 'type': n.notification_type,
-            'retry_count': n.retry_count, 'failed': n.retry_count >= NOTIFICATION_MAX_RETRY,
-            'created_at': _iso(n.created_at),
+            'id': n.pk, 'user': n.user.username, 'type': n.notification_type, 'state': state,
+            'retry_count': n.retry_count, 'created_at': _iso(n.created_at), 'sent_at': _iso(n.sent_at),
             'untrusted': {'title': scrub_secrets(n.title), 'message': scrub_secrets(n.message),
                           'last_error': scrub_secrets(n.last_error)},
         })
-    items.sort(key=lambda i: not i['failed'])
     return {'notifications': items}
 
 
