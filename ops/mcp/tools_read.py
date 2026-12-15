@@ -177,7 +177,9 @@ def read_log(ctx, lines=100, level=None, contains=None):
         if min_rank is not None and not any(f" {name} " in line for name in LOG_LEVELS[min_rank:]):
             return False
         # фильтр по подстроке — после вырезания секретов, иначе он подтвердит наличие секрета
-        return not needle or needle in scrub_secrets(line).lower()
+        if not needle:
+            return True
+        return needle in line.lower() and needle in scrub_secrets(line).lower()
 
     path = Path(settings.LOG_DIR) / 'django.log'
     try:
@@ -207,6 +209,10 @@ def background_tasks(ctx):
 MAX_DOMAIN = 50
 MIN_QUERY = 3
 MAX_CLIENTS = 10
+MAX_POSTLINK_KEYS = 50
+# Совпадает с MAX_RETRY_COUNT в tgbot/bot/workers/notifications.py (модуль воркера
+# тянет aiogram, поэтому не импортируем): после стольких попыток уведомление «упало».
+NOTIFICATION_MAX_RETRY = 5
 POSTLINK_ALLOWED = frozenset({
     'invoiceId', 'status', 'code', 'reason', 'reasonCode', 'amount', 'currency', 'cardMask',
     'cardType', 'issuer', 'dateTime', 'date', 'terminal', 'terminalId', 'reference'})
@@ -224,10 +230,16 @@ def _payment_item(p):
     return {
         'invoice_id': p.invoice_id, 'provider': p.provider, 'status': p.status,
         'amount': _money(p.amount), 'currency': p.currency, 'receipt_number': p.receipt_number,
-        'card_mask': p.card_mask, 'test_mode': p.test_mode, 'amount_mismatch': p.amount_mismatch,
+        'test_mode': p.test_mode, 'amount_mismatch': p.amount_mismatch,
         'payer_ip': mask_ip(p.payer_ip), 'terms_accepted_at': _iso(p.terms_accepted_at),
         'created_at': _iso(p.created_at), 'paid_at': _iso(p.paid_at),
-        'untrusted': {'reason': scrub_secrets(p.reason), 'bank_status': scrub_secrets(p.bank_status)},
+        # поля из ответов банка — текст извне
+        'untrusted': {
+            'reason': scrub_secrets(p.reason), 'bank_status': scrub_secrets(p.bank_status),
+            'card_mask': scrub_secrets(p.card_mask), 'card_type': scrub_secrets(p.card_type),
+            'issuer': scrub_secrets(p.issuer), 'reference': scrub_secrets(p.reference),
+            'bank_transaction_id': scrub_secrets(p.bank_transaction_id),
+        },
     }
 
 
@@ -259,11 +271,11 @@ def _safe_postlink(payload):
     if not isinstance(payload, dict):
         return {}
     out = {}
-    for key, val in payload.items():
+    for key, val in list(payload.items())[:MAX_POSTLINK_KEYS]:
         if key in POSTLINK_ALLOWED and (val is None or isinstance(val, (str, int, float, bool))):
             out[key] = scrub_secrets(val) if isinstance(val, str) else val
         else:
-            out[key] = '***'
+            out[scrub_secrets(str(key))[:64]] = '***'
     return out
 
 
@@ -277,8 +289,7 @@ def get_payment(ctx, invoice_id):
         raise ToolError("Платёж не найден")
     item = _payment_item(p)
     item.update({
-        'bank_transaction_id': p.bank_transaction_id, 'card_type': p.card_type, 'issuer': p.issuer,
-        'reference': p.reference, 'terminal': p.terminal, 'reason_code': p.reason_code,
+        'terminal': p.terminal, 'reason_code': p.reason_code,
         'allocation': p.allocation, 'updated_at': _iso(p.updated_at),
     })
     item['untrusted']['postlink_payload'] = _safe_postlink(p.postlink_payload)
@@ -330,8 +341,14 @@ def _owner(user):
       {'type': 'object', 'properties': {'track_code': {'type': 'string'}}, 'required': ['track_code']})
 def find_track_code(ctx, track_code):
     from myprofile.models import ArchivedTrackCode, ReceiptItem, TrackCode
-    code = track_code.strip().upper()
-    t = TrackCode.all_objects.select_related('owner__userprofile').filter(track_code=code).first()
+    code = track_code.strip()
+    owner_rel = 'owner__userprofile'
+    t = None
+    for lookup in ('exact', 'iexact'):
+        t = (TrackCode.all_objects.select_related(owner_rel)
+             .filter(**{f'track_code__{lookup}': code}).first())
+        if t is not None:
+            break
     archived = False
     history = []
     if t is not None:
@@ -339,12 +356,16 @@ def find_track_code(ctx, track_code):
         history = t.status_history if isinstance(t.status_history, list) else []
         item = ReceiptItem.objects.select_related('receipt').filter(track_code=t).first()
     else:
-        t = (ArchivedTrackCode.objects.select_related('owner__userprofile')
-             .filter(track_code=code).order_by('-archived_at').first())
+        for lookup in ('exact', 'iexact'):
+            t = (ArchivedTrackCode.objects.select_related(owner_rel)
+                 .filter(**{f'track_code__{lookup}': code}).order_by('-archived_at').first())
+            if t is not None:
+                break
         if t is None:
             raise ToolError("Трек-код не найден")
         archived = True
-        item = ReceiptItem.objects.select_related('receipt').filter(track_code_str=code).first()
+        item = (ReceiptItem.objects.select_related('receipt')
+                .filter(track_code_str__iexact=t.track_code).order_by('-receipt__created_at', '-pk').first())
     return {
         'track_code': t.track_code, 'archived': archived, 'status': t.status,
         'update_date': _iso(t.update_date), 'weight': _money(t.weight),
@@ -361,16 +382,18 @@ def find_track_code(ctx, track_code):
 def find_client(ctx, query):
     import re
     from django.contrib.auth import get_user_model
-    from django.db.models import Q
-    from myprofile.models import Receipt, TrackCode
+    from django.db.models import Count, Q
     q = (query or '').strip()
     if len(q) < MIN_QUERY:
         raise ToolError("query: минимум 3 символа")
     cond = Q(username__iexact=q)
     digits = re.sub(r'\D', '', q)
-    if len(digits) >= 4 and not re.search(r'[A-Za-zА-Яа-я]', q):
+    if len(digits) >= 4 and not any(c.isalpha() for c in q):
         cond |= Q(userprofile__phone__regex=r'\D*'.join(digits[-4:]) + r'\D*$')
     users = (get_user_model().objects.filter(cond).select_related('userprofile__pickup')
+             .annotate(
+                 n_tracks=Count('trackcode', filter=Q(trackcode__is_archived=False), distinct=True),
+                 n_unpaid=Count('receipt', filter=Q(receipt__is_paid=False), distinct=True))
              .order_by('username')[:MAX_CLIENTS])
     clients = []
     for u in users:
@@ -380,8 +403,8 @@ def find_client(ctx, query):
             'role': (profile.role if profile else ''),
             'pickup': str(profile.pickup) if profile and profile.pickup else '',
             'phone': _phone_of(u), 'email': mask_email(u.email) if u.email else '',
-            'active_track_codes': TrackCode.objects.filter(owner=u).count(),
-            'unpaid_receipts': Receipt.objects.filter(owner=u, is_paid=False).count(),
+            'active_track_codes': u.n_tracks,
+            'unpaid_receipts': u.n_unpaid,
         })
     return {'clients': clients}
 
@@ -397,7 +420,7 @@ def notification_queue(ctx, limit=20):
     for n in qs:
         items.append({
             'id': n.pk, 'user': n.user.username, 'type': n.notification_type,
-            'retry_count': n.retry_count, 'failed': n.retry_count >= 5,
+            'retry_count': n.retry_count, 'failed': n.retry_count >= NOTIFICATION_MAX_RETRY,
             'created_at': _iso(n.created_at),
             'untrusted': {'title': scrub_secrets(n.title), 'message': scrub_secrets(n.message),
                           'last_error': scrub_secrets(n.last_error)},
