@@ -65,7 +65,8 @@ class SyncPaymentTests(ActionBase):
         self.assertEqual(m.call_args[0][0].pk, p.pk)
         data = res['result']['structuredContent']
         self.assertEqual(data, {'invoice_id': p.invoice_id, 'status_before': 'new',
-                                'status_after': 'paid', 'bank_status': 'CHARGE'})
+                                'status_after': 'paid',
+                                'untrusted': {'bank_status': 'CHARGE'}})
         self.assertTrue(McpCallLog.objects.filter(tool='sync_payment', ok=True).exists())
 
     def test_sync_by_receipt_number_uses_latest(self):

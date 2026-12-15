@@ -49,7 +49,7 @@ def sync_payment_tool(ctx, invoice_id=None, receipt_number=None):
         'invoice_id': payment.invoice_id,
         'status_before': status_before,
         'status_after': payment.status,
-        'bank_status': payment.bank_status,
+        'untrusted': {'bank_status': scrub_secrets(str(payment.bank_status or ''))[:300]},
     }
 
 
