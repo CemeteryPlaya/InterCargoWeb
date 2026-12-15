@@ -128,7 +128,8 @@ def _normalize(message):
     return _DIGITS.sub('#', message)
 
 
-_DJANGO_Q_FAILED = re.compile(r"^Failed '([^']{1,200})'")
+# Сообщение монитора django-q о сбое задачи: английское и русское (LANGUAGE_CODE='ru' на проде).
+_DJANGO_Q_FAILED = re.compile(r"^(?:Failed '([^']{1,200})'|Ошибка «([^»]{1,200})»)")
 
 
 def fingerprint(payload):
@@ -141,7 +142,7 @@ def fingerprint(payload):
         if payload['logger'] == 'django-q':
             m = _DJANGO_Q_FAILED.match(str(payload.get('message', '')))
             if m:
-                key += f"|{m.group(1)}"
+                key += f"|{m.group(1) or m.group(2)}"
     return hashlib.sha1(key.encode('utf-8', 'replace')).hexdigest()
 
 

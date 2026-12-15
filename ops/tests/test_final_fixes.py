@@ -103,6 +103,14 @@ class DjangoQFingerprintTests(SimpleTestCase):
         self.assertNotEqual(errors.fingerprint(a), errors.fingerprint(b))
         self.assertEqual(errors.fingerprint(a), errors.fingerprint(a2))
 
+    def test_russian_message_format(self):
+        a = django_q("Ошибка «myprofile.tasks.a» (cat-red-one) — boom")
+        b = django_q("Ошибка «myprofile.tasks.b» (cat-red-one) — boom")
+        a2 = django_q("Ошибка «myprofile.tasks.a» (dog-blue-two) — boom")
+        self.assertNotEqual(errors.fingerprint(a), errors.fingerprint(b))
+        self.assertEqual(errors.fingerprint(a), errors.fingerprint(a2))
+        self.assertTrue(errors._DJANGO_Q_FAILED.match(a['message']))
+
 
 class RecordRepeatRefreshTests(TestCase):
     def test_repeat_refreshes_path_and_process(self):
