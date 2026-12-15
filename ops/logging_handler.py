@@ -104,7 +104,9 @@ class ErrorEventHandler(logging.Handler):
                     try:
                         q = self._ensure_worker()
                         if q.qsize() > SLIM_QUEUE_SIZE:
-                            payload['traceback'] = payload['traceback'][:SLIM_TRACEBACK]
+                            tb = payload['traceback']
+                            if len(tb) > SLIM_TRACEBACK:
+                                payload['traceback'] = '…\n' + tb[-SLIM_TRACEBACK:]
                         q.put_nowait(payload)
                     except queue.Full:
                         pass

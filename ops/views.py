@@ -49,7 +49,8 @@ def _call_tool(token, request, message):
     arguments = params.get('arguments')
     log = McpCallLog.objects.create(
         token=token, tool=str(name)[:100] if isinstance(name, str) else '?',
-        arguments=mask_arguments(arguments) if isinstance(arguments, dict) else {}, ok=False)
+        arguments=mask_arguments(arguments) if isinstance(arguments, dict) else {}, ok=False,
+        error='не завершён')
     # проверка после вставки закрывает гонку параллельных запросов
     if not ratelimit.allow(token.pk, limit=ratelimit.LIMIT + 1):
         log.delete()

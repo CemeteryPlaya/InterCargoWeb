@@ -331,7 +331,11 @@ class FixRound1Tests(SimpleTestCase):
                 mock.patch.object(q, 'put_nowait') as put:
             rec = make_record(exc=False, msg='h\n' + 'a' * 10000)
             h.emit(rec)
-        self.assertLessEqual(len(put.call_args.args[0]['traceback']), 2000)
+        tb = put.call_args.args[0]['traceback']
+        self.assertLessEqual(len(tb), 2002)
+        self.assertTrue(tb.startswith('…\n'))
+        self.assertTrue(tb.endswith('a' * 100))  # сохранён хвост, не голова
+        self.assertNotIn('h\n', tb[:5])
 
     @override_settings(OPS_ERROR_EVENTS_ENABLED=True, OPS_ERROR_EVENTS_SYNC=False)
     def test_db_down_triggers_direct_alert(self):

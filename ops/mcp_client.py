@@ -107,9 +107,16 @@ def _save_state(path, state):
     folder = os.path.dirname(os.path.abspath(path))
     os.makedirs(folder, exist_ok=True)
     tmp = f"{path}.tmp"
-    with open(tmp, 'w', encoding='utf-8') as fh:
-        json.dump(state, fh)
-    os.replace(tmp, path)
+    try:
+        with open(tmp, 'w', encoding='utf-8') as fh:
+            json.dump(state, fh)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def _load_state(path):
@@ -228,12 +235,15 @@ def _cmd_watch(args):
         os.path.expanduser(args.token_file))), 'watch-state.json')
     watcher = Watcher(args.url, token, state_path)
     interval = max(MIN_INTERVAL, args.interval)
+    watcher_faulty = False
     try:
         while True:
             try:
                 lines = watcher.poll_once()
+                watcher_faulty = False
             except Exception as exc:  # наблюдатель не должен падать
-                lines = [f"WATCHER_ERROR type={_clean(type(exc).__name__)}"]
+                lines = [] if watcher_faulty else [f"WATCHER_ERROR type={_clean(type(exc).__name__)}"]
+                watcher_faulty = True
             for line in lines:
                 print(line, flush=True)
             if args.once:
@@ -266,9 +276,14 @@ def _cmd_call(args):
         message = resp['error'].get('message', '') if isinstance(resp['error'], dict) else ''
         print(f"Ошибка протокола: {message}", file=sys.stderr)
         return 1
-    result = resp.get('result', resp) if isinstance(resp, dict) else {}
+    result = resp.get('result', resp) if isinstance(resp, dict) else resp
+    if not isinstance(result, dict):
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
     if result.get('isError'):
-        text = ' '.join(c.get('text', '') for c in result.get('content', []) if isinstance(c, dict))
+        content = result.get('content')
+        text = ' '.join(c.get('text', '') for c in content if isinstance(c, dict)) \
+            if isinstance(content, list) else ''
         print(text or 'Ошибка инструмента', file=sys.stderr)
         return 1
     structured = result.get('structuredContent')

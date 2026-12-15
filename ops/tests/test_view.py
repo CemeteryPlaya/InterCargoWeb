@@ -1,5 +1,6 @@
 import json
 from datetime import timedelta
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
@@ -129,6 +130,17 @@ class ViewTests(TestCase):
         self.assertNotIn('77066440625', json.dumps(log.arguments))
         self.token.refresh_from_db()
         self.assertIsNotNone(self.token.last_used_at)
+
+    def test_unfinished_call_row_marked(self):
+        seen = {}
+
+        def fake(message, ctx):
+            seen['error'] = McpCallLog.objects.get(tool='t_read').error
+            return {'jsonrpc': '2.0', 'id': 1, 'result': {}}
+        with mock.patch('ops.views.handle_message', side_effect=fake):
+            self.post(self.call_msg('t_read', {}))
+        self.assertEqual(seen['error'], 'не завершён')
+        self.assertNotEqual(McpCallLog.objects.get(tool='t_read').error, 'не завершён')
 
     def test_unknown_tool_logged_and_counted(self):
         r = self.post(self.call_msg('nope'))

@@ -85,7 +85,7 @@ def _tools_call(msg_id, params, ctx):
     problem = _validate(spec.input_schema, arguments)
     if problem:
         return _error(msg_id, -32602, problem)
-    if spec.action and ctx.token is not None and not ctx.token.allow_actions:
+    if spec.action and not getattr(ctx.token, 'allow_actions', False):
         return _result(msg_id, _tool_result(READ_ONLY_TEXT, is_error=True))
     try:
         result = _tool_result(spec.func(ctx, **arguments))

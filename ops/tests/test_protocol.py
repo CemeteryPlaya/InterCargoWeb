@@ -120,6 +120,19 @@ class ProtocolTests(SimpleTestCase):
         self.assertIs(r['isError'], True)
         self.assertIn('ключ только для чтения', r['content'][0]['text'])
 
+    def test_action_allowed_for_actions_token(self):
+        ctx = ToolContext(token=SimpleNamespace(allow_actions=True), user=None)
+        r = handle_message(rpc('tools/call', {'name': 't_act', 'arguments': {}}), ctx)['result']
+        self.assertIs(r.get('isError', False), False)
+
+    def test_action_fails_closed_without_token_or_flag(self):
+        for token in (None, SimpleNamespace()):
+            with self.subTest(token=token):
+                ctx = ToolContext(token=token, user=None)
+                r = handle_message(rpc('tools/call', {'name': 't_act', 'arguments': {}}), ctx)['result']
+                self.assertIs(r['isError'], True)
+                self.assertIn('ключ только для чтения', r['content'][0]['text'])
+
     def test_unknown_method(self):
         self.assertEqual(handle_message(rpc('nope'), CTX)['error']['code'], -32601)
 

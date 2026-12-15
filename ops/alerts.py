@@ -179,7 +179,7 @@ def send_db_down_alert(exc_type, process):
             return
         _db_down_last = now
     text = html.escape(
-        _("База данных недоступна: %(t)s") % {'t': str(exc_type)[:100]}
+        _("Ошибка базы данных (%(t)s)") % {'t': str(exc_type)[:100]}
         + f' ({_process_name(process)})')
     for chat_id in extra_chat_ids():
         _bot_api_send(chat_id, text)

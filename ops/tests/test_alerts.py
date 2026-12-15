@@ -144,4 +144,6 @@ class AlertTests(TestCase):
         send.assert_called_once()
         self.assertEqual(send.call_args.args[0], 555)
         self.assertIn('OperationalError', send.call_args.args[1])
+        self.assertIn('Ошибка базы данных', send.call_args.args[1])
+        self.assertNotIn('недоступна', send.call_args.args[1])
 

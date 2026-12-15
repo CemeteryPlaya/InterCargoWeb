@@ -164,7 +164,7 @@ class RobustnessTests(Base):
                                     'watch', '--state', str(self.state)])
         self.assertEqual(code, 0)
         self.assertEqual(calls['n'], 2)
-        self.assertEqual(out.getvalue().splitlines(), ['WATCHER_ERROR type=RuntimeError'] * 2)
+        self.assertEqual(out.getvalue().splitlines(), ['WATCHER_ERROR type=RuntimeError'])  # один раз за серию
 
     def test_interval_clamped(self):
         with mock.patch.object(mcp_client.Watcher, 'poll_once', return_value=[]), \
@@ -330,6 +330,45 @@ class CallTests(Base):
         self.assertEqual(code, 1)
         self.assertEqual(out, '')
         self.assertIn('Ошибка не найдена', err)
+
+    def test_call_non_dict_result(self):
+        for payload in ({'jsonrpc': '2.0', 'id': 1, 'result': [1, 2]},
+                        {'jsonrpc': '2.0', 'id': 1, 'result': 'text'}):
+            with self.subTest(payload=payload), mock.patch(URLOPEN, return_value=FakeResp(payload)):
+                code, out, err = self.run_main('call', 'get_error', '{"id": 5}')
+                self.assertEqual(code, 0)
+                self.assertEqual(json.loads(out), payload['result'])
+
+    def test_call_non_list_content_is_error(self):
+        resp = {'jsonrpc': '2.0', 'id': 1, 'result': {'isError': True, 'content': 'oops'}}
+        with mock.patch(URLOPEN, return_value=FakeResp(resp)):
+            code, out, err = self.run_main('call', 'get_error', '{"id": 5}')
+        self.assertEqual(code, 1)
+        self.assertNotIn('Traceback', err)
+
+    def test_watcher_error_printed_once_per_streak(self):
+        out = io.StringIO()
+        polls = [RuntimeError('a'), RuntimeError('b'), [], RuntimeError('c')]
+
+        def fake_poll(self):
+            item = polls.pop(0)
+            if isinstance(item, BaseException):
+                raise item
+            return item
+        with contextlib.redirect_stdout(out), \
+                mock.patch.object(mcp_client.Watcher, 'poll_once', fake_poll), \
+                mock.patch('ops.mcp_client.time.sleep', side_effect=[None, None, None, KeyboardInterrupt]):
+            mcp_client.main(['--url', 'https://site.test', '--token-file', str(self.token_file),
+                             'watch', '--state', str(self.state)])
+        self.assertEqual(out.getvalue().splitlines(),
+                         ['WATCHER_ERROR type=RuntimeError', 'WATCHER_ERROR type=RuntimeError'])
+
+    def test_save_state_removes_tmp_on_replace_failure(self):
+        target = str(self.state)
+        with mock.patch('ops.mcp_client.os.replace', side_effect=OSError('x')):
+            with self.assertRaises(OSError):
+                mcp_client._save_state(target, {'a': 1})
+        self.assertFalse(os.path.exists(target + '.tmp'))
 
     def test_call_bad_json_args(self):
         with mock.patch(URLOPEN) as urlopen:
