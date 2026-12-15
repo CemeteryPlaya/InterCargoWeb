@@ -60,7 +60,7 @@ def _is_int(value):
 @tool('retry_telegram_notifications',
       "Повторить упавшие уведомления Telegram: строки с пометкой FAILED: (исчерпаны попытки) и "
       "неотправленные с retry_count >= 5; PERMANENT (бот заблокирован) не трогаются. "
-      "ids (до 100) или период since_hours (1..72, по умолчанию 24). Максимум 200 за вызов.",
+      "ids (до 100, не пустой) или, если ids не передан, период since_hours (1..72, по умолчанию 24). Максимум 200 за вызов.",
       {'type': 'object', 'properties': {
           'ids': {'type': 'array', 'items': {'type': 'integer'}},
           'since_hours': {'type': 'integer', 'description': "1..72, по умолчанию 24"},
@@ -69,6 +69,8 @@ def retry_telegram_notifications(ctx, ids=None, since_hours=24):
     if not _is_int(since_hours) or not 1 <= since_hours <= MAX_SINCE_HOURS:
         raise ToolError(f"since_hours должен быть целым от 1 до {MAX_SINCE_HOURS}")
     if ids is not None:
+        if isinstance(ids, list) and not ids:
+            raise ToolError("пустой список ids")
         if not isinstance(ids, list) or len(ids) > MAX_IDS or not all(_is_int(i) for i in ids):
             raise ToolError(f"ids должен быть списком до {MAX_IDS} целых чисел")
     failed = Q(is_sent=True, last_error__startswith='FAILED:') | Q(
@@ -81,7 +83,7 @@ def retry_telegram_notifications(ctx, ids=None, since_hours=24):
     matched = list(qs.order_by('created_at', 'pk').values_list('pk', flat=True)[:MAX_RESET + 1])
     skipped_extra = len(matched) > MAX_RESET
     matched = matched[:MAX_RESET]
-    reset = TelegramNotification.objects.filter(pk__in=matched).update(
+    reset = TelegramNotification.objects.filter(failed, pk__in=matched).update(
         is_sent=False, sent_at=None, retry_count=0, last_error='')
     skipped = 0
     if skipped_extra:

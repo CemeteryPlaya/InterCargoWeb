@@ -173,11 +173,27 @@ class RetryTests(ActionBase):
 
     def test_invalid_args(self):
         for kw in ({'since_hours': 0}, {'since_hours': 73}, {'since_hours': True},
-                   {'ids': [True]}, {'ids': list(range(1, 102))}):
+                   {'ids': [True]}, {'ids': []}, {'ids': list(range(1, 102))}):
             res = self.call('retry_telegram_notifications', **kw)
             self.assertTrue('error' in res or res['result']['isError'], kw)
             if 'result' in res:
                 self.assertNotIn('Внутренняя', res['result']['content'][0]['text'])
+
+    def test_reset_rechecks_condition(self):
+        a = self.failed()
+        real = TelegramNotification.objects.filter
+
+        def racing(*args, **kw):
+            # между выборкой и обновлением строка уже ушла в PERMANENT
+            if 'pk__in' in kw and args:
+                TelegramNotification.objects.filter(pk=a.pk).update(last_error='PERMANENT: x')
+            return real(*args, **kw)
+
+        with mock.patch.object(TelegramNotification.objects, 'filter', side_effect=racing):
+            res = self.call('retry_telegram_notifications')
+        self.assertEqual(res['result']['structuredContent']['reset'], 0)
+        a.refresh_from_db()
+        self.assertTrue(a.is_sent)
 
     def test_read_only_key_refused(self):
         McpToken.objects.filter(pk=self.token.pk).update(allow_actions=False)
