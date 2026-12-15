@@ -11,7 +11,7 @@ from django_q.models import Failure, Schedule, Success
 
 from ops.masking import mask_arguments, mask_email, mask_ip, mask_phone, scrub_secrets
 from ops.mcp.registry import ToolError, tool
-from ops import fixes
+from ops import fixes, notifications_pause
 from ops.arrival import arrival_session_active
 from ops.models import ErrorEvent, FixRequest
 
@@ -72,7 +72,8 @@ def _payments():
 
 
 @tool('site_health',
-      "Состояние сайта: версия, проверки Django, фоновые задачи, бот, число открытых ошибок за сутки, платёжные провайдеры.",
+      "Состояние сайта: версия, проверки Django, фоновые задачи, бот, число открытых ошибок за сутки, "
+      "активная сессия прихода, пауза уведомлений, платёжные провайдеры.",
       {'type': 'object', 'properties': {}})
 def site_health(ctx):
     since = timezone.now() - timedelta(hours=24)
@@ -85,7 +86,7 @@ def site_health(ctx):
         'open_errors_24h': ErrorEvent.objects.filter(
             resolved_at__isnull=True, last_seen__gte=since).exclude(_ignored_q()).count(),
         'arrival_session_active': arrival_session_active(),
-        'notifications_paused': None,
+        'notifications_paused': notifications_pause.status(),
         'payments': _payments(),
     }
 

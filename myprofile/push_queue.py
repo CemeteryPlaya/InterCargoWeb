@@ -18,13 +18,15 @@ def send_pending_push(limit=BATCH_LIMIT):
     """Отправляет накопившиеся push. Возвращает число успешно отправленных."""
     from myprofile.models import Notification, UserPushSubscription
     from myprofile.views.push_subscribe import send_push
+    from ops.notifications_pause import queue_filter
 
-    pending = list(
-        Notification.objects
-        .filter(push_status=Notification.PUSH_PENDING, push_attempts__lt=MAX_PUSH_ATTEMPTS)
-        .select_related('user')
-        .order_by('created_at')[:limit]
-    )
+    qs = Notification.objects.filter(
+        push_status=Notification.PUSH_PENDING, push_attempts__lt=MAX_PUSH_ATTEMPTS)
+    # Пауза уведомлений: исключения — в SQL до среза (спека 5.4)
+    pause_q = queue_filter('push')
+    if pause_q is not None:
+        qs = qs.filter(pause_q)
+    pending = list(qs.select_related('user').order_by('created_at')[:limit])
     if not pending:
         _fail_exhausted()
         return 0

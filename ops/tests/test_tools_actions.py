@@ -20,6 +20,7 @@ EXPECTED_TOOLS = {
     'get_payment', 'get_receipt', 'find_track_code', 'find_client', 'notification_queue',
     'contract_violations', 'sync_payment', 'retry_telegram_notifications', 'resolve_error',
     'get_fix_request', 'notify_owner_plan', 'report_fix_result', 'send_report', 'ignore_error',
+    'pause_notifications', 'resume_notifications',
 }
 
 
@@ -231,5 +232,5 @@ class ToolsListTests(ActionBase):
         r = self.client.post('/mcp/', data=json.dumps(body), content_type='application/json',
                              HTTP_AUTHORIZATION=f'Bearer {self.raw}')
         names = [t['name'] for t in r.json()['result']['tools']]
-        self.assertEqual(len(names), 20)
+        self.assertEqual(len(names), 22)
         self.assertEqual(set(names), EXPECTED_TOOLS)
