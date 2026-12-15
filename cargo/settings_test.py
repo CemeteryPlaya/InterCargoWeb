@@ -83,3 +83,8 @@ Q_CLUSTER = {
     'timeout': 30,
     'retry': 60,
 }
+
+# ops: в тестах обработчик ошибок выключен и в Telegram ничего не уходит.
+OPS_ERROR_EVENTS_ENABLED = False
+TELEGRAM_BOT_TOKEN = ''
+OPS_ALERT_CHAT_IDS = ''
