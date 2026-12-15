@@ -99,6 +99,13 @@ class AdminTests(TestCase):
         self.assertIsNotNone(openev.resolved_at)
         self.assertEqual(done.resolved_at, stamp)
 
+    def test_error_admin_readonly_except_resolved(self):
+        a = ErrorEventAdmin(ErrorEvent, admin.site)
+        ro = a.get_readonly_fields(self.req(self.boss), make_event('z'))
+        self.assertNotIn('resolved_at', ro)
+        for name in ('message', 'traceback', 'count', 'fingerprint', 'last_alert_at'):
+            self.assertIn(name, ro)
+
     def test_changelist_pages(self):
         self.client.force_login(self.boss)
         # is_staff нужен для входа в админку

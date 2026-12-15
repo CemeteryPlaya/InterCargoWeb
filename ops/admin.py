@@ -97,6 +97,9 @@ class ErrorEventAdmin(McpOnlyAdmin):
     list_filter = (ResolvedFilter, 'process')
     actions = ['mark_resolved']
 
+    def get_readonly_fields(self, request, obj=None):
+        return [f.name for f in ErrorEvent._meta.fields if f.name not in ('resolved_at', 'id')]
+
     def has_add_permission(self, request):
         return False
 

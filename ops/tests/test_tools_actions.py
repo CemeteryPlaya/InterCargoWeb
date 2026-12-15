@@ -44,7 +44,7 @@ class ActionBase(TestCase):
                 owner=self.user, total_weight=Decimal('1.000'), total_price=Decimal('1000'))
         data = dict(receipt=receipt, receipt_number=receipt.receipt_number, user=self.user,
                     invoice_id=invoice, amount=Decimal('1000.00'), terminal='T1',
-                    status='pending', terms_accepted_at=timezone.now())
+                    status='new', terms_accepted_at=timezone.now())
         data.update(kw)
         return EpayPayment.objects.create(**data)
 
@@ -64,7 +64,7 @@ class SyncPaymentTests(ActionBase):
         self.assertEqual(m.call_count, 1)
         self.assertEqual(m.call_args[0][0].pk, p.pk)
         data = res['result']['structuredContent']
-        self.assertEqual(data, {'invoice_id': p.invoice_id, 'status_before': 'pending',
+        self.assertEqual(data, {'invoice_id': p.invoice_id, 'status_before': 'new',
                                 'status_after': 'paid', 'bank_status': 'CHARGE'})
         self.assertTrue(McpCallLog.objects.filter(tool='sync_payment', ok=True).exists())
 
@@ -95,6 +95,23 @@ class SyncPaymentTests(ActionBase):
         self.assertIn('эквайринг выключен', res['result']['content'][0]['text'])
         m.assert_not_called()
 
+    def test_both_args_rejected(self):
+        res = self.call('sync_payment', invoice_id='A', receipt_number='B')
+        self.assertTrue(res['result']['isError'])
+        self.assertIn('только одно', res['result']['content'][0]['text'])
+
+    def test_bank_error_scrubbed(self):
+        p = self.make_payment()
+        with mock.patch.dict('os.environ', {'BANK_SECRET': 'supersecretvalue'}), \
+                mock.patch('payments.services.sync_payment',
+                           side_effect=services.EpayError('bad supersecretvalue ' + 'x' * 500)), \
+                mock.patch('payments.providers.is_enabled', return_value=True):
+            res = self.call('sync_payment', invoice_id=p.invoice_id)
+        text = res['result']['content'][0]['text']
+        self.assertTrue(text.startswith('Ответ банка: '))
+        self.assertNotIn('supersecretvalue', text)
+        self.assertLessEqual(len(text), 320)
+
     def test_no_args_and_not_found(self):
         self.assertTrue(self.call('sync_payment')['result']['isError'])
         self.assertTrue(self.call('sync_payment', invoice_id='NOPE')['result']['isError'])
@@ -102,35 +119,73 @@ class SyncPaymentTests(ActionBase):
 
 class RetryTests(ActionBase):
     def make(self, **kw):
-        n = TelegramNotification.objects.create(user=self.user, title='t', message='m', **kw)
-        return n
+        return TelegramNotification.objects.create(user=self.user, title='t', message='m', **kw)
 
-    def test_only_unsent_and_ids(self):
-        a = self.make(retry_count=5, last_error='x')
-        b = self.make(retry_count=5, last_error='y')
-        sent = self.make(retry_count=5, is_sent=True, sent_at=timezone.now())
-        res = self.call('retry_telegram_notifications', ids=[a.pk, sent.pk])
-        self.assertEqual(res['result']['structuredContent'], {'reset': 1})
-        for obj in (a, b, sent):
-            obj.refresh_from_db()
-        self.assertEqual((a.retry_count, a.last_error), (0, ''))
-        self.assertEqual(b.retry_count, 5)
-        self.assertEqual(sent.retry_count, 5)
+    def failed(self, **kw):
+        return self.make(is_sent=True, sent_at=timezone.now(), retry_count=5,
+                         last_error='FAILED: net', **kw)
 
-    def test_without_ids_failed_in_period(self):
-        failed = self.make(retry_count=5)
+    def test_failed_reset_and_permanent_untouched(self):
+        a = self.failed()
+        perm = self.make(is_sent=True, sent_at=timezone.now(), retry_count=5, last_error='PERMANENT: blocked')
+        sent_ok = self.make(is_sent=True, sent_at=timezone.now())
+        pending = self.make(retry_count=5, last_error='x')
         low = self.make(retry_count=2)
-        old = self.make(retry_count=9)
+        res = self.call('retry_telegram_notifications')
+        self.assertEqual(res['result']['structuredContent'], {'reset': 2, 'skipped': 0})
+        for obj in (a, perm, sent_ok, pending, low):
+            obj.refresh_from_db()
+        for obj in (a, pending):
+            self.assertEqual((obj.is_sent, obj.sent_at, obj.retry_count, obj.last_error),
+                             (False, None, 0, ''))
+        self.assertTrue(perm.is_sent)
+        self.assertEqual(perm.last_error, 'PERMANENT: blocked')
+        self.assertTrue(sent_ok.is_sent)
+        self.assertEqual(low.retry_count, 2)
+        self.assertTrue(McpCallLog.objects.filter(tool='retry_telegram_notifications', ok=True).exists())
+
+    def test_ids_only_selected(self):
+        a = self.failed()
+        b = self.failed()
+        perm = self.make(is_sent=True, retry_count=5, last_error='PERMANENT: x')
+        res = self.call('retry_telegram_notifications', ids=[a.pk, perm.pk])
+        self.assertEqual(res['result']['structuredContent']['reset'], 1)
+        b.refresh_from_db()
+        perm.refresh_from_db()
+        self.assertTrue(b.is_sent)
+        self.assertTrue(perm.is_sent)
+
+    def test_period(self):
+        old = self.failed()
         TelegramNotification.objects.filter(pk=old.pk).update(
             created_at=timezone.now() - timedelta(hours=48))
+        self.failed()
+        self.assertEqual(self.call('retry_telegram_notifications')['result']['structuredContent']['reset'], 1)
+        res = self.call('retry_telegram_notifications', since_hours=72)
+        self.assertEqual(res['result']['structuredContent']['reset'], 1)
+
+    def test_cap_and_skipped(self):
+        rows = [TelegramNotification(user=self.user, title='t', message='m', is_sent=True,
+                                     retry_count=5, last_error='FAILED: x') for _ in range(203)]
+        TelegramNotification.objects.bulk_create(rows)
         res = self.call('retry_telegram_notifications')
-        self.assertEqual(res['result']['structuredContent'], {'reset': 1})
-        failed.refresh_from_db()
-        low.refresh_from_db()
-        old.refresh_from_db()
-        self.assertEqual(failed.retry_count, 0)
-        self.assertEqual(low.retry_count, 2)
-        self.assertEqual(old.retry_count, 9)
+        self.assertEqual(res['result']['structuredContent'], {'reset': 200, 'skipped': 3})
+
+    def test_invalid_args(self):
+        for kw in ({'since_hours': 0}, {'since_hours': 73}, {'since_hours': True},
+                   {'ids': [True]}, {'ids': list(range(1, 102))}):
+            res = self.call('retry_telegram_notifications', **kw)
+            self.assertTrue('error' in res or res['result']['isError'], kw)
+            if 'result' in res:
+                self.assertNotIn('Внутренняя', res['result']['content'][0]['text'])
+
+    def test_read_only_key_refused(self):
+        McpToken.objects.filter(pk=self.token.pk).update(allow_actions=False)
+        n = self.failed()
+        res = self.call('retry_telegram_notifications')
+        self.assertTrue(res['result']['isError'])
+        n.refresh_from_db()
+        self.assertTrue(n.is_sent)
 
 
 class ResolveErrorTests(ActionBase):
@@ -149,6 +204,7 @@ class ResolveErrorTests(ActionBase):
 
     def test_missing(self):
         self.assertTrue(self.call('resolve_error', id=99999)['result']['isError'])
+        self.assertTrue(self.call('resolve_error', id=0)['result']['isError'])
 
 
 class ToolsListTests(ActionBase):
