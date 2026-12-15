@@ -155,3 +155,46 @@ class FixRound3Tests(SimpleTestCase):
             t = time.perf_counter()
             scrub_secrets(text, {})
             self.assertLess(time.perf_counter() - t, 0.5, text[:8])
+
+
+class FixRound4Tests(SimpleTestCase):
+    def test_phone_positive(self):
+        for raw in ('+7 706 644 06 25', '87066440625', '+7(706)644-06-25', '%2B77066440625'):
+            self.assertEqual(scrub_secrets(f'tel {raw}.', {}), 'tel +7 706 *** ** 25.', raw)
+
+    def test_phone_negative(self):
+        for text in ('78123456789', 'ids 8 12 34 56 78 90', 'amount=87066440625.50'):
+            self.assertEqual(scrub_secrets(text, {}), text, text)
+
+    def test_params_kept(self):
+        for text in ('track_code=ABC1', 'status_code=500', 'Response(status_code=500)', 'qr_code=Q',
+                     'promo_code=P', 'design=x', 'keyword=k', 'hotkey=h'):
+            self.assertEqual(scrub_secrets(text, {}), text, text)
+
+    def test_params_redacted(self):
+        for name in ('csrfmiddlewaretoken', 'access_token', 'api_key', 'apiKey', 'sessionid',
+                     'code', 'sig', 'key', 'otp', 'x' * 39 + '_token'):
+            out = scrub_secrets(f'a=1&{name}=LEAKVAL9&b=2', {})
+            self.assertNotIn('LEAKVAL9', out, name)
+            self.assertIn('b=2', out)
+        self.assertEqual(len('x' * 39 + '_token'), 45)
+
+    def test_ip_version_strings(self):
+        self.assertEqual(scrub_secrets('Python 3.12.1.0 on', {}), 'Python 3.12.1.0 on')
+        self.assertEqual(scrub_secrets('v 1.2.3.4', {}), 'v 1.2.3.4')
+        self.assertEqual(scrub_secrets('1.2.3.4.5', {}), '1.2.3.4.5')
+        self.assertEqual(scrub_secrets('from 185.12.34.56', {}), 'from 185.12.*.*')
+
+    def test_key_acronyms(self):
+        for key in ('clientIPs', 'allowedIPs', 'IPAddress'):
+            self.assertEqual(mask_arguments({key: '185.12.34.56'})[key], '185.12.*.*', key)
+        keep = {'receipt_number': 'a', 'description': 'b', 'shipment': 'c', 'zip': 'd', 'tips': 'e'}
+        self.assertEqual(mask_arguments(keep), keep)
+        self.assertEqual(mask_arguments({'csrfmiddlewaretoken': 'x'})['csrfmiddlewaretoken'], '***')
+
+    def test_timing_big_quoted(self):
+        import time
+        for text in ('password="' * 20_000, 'a=' * 100_000, 'a_' * 100_000, 'x' * 200_000 + '=1'):
+            t = time.perf_counter()
+            scrub_secrets(text, {})
+            self.assertLess(time.perf_counter() - t, 0.5, text[:8])

@@ -9,30 +9,60 @@ _KV_PREFIX = (
 _QUOTED_KV = re.compile(r'(' + _KV_PREFIX + r')(["\'])(.{0,500}?)\2', re.I)
 # Значение без закрывающей кавычки в пределах 500 символов — закрываем остаток строки.
 _UNCLOSED_KV = re.compile(r'(' + _KV_PREFIX + r')(["\'])(?!.{0,500}?\2)[^\r\n]*', re.I)
-_PARAM = re.compile(
-    r'(?<![\w.-])([\w.-]{0,40}?(?:token|key|secret|session|password|sig|signature|code)[\w.-]{0,20})'
-    r'=[^&\s\'"]+', re.I)
+_PARAM = re.compile(r'(?<![\w.-])([A-Za-z][\w.-]{0,100})=([^&\s\'"),;]+)')
+_PARAM_PIECES = frozenset({
+    'token', 'secret', 'password', 'passwd', 'pwd', 'session', 'sessionid',
+    'sig', 'signature', 'apikey', 'auth'})
+_PARAM_KEY_PREFIX = frozenset({'api', 'secret', 'private', 'access', 'sign'})
+_PARAM_CODES = frozenset({
+    'code', 'auth_code', 'otp', 'otp_code', 'sms_code', 'verification_code',
+    'confirm_code', 'reset_code'})
+_VERSION_CTX = re.compile(
+    r'(?:python|version|ver|v|release|django|node|pip|build|py)[\s:=]*$', re.I)
+_WORD_TOKEN = re.compile(r'[A-Z]+s(?![a-z])|[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+')
+
+
+def _param_is_secret(name):
+    low = name.lower()
+    pieces = [p.lower() for p in _WORD_TOKEN.findall(name)]
+    flat = re.sub(r'[^a-z0-9]+', '_', low)
+    if set(pieces) & _PARAM_PIECES:
+        return True
+    if low.endswith(('token', 'secret')) or low == 'key':
+        return True
+    for i, piece in enumerate(pieces):
+        if piece == 'key' and i and pieces[i - 1] in _PARAM_KEY_PREFIX:
+            return True
+    return flat in _PARAM_CODES
+
+
+def _mask_param_match(m):
+    return f"{m.group(1)}=***" if _param_is_secret(m.group(1)) else m.group(0)
+
+
 _EMAIL = re.compile(
     r'(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,255}\.[A-Za-z]{2,24}')
 _PHONE = re.compile(
-    r'(?<![\w+])(?:\+7|8|7)(?:[ \t\-()]{0,3}\d){10}(?!\d)')
+    r'(?<![\w+.])(?:\+7|%2B7|8|7)[ \t-]?\(?7\d{2}\)?[ \t-]?\d{3}[ \t-]?\d{2}[ \t-]?\d{2}(?!\d|\.\d)',
+    re.I)
 _IPV4 = re.compile(r'(?<![\d.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![\d]|\.\d)')
 _PASSWORD = re.compile(r'(password\s{0,20}=\s{0,20})[^\s&;,\'"]+', re.I)
 _SENSITIVE_WORDS = frozenset({'phone', 'email', 'ip', 'password', 'token', 'secret'})
-_CAMEL = re.compile(r'(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])')
 
 
 def _key_segments(key):
-    """Сегменты ключа: camelCase, дефисы и подчёркивания; множественное число → единственное."""
-    parts = re.split(r'[^A-Za-z0-9]+', _CAMEL.sub('_', str(key)[:200]))
+    """Сегменты ключа: camelCase/акронимы, дефисы, подчёркивания; множественное число → единственное."""
+    key = str(key)[:200]
     segs = set()
-    for part in parts:
+    for part in _WORD_TOKEN.findall(key):
         part = part.lower()
-        if not part:
-            continue
         segs.add(part)
         if part.endswith('s') and part[:-1] in _SENSITIVE_WORDS:
             segs.add(part[:-1])
+    joined = re.sub(r'[^a-z0-9]', '', key.lower())
+    for word in ('phone', 'email', 'password', 'token', 'secret'):
+        if joined.endswith(word) or joined.endswith(word + 's'):
+            segs.add(word)
     return segs
 
 
@@ -87,13 +117,16 @@ def scrub_secrets(text, environ=None):
     text = _AUTH.sub(r'\1***', text)
     text = _BEARER.sub(r'\1***', text)
     text = _PASSWORD.sub(r'\1***', text)
-    text = _PARAM.sub(r'\1=***', text)
+    text = _PARAM.sub(_mask_param_match, text)
     text = _EMAIL.sub(lambda m: mask_email(m.group(0)), text)
-    text = _PHONE.sub(lambda m: mask_phone(m.group(0)), text)
+    text = _PHONE.sub(lambda m: mask_phone(re.sub('%2B', '', m.group(0), flags=re.I)), text)
     return _IPV4.sub(_mask_ipv4_match, text)
 
 
 def _mask_ipv4_match(m):
+    before = m.string[max(0, m.start() - 20):m.start()]
+    if _VERSION_CTX.search(before):
+        return m.group(0)
     octets = [int(g) for g in m.groups()]
     if max(octets) > 255 or m.group(0) in ('127.0.0.1', '0.0.0.0'):
         return m.group(0)
