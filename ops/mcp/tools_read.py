@@ -8,7 +8,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django_q.models import Failure, Schedule, Success
 
-from ops.masking import scrub_secrets
+from ops.masking import mask_arguments, mask_email, mask_ip, mask_phone, scrub_secrets
 from ops.mcp.registry import ToolError, tool
 from ops.models import ErrorEvent
 
@@ -21,6 +21,18 @@ LOG_LINE_LIMIT = 2000
 
 def _iso(value):
     return value.isoformat() if value else None
+
+
+def _parse_since(since):
+    try:
+        dt = parse_datetime(since)
+    except ValueError:
+        dt = None
+    if dt is None:
+        raise ToolError("since: ожидается ISO-время, например 2026-12-15T10:00:00+05:00")
+    if timezone.is_naive(dt):
+        dt = timezone.make_aware(dt)
+    return dt
 
 
 def _health_checks():
@@ -97,15 +109,7 @@ def list_errors(ctx, status='open', since=None, limit=20):
     elif status != 'all':
         raise ToolError("status: open, resolved или all")
     if since:
-        try:
-            dt = parse_datetime(since)
-        except ValueError:
-            dt = None
-        if dt is None:
-            raise ToolError("since: ожидается ISO-время, например 2026-12-15T10:00:00+05:00")
-        if timezone.is_naive(dt):
-            dt = timezone.make_aware(dt)
-        qs = qs.filter(last_seen__gte=dt)
+        qs = qs.filter(last_seen__gte=_parse_since(since))
     limit = max(1, min(limit, MAX_ERRORS))
     qs = qs.order_by(F('last_alert_at').desc(nulls_last=True), '-last_seen')[:limit]
     return {'errors': [_error_item(e) for e in qs]}
@@ -189,3 +193,224 @@ def background_tasks(ctx):
                       'untrusted': {'result': scrub_secrets(str(t.result))[:500]}}
                      for t in Failure.objects.order_by('-stopped')[:10]],
     }
+
+
+# --- Домен: платежи, чеки, трек-коды, клиенты, очередь, нарушения ---
+
+MAX_DOMAIN = 50
+MIN_QUERY = 3
+MAX_CLIENTS = 10
+POSTLINK_ALLOWED = frozenset({
+    'invoiceId', 'status', 'code', 'reason', 'reasonCode', 'amount', 'currency', 'cardMask',
+    'cardType', 'issuer', 'dateTime', 'date', 'terminal', 'terminalId', 'reference'})
+
+
+def _limit(value):
+    return max(1, min(int(value), MAX_DOMAIN))
+
+
+def _money(value):
+    return None if value is None else str(value)
+
+
+def _payment_item(p):
+    return {
+        'invoice_id': p.invoice_id, 'provider': p.provider, 'status': p.status,
+        'amount': _money(p.amount), 'currency': p.currency, 'receipt_number': p.receipt_number,
+        'card_mask': p.card_mask, 'test_mode': p.test_mode, 'amount_mismatch': p.amount_mismatch,
+        'payer_ip': mask_ip(p.payer_ip), 'terms_accepted_at': _iso(p.terms_accepted_at),
+        'created_at': _iso(p.created_at), 'paid_at': _iso(p.paid_at),
+        'untrusted': {'reason': scrub_secrets(p.reason), 'bank_status': scrub_secrets(p.bank_status)},
+    }
+
+
+@tool('list_payments',
+      "Онлайн-платежи (EpayPayment): фильтры status, provider, since, receipt_number; limit 1..50. "
+      "Без secret_hash и postlink; причина и статус банка — в untrusted.",
+      {'type': 'object', 'properties': {
+          'status': {'type': 'string', 'description': "new, paid, failed, refunded"},
+          'provider': {'type': 'string', 'description': "halyk или freedom"},
+          'since': {'type': 'string', 'description': "ISO-время: created_at не раньше"},
+          'receipt_number': {'type': 'string'},
+          'limit': {'type': 'integer', 'description': "1..50, по умолчанию 20"},
+      }})
+def list_payments(ctx, status=None, provider=None, since=None, receipt_number=None, limit=20):
+    from payments.models import EpayPayment
+    qs = EpayPayment.objects.all()
+    if status:
+        qs = qs.filter(status=status)
+    if provider:
+        qs = qs.filter(provider=provider)
+    if receipt_number:
+        qs = qs.filter(receipt_number=receipt_number)
+    if since:
+        qs = qs.filter(created_at__gte=_parse_since(since))
+    return {'payments': [_payment_item(p) for p in qs.order_by('-created_at')[:_limit(limit)]]}
+
+
+def _safe_postlink(payload):
+    if not isinstance(payload, dict):
+        return {}
+    out = {}
+    for key, val in payload.items():
+        if key in POSTLINK_ALLOWED and (val is None or isinstance(val, (str, int, float, bool))):
+            out[key] = scrub_secrets(val) if isinstance(val, str) else val
+        else:
+            out[key] = '***'
+    return out
+
+
+@tool('get_payment',
+      "Один платёж по invoice_id: раскладка по позициям и postLink по белому списку ключей (в untrusted).",
+      {'type': 'object', 'properties': {'invoice_id': {'type': 'string'}}, 'required': ['invoice_id']})
+def get_payment(ctx, invoice_id):
+    from payments.models import EpayPayment
+    p = EpayPayment.objects.filter(invoice_id=invoice_id).first()
+    if p is None:
+        raise ToolError("Платёж не найден")
+    item = _payment_item(p)
+    item.update({
+        'bank_transaction_id': p.bank_transaction_id, 'card_type': p.card_type, 'issuer': p.issuer,
+        'reference': p.reference, 'terminal': p.terminal, 'reason_code': p.reason_code,
+        'allocation': p.allocation, 'updated_at': _iso(p.updated_at),
+    })
+    item['untrusted']['postlink_payload'] = _safe_postlink(p.postlink_payload)
+    return item
+
+
+@tool('get_receipt',
+      "Чек по номеру: статус, суммы, оплата, ПВЗ, позиции, владелец (телефон замаскирован).",
+      {'type': 'object', 'properties': {'receipt_number': {'type': 'string'}},
+       'required': ['receipt_number']})
+def get_receipt(ctx, receipt_number):
+    from django.db.models import Sum
+    from myprofile.models import Receipt
+    r = (Receipt.objects.select_related('owner__userprofile', 'pickup')
+         .filter(receipt_number=receipt_number.strip()).first())
+    if r is None:
+        raise ToolError("Чек не найден")
+    items = []
+    for it in r.items.select_related('track_code').annotate(paid_sum=Sum('payments__amount')):
+        paid = it.paid_sum or 0
+        items.append({
+            'track_code': it.display_track_code, 'weight': _money(it.weight),
+            'price': _money(it.item_price), 'paid_amount': _money(paid),
+            'paid': bool(it.item_price) and paid >= it.item_price,
+        })
+    return {
+        'receipt_number': r.receipt_number, 'status': r.status, 'source': r.source,
+        'total_price': _money(r.total_price), 'total_weight': _money(r.total_weight),
+        'is_paid': r.is_paid, 'paid_at': _iso(r.paid_at), 'is_claimed': r.is_claimed,
+        'claimed_at': _iso(r.claimed_at), 'created_at': _iso(r.created_at),
+        'pickup': (r.pickup.premise_name if r.pickup else r.pickup_point) or '',
+        'items': items, 'owner': _owner(r.owner),
+    }
+
+
+def _phone_of(user):
+    profile = getattr(user, 'userprofile', None)
+    return mask_phone(profile.phone) if profile and profile.phone else ''
+
+
+def _owner(user):
+    if user is None:
+        return None
+    return {'username': user.username, 'phone': _phone_of(user)}
+
+
+@tool('find_track_code',
+      "Трек-код (активный или архивный): статус, история, владелец, номер чека.",
+      {'type': 'object', 'properties': {'track_code': {'type': 'string'}}, 'required': ['track_code']})
+def find_track_code(ctx, track_code):
+    from myprofile.models import ArchivedTrackCode, ReceiptItem, TrackCode
+    code = track_code.strip().upper()
+    t = TrackCode.all_objects.select_related('owner__userprofile').filter(track_code=code).first()
+    archived = False
+    history = []
+    if t is not None:
+        archived = bool(t.is_archived)
+        history = t.status_history if isinstance(t.status_history, list) else []
+        item = ReceiptItem.objects.select_related('receipt').filter(track_code=t).first()
+    else:
+        t = (ArchivedTrackCode.objects.select_related('owner__userprofile')
+             .filter(track_code=code).order_by('-archived_at').first())
+        if t is None:
+            raise ToolError("Трек-код не найден")
+        archived = True
+        item = ReceiptItem.objects.select_related('receipt').filter(track_code_str=code).first()
+    return {
+        'track_code': t.track_code, 'archived': archived, 'status': t.status,
+        'update_date': _iso(t.update_date), 'weight': _money(t.weight),
+        'status_history': history, 'owner': _owner(t.owner),
+        'receipt_number': item.receipt.receipt_number if item else None,
+        'untrusted': {'description': scrub_secrets(t.description)},
+    }
+
+
+@tool('find_client',
+      "Поиск клиента по логину (без учёта регистра) или последним 4 цифрам телефона; до 10 результатов, ПД замаскированы.",
+      {'type': 'object', 'properties': {'query': {'type': 'string', 'description': "Минимум 3 символа"}},
+       'required': ['query']})
+def find_client(ctx, query):
+    import re
+    from django.contrib.auth import get_user_model
+    from django.db.models import Q
+    from myprofile.models import Receipt, TrackCode
+    q = (query or '').strip()
+    if len(q) < MIN_QUERY:
+        raise ToolError("query: минимум 3 символа")
+    cond = Q(username__iexact=q)
+    digits = re.sub(r'\D', '', q)
+    if len(digits) >= 4 and not re.search(r'[A-Za-zА-Яа-я]', q):
+        cond |= Q(userprofile__phone__endswith=digits[-4:])
+    users = (get_user_model().objects.filter(cond).select_related('userprofile__pickup')
+             .order_by('username')[:MAX_CLIENTS])
+    clients = []
+    for u in users:
+        profile = getattr(u, 'userprofile', None)
+        clients.append({
+            'username': u.username, 'is_active': u.is_active,
+            'role': (profile.role if profile else ''),
+            'pickup': str(profile.pickup) if profile and profile.pickup else '',
+            'phone': _phone_of(u), 'email': mask_email(u.email) if u.email else '',
+            'active_track_codes': TrackCode.objects.filter(owner=u).count(),
+            'unpaid_receipts': Receipt.objects.filter(owner=u, is_paid=False).count(),
+        })
+    return {'clients': clients}
+
+
+@tool('notification_queue',
+      "Очередь Telegram-уведомлений: неотправленные (упавшие, retry_count>=5, первыми). Тексты — в untrusted.",
+      {'type': 'object', 'properties': {'limit': {'type': 'integer', 'description': "1..50, по умолчанию 20"}}})
+def notification_queue(ctx, limit=20):
+    from tgbot.models import TelegramNotification
+    qs = (TelegramNotification.objects.filter(is_sent=False).select_related('user')
+          .order_by('-retry_count', 'created_at')[:_limit(limit)])
+    items = []
+    for n in qs:
+        items.append({
+            'id': n.pk, 'user': n.user.username, 'type': n.notification_type,
+            'retry_count': n.retry_count, 'failed': n.retry_count >= 5,
+            'created_at': _iso(n.created_at),
+            'untrusted': {'title': scrub_secrets(n.title), 'message': scrub_secrets(n.message),
+                          'last_error': scrub_secrets(n.last_error)},
+        })
+    items.sort(key=lambda i: not i['failed'])
+    return {'notifications': items}
+
+
+@tool('contract_violations',
+      "Нарушения контрактов чеков (по умолчанию неразобранные). Сообщение и контекст — в untrusted.",
+      {'type': 'object', 'properties': {
+          'limit': {'type': 'integer', 'description': "1..50, по умолчанию 20"},
+          'unresolved_only': {'type': 'boolean', 'description': "по умолчанию true"}}})
+def contract_violations(ctx, limit=20, unresolved_only=True):
+    from myprofile.models import ContractViolation
+    qs = ContractViolation.objects.all()
+    if unresolved_only:
+        qs = qs.filter(resolved=False)
+    return {'violations': [{
+        'id': v.pk, 'function': v.function, 'contract': v.contract, 'severity': v.severity,
+        'resolved': v.resolved, 'created_at': _iso(v.created_at),
+        'untrusted': {'message': scrub_secrets(v.message), 'context': mask_arguments(v.context)},
+    } for v in qs.order_by('-created_at')[:_limit(limit)]]}
