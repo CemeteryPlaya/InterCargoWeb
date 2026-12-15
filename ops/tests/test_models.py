@@ -146,3 +146,28 @@ class IssueTokenCommandTests(TestCase):
             call_command('ops_issue_token', user='nobody', name='pc',
                          stdout=StringIO(), stderr=StringIO())
         self.assertEqual(McpToken.objects.count(), 0)
+
+
+class FixRound1ModelTests(TestCase):
+    def test_authenticate_inactive_user(self):
+        user = make_user('boss', UserProfile.ROLE_MAIN_ADMIN)
+        _t, raw = McpToken.issue(user, 'k')
+        user.is_active = False
+        user.save()
+        self.assertIsNone(McpToken.authenticate(raw))
+
+    def test_admin_existing_token_not_editable(self):
+        from django.test import RequestFactory
+        from django.contrib.admin.sites import site
+        user = User.objects.create_superuser('su', password='x')
+        token, _raw = McpToken.issue(user, 'k')
+        ma = site._registry[McpToken]
+        req = RequestFactory().get('/')
+        req.user = user
+        self.assertFalse(ma.has_change_permission(req, token))
+        self.assertTrue(ma.has_change_permission(req))
+        self.assertTrue(ma.has_view_permission(req, token))
+
+    def test_app_verbose_name_lazy(self):
+        from django.apps import apps
+        self.assertEqual(str(apps.get_app_config('ops').verbose_name), 'Ops (MCP, ошибки)')

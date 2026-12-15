@@ -52,7 +52,7 @@ class McpToken(models.Model):
     def authenticate(cls, raw):
         if not raw:
             return None
-        return cls.objects.filter(token_hash=_hash(raw), revoked_at__isnull=True).select_related('user').first()
+        return cls.objects.filter(token_hash=_hash(raw), revoked_at__isnull=True, user__is_active=True).select_related('user').first()
 
 
 class McpCallLog(models.Model):

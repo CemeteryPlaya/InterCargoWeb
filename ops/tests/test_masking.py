@@ -42,3 +42,37 @@ class MaskingTests(SimpleTestCase):
         self.assertEqual(out['nested'][0], {'email': 's***@gmail.com', 'password': '***', 'ip': '185.12.*.*'})
         self.assertEqual(out['n'], 5)
         self.assertEqual(mask_arguments('Authorization: abc'), 'Authorization: ***')
+
+
+class FixRound1Tests(SimpleTestCase):
+    def test_key_segments(self):
+        out = mask_arguments({'receipt_number': 'A1', 'description': 'd', 'shipment': 's',
+                              'payer_ip': '185.12.34.56', 'phone_number': '+77066440625'})
+        self.assertEqual(out['receipt_number'], 'A1')
+        self.assertEqual(out['description'], 'd')
+        self.assertEqual(out['shipment'], 's')
+        self.assertEqual(out['payer_ip'], '185.12.*.*')
+        self.assertEqual(out['phone_number'], '+7 706 *** ** 25')
+
+    def test_non_string_sensitive(self):
+        self.assertEqual(mask_arguments({'phone': 77066440625})['phone'], '+7 706 *** ** 25')
+        self.assertEqual(mask_arguments({'password': 12345678})['password'], '***')
+        self.assertEqual(mask_arguments({'token': {'a': 1}})['token'], '***')
+        self.assertEqual(mask_arguments({'email': ['a@b.c']})['email'], '***')
+
+    def test_longest_first(self):
+        env = {'A_KEY': 'abcdefgh', 'B_TOKEN': 'abcdefgh12345678'}
+        self.assertNotIn('12345678', scrub_secrets('x abcdefgh12345678 y', env))
+
+    def test_bearer_and_quoted(self):
+        self.assertEqual(scrub_secrets('got Bearer abc.def-123', {}), 'got Bearer ***')
+        out = scrub_secrets("{'HTTP_AUTHORIZATION': 'Bearer sekret99'}", {})
+        self.assertNotIn('sekret99', out)
+        self.assertNotIn('hunter22', scrub_secrets('{"password": "hunter22"}', {}))
+        self.assertNotIn('hunter22', scrub_secrets("password = 'hunter22'", {}))
+        self.assertNotIn('tok123', scrub_secrets("'authorization': 'tok123'", {}))
+        self.assertNotIn('tok123', scrub_secrets('authorization="tok123"', {}))
+
+    def test_ip_port_and_garbage(self):
+        self.assertEqual(mask_ip('185.12.34.56:8080'), '185.12.*.*')
+        self.assertEqual(mask_ip('garbage'), '***')

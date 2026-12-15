@@ -33,6 +33,10 @@ class McpTokenAdmin(McpOnlyAdmin):
     list_display = ('name', 'user', 'prefix', 'allow_actions', 'last_used_at', 'revoked_at')
     actions = ['revoke_tokens']
 
+    def has_change_permission(self, request, obj=None):
+        # Отзыв — только действием списка; существующий ключ не редактируется.
+        return obj is None and self._allowed(request)
+
     def get_fields(self, request, obj=None):
         if obj is None:
             return ('name', 'allow_actions')
