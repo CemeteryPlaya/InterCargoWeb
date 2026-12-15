@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-15 03:12+0500\n"
+"POT-Creation-Date: 2026-12-15 17:31+0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -119,9 +119,9 @@ msgstr "Route name"
 #: .\myprofile\templates\desktop\notification_logs.html:252
 #: .\myprofile\templates\desktop\service_client_transfer.html:87
 #: .\myprofile\templates\desktop\service_client_transfer.html:94
-#: .\register\models.py:180 .\register\models.py:216 .\tgbot\models.py:25
-#: .\tgbot\models.py:67 .\tgbot\models.py:109 .\tgbot\models.py:162
-#: .\tgbot\models.py:218
+#: .\ops\models.py:18 .\register\models.py:180 .\register\models.py:216
+#: .\tgbot\models.py:25 .\tgbot\models.py:67 .\tgbot\models.py:109
+#: .\tgbot\models.py:162 .\tgbot\models.py:218
 msgid "Пользователь"
 msgstr "User"
 
@@ -142,7 +142,7 @@ msgstr "Time on page (ms)"
 #: .\myprofile\models.py:1047 .\myprofile\models.py:1295
 #: .\myprofile\templates\desktop\blocks.html:137
 #: .\myprofile\templates\desktop\goods_arrival_history.html:143
-#: .\myprofile\templates\desktop\inventory_session.html:121
+#: .\myprofile\templates\desktop\inventory_session.html:121 .\ops\models.py:67
 #: .\register\models.py:187
 msgid "Время"
 msgstr "Time"
@@ -601,7 +601,7 @@ msgstr ""
 "Viewable impressions (≥50%% of the block on screen for ≥1 s), reach, clicks "
 "and CTR — what advertisers pay for"
 
-#: .\analytics\templates\analytics\dashboard.html:231
+#: .\analytics\templates\analytics\dashboard.html:231 .\ops\models.py:95
 msgid "Место"
 msgstr "Slot"
 
@@ -865,7 +865,9 @@ msgstr "Internal navigation"
 msgid ""
 "Редактирование переводов на этом сервере отключено: переводы правятся "
 "локально и выкатываются через git."
-msgstr "Editing translations is disabled on this server: translations are edited locally and shipped via git."
+msgstr ""
+"Editing translations is disabled on this server: translations are edited "
+"locally and shipped via git."
 
 #: .\cargo\settings.py:163
 msgid "English"
@@ -904,6 +906,7 @@ msgid "Настройки Di.Buyer"
 msgstr "Di.Buyer settings"
 
 #: .\dibuyer\models.py:47 .\mainview\models.py:49 .\myprofile\models.py:27
+#: .\ops\models.py:15
 msgid "Название"
 msgstr "Name"
 
@@ -1062,8 +1065,8 @@ msgstr "Request"
 
 #: .\dibuyer\models.py:147
 #: .\myprofile\templates\shared\client_transfer_card.html:19
-#: .\news\models.py:95 .\payments\models.py:79 .\support\models.py:38
-#: .\tgbot\models.py:74
+#: .\news\models.py:95 .\ops\models.py:22 .\payments\models.py:79
+#: .\support\models.py:38 .\tgbot\models.py:74
 msgid "Создан"
 msgstr "Created"
 
@@ -3551,7 +3554,8 @@ msgstr "Copy code"
 #: .\myprofile\templates\desktop\notification_logs.html:442
 #: .\myprofile\templates\desktop\notification_logs.html:457
 #: .\myprofile\templates\desktop\notification_logs.html:514
-#: .\myprofile\templates\mobile\mobile_parcels.html:652
+#: .\myprofile\templates\mobile\mobile_parcels.html:652 .\ops\models.py:65
+#: .\ops\models.py:108
 msgid "Ошибка"
 msgstr "Error"
 
@@ -4372,7 +4376,7 @@ msgstr "Skipped"
 
 #: .\myprofile\models.py:592 .\myprofile\models.py:1293
 #: .\myprofile\templates\desktop\notification_logs.html:117
-#: .\myprofile\templates\desktop\notification_logs.html:254
+#: .\myprofile\templates\desktop\notification_logs.html:254 .\ops\models.py:94
 #: .\tgbot\models.py:112
 msgid "Сообщение"
 msgstr "Message"
@@ -6735,7 +6739,7 @@ msgstr "Inter Cargo - Notification Logs"
 msgid "Логи уведомлений"
 msgstr "Notification logs"
 
-#: .\myprofile\templates\desktop\notification_logs.html:58
+#: .\myprofile\templates\desktop\notification_logs.html:58 .\ops\models.py:84
 msgid "Сайт"
 msgstr "Site"
 
@@ -6772,7 +6776,7 @@ msgstr "Showing last 200 records"
 #: .\myprofile\templates\desktop\notification_logs.html:207
 #: .\myprofile\templates\desktop\notification_logs.html:232
 #: .\myprofile\templates\desktop\notification_logs.html:399
-#: .\myprofile\templates\desktop\notification_logs.html:419
+#: .\myprofile\templates\desktop\notification_logs.html:419 .\ops\models.py:109
 msgid "Ошибки"
 msgstr "Errors"
 
@@ -8274,7 +8278,7 @@ msgid "ПВЗ не указан"
 msgstr "Pickup point not set"
 
 #: .\myprofile\templates\shared\client_transfer_data.html:21
-#: .\myprofile\templates\shared\client_transfer_data.html:42
+#: .\myprofile\templates\shared\client_transfer_data.html:42 .\ops\models.py:64
 msgid "Успешно"
 msgstr "Successful"
 
@@ -9717,6 +9721,212 @@ msgstr "News post unpublished."
 #: .\news\views\manage.py:137
 msgid "Новость удалена."
 msgstr "News post deleted."
+
+#: .\ops\admin.py:67
+msgid "Ключ MCP создан"
+msgstr "MCP key created"
+
+#: .\ops\admin.py:75
+msgid "Отозвать выбранные ключи"
+msgstr "Revoke selected keys"
+
+#: .\ops\admin.py:78
+#, python-format
+msgid "Отозвано ключей: %(n)d"
+msgstr "Keys revoked: %(n)d"
+
+#: .\ops\admin.py:96
+msgid "Состояние"
+msgstr "Status"
+
+#: .\ops\admin.py:100
+msgid "Открытые"
+msgstr "Open"
+
+#: .\ops\admin.py:100
+msgid "Решённые"
+msgstr "Resolved"
+
+#: .\ops\admin.py:125
+msgid "Пометить решёнными"
+msgstr "Mark as resolved"
+
+#: .\ops\admin.py:128
+#, python-format
+msgid "Помечено решёнными: %(n)d"
+msgstr "Marked as resolved: %(n)d"
+
+#: .\ops\alerts.py:82
+msgid "Ошибка на сайте"
+msgstr "Site error"
+
+#: .\ops\alerts.py:86
+#, python-format
+msgid "Место: %(v)s"
+msgstr "Location: %(v)s"
+
+#: .\ops\alerts.py:88
+#, python-format
+msgid "URL: %(v)s"
+msgstr "URL: %(v)s"
+
+#: .\ops\alerts.py:89
+#, python-format
+msgid "Процесс: %(p)s, повторов: %(c)s"
+msgstr "Process: %(p)s, repeats: %(c)s"
+
+#: .\ops\alerts.py:92
+#, python-format
+msgid "С прошлой тревоги: %(r)s"
+msgstr "Since the previous alert: %(r)s"
+
+#: .\ops\alerts.py:94
+#, python-format
+msgid "ещё %(n)s тревог подавлено"
+msgstr "%(n)s more alerts suppressed"
+
+#: .\ops\alerts.py:128
+#, python-format
+msgid "Ошибка на сайте: %(t)s"
+msgstr "Site error: %(t)s"
+
+#: .\ops\alerts.py:182
+#, python-format
+msgid "Ошибка базы данных (%(t)s)"
+msgstr "Database error (%(t)s)"
+
+#: .\ops\apps.py:8
+msgid "Ops (MCP, ошибки)"
+msgstr "Ops (MCP, errors)"
+
+#: .\ops\models.py:19
+msgid "Хеш ключа"
+msgstr "Key hash"
+
+#: .\ops\models.py:20
+msgid "Начало ключа"
+msgstr "Key prefix"
+
+#: .\ops\models.py:21
+msgid "Разрешить действия"
+msgstr "Allow actions"
+
+#: .\ops\models.py:23
+msgid "Последнее использование"
+msgstr "Last used"
+
+#: .\ops\models.py:24
+msgid "Отозван"
+msgstr "Revoked"
+
+#: .\ops\models.py:27
+msgid "Ключ MCP"
+msgstr "MCP key"
+
+#: .\ops\models.py:28
+msgid "Ключи MCP"
+msgstr "MCP keys"
+
+#: .\ops\models.py:61
+msgid "Ключ"
+msgstr "Key"
+
+#: .\ops\models.py:62
+msgid "Инструмент"
+msgstr "Tool"
+
+#: .\ops\models.py:63
+msgid "Аргументы"
+msgstr "Arguments"
+
+#: .\ops\models.py:66
+msgid "Длительность, мс"
+msgstr "Duration, ms"
+
+#: .\ops\models.py:70
+msgid "Вызов MCP"
+msgstr "MCP call"
+
+#: .\ops\models.py:71
+msgid "Журнал вызовов MCP"
+msgstr "MCP call log"
+
+#: .\ops\models.py:85
+msgid "Фоновые задачи"
+msgstr "Background tasks"
+
+#: .\ops\models.py:86
+msgid "Бот"
+msgstr "Bot"
+
+#: .\ops\models.py:87
+msgid "Другое"
+msgstr "Other"
+
+#: .\ops\models.py:90
+msgid "Отпечаток"
+msgstr "Fingerprint"
+
+#: .\ops\models.py:91
+msgid "Логгер"
+msgstr "Logger"
+
+#: .\ops\models.py:92 .\tgbot\models.py:164
+msgid "Уровень"
+msgstr "Level"
+
+#: .\ops\models.py:93
+msgid "Тип исключения"
+msgstr "Exception type"
+
+#: .\ops\models.py:96
+msgid "URL запроса"
+msgstr "Request URL"
+
+#: .\ops\models.py:97
+msgid "Трейсбек"
+msgstr "Traceback"
+
+#: .\ops\models.py:99
+msgid "Процесс"
+msgstr "Process"
+
+#: .\ops\models.py:100
+msgid "Повторов"
+msgstr "Repeats"
+
+#: .\ops\models.py:101
+msgid "Повторов при последней тревоге"
+msgstr "Repeats at last alert"
+
+#: .\ops\models.py:102
+msgid "Впервые"
+msgstr "First seen"
+
+#: .\ops\models.py:103
+msgid "Последний раз"
+msgstr "Last seen"
+
+#: .\ops\models.py:104
+msgid "Решена"
+msgstr "Resolved"
+
+#: .\ops\models.py:105
+msgid "Последняя тревога"
+msgstr "Last alert"
+
+#: .\ops\templates\admin\ops\mcptoken\key_issued.html:8
+msgid "Скопируйте ключ сейчас — больше он не будет показан."
+msgstr "Copy the key now — it will not be shown again."
+
+#: .\ops\templates\admin\ops\mcptoken\key_issued.html:9
+#, python-format
+msgid "Ключ «%(name)s» создан."
+msgstr "Key “%(name)s” has been created."
+
+#: .\ops\templates\admin\ops\mcptoken\key_issued.html:11
+msgid "Вернуться к списку ключей"
+msgstr "Back to the key list"
 
 #: .\payments\admin.py:11 .\payments\admin.py:40
 msgid "Согласие с офертой"
@@ -11424,10 +11634,6 @@ msgstr "Telegram notification"
 msgid "Уведомления Telegram"
 msgstr "Telegram notifications"
 
-#: .\tgbot\models.py:164
-msgid "Уровень"
-msgstr "Level"
-
 #: .\tgbot\models.py:172 .\tgbot\models.py:173
 msgid "Настройки уведомлений Telegram"
 msgstr "Telegram notification settings"
@@ -11611,9 +11817,6 @@ msgstr "Track code %(track_code)s — %(status)s"
 
 #~ msgid "Непрочитанные"
 #~ msgstr "Unread"
-
-#~ msgid "Прочитанные"
-#~ msgstr "Read"
 
 #~ msgid "Вручную (до ручного включения)"
 #~ msgstr "Manual (until manually enabled)"

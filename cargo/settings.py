@@ -75,6 +75,7 @@ INSTALLED_APPS = [
     'news',
     'payments',
     'django_q',
+    'ops',
 ]
 
 MIDDLEWARE = [
@@ -255,6 +256,11 @@ LOGGING = {
         'email_worthy': {'()': 'cargo.logging_filters.EmailWorthy'},
     },
     'handlers': {
+        'ops_errors': {
+            'class': 'ops.logging_handler.ErrorEventHandler',
+            'level': 'ERROR',
+            'filters': ['email_worthy'],
+        },
         'console': {
             'class': 'logging.StreamHandler',
             'formatter': 'verbose',
@@ -278,17 +284,17 @@ LOGGING = {
     },
     'root': {
         # Логи приложения (logger = logging.getLogger(__name__)) — в консоль и файл
-        'handlers': ['console', 'file'],
+        'handlers': ['console', 'file', 'ops_errors'],
         'level': 'WARNING',
     },
     'loggers': {
         'django': {
-            'handlers': ['console', 'file', 'mail_admins'],
+            'handlers': ['console', 'file', 'mail_admins', 'ops_errors'],
             'level': 'ERROR',
             'propagate': False,
         },
         'django.request': {
-            'handlers': ['file', 'mail_admins'],
+            'handlers': ['file', 'mail_admins', 'ops_errors'],
             'level': 'ERROR',
             'propagate': False,
         },
@@ -306,6 +312,11 @@ LOGGING = {
         },
     },
 }
+
+# Перехват ошибок всех процессов в ops.ErrorEvent и тревоги в Telegram
+OPS_ERROR_EVENTS_ENABLED = os.getenv('OPS_ERROR_EVENTS_ENABLED', 'false' if DEBUG else 'true').lower() == 'true'
+OPS_ERROR_EVENTS_SYNC = False
+OPS_ALERT_CHAT_IDS = os.getenv('OPS_ALERT_CHAT_IDS', '')
 
 # Telegram Bot
 TELEGRAM_BOT_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN')

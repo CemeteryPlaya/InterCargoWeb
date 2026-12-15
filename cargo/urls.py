@@ -24,6 +24,7 @@ from mainview import views as mainview_views
 from mainview import seo as mainview_seo
 
 from cargo.healthz import healthz
+from ops import views as ops_views
 
 urlpatterns = [
     # Проверка жизни для выката (CI/CD)
@@ -46,6 +47,7 @@ urlpatterns = [
     path('payments/', include('payments.urls')),
     # Покупателям: реквизиты, оферта, оплата, доставка, возврат (требование банка-эквайера)
     path('info/<slug:slug>/', mainview_views.info_page, name='info_page'),
+    re_path(r'^mcp/?$', ops_views.mcp_endpoint, name='mcp'),
     path('admin/', admin.site.urls),
     # Main application URLs
     path('', mainview_views.index, name='home'),

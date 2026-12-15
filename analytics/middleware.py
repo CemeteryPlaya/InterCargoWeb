@@ -16,7 +16,7 @@ from .models import PageView
 
 EXCLUDED_PREFIXES = (
     '/admin', '/static', '/media', '/analytics', '/rosetta', '/i18n',
-    '/sw.js', '/favicon', '/healthz',
+    '/sw.js', '/favicon', '/healthz', '/mcp',
 )
 
 _STAFF_FLAGS = ('is_staff', 'is_hr', 'is_driver', 'is_pp_worker', 'is_pp_owner',
