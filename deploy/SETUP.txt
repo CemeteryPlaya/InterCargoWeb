@@ -268,7 +268,8 @@ logrotate для deploy.log (метки слева — буквальные):
   $ sed "s|<BASE>|/srv/cargointer|g; s|<APP_USER>|cargouser|g" deploy/logrotate.conf | sudo tee /etc/logrotate.d/cargointer-deploy >/dev/null
   sudo chmod 644 /etc/logrotate.d/cargointer-deploy
   sudo logrotate -d /etc/logrotate.d/cargointer-deploy 2>&1 | grep -iE 'error|warn'
-    → пусто
+    → только строка «WARNING: logrotate in debug mode does nothing except printing debug
+      messages! …» (logrotate 3.19 печатает её при каждом -d); других строк нет
 
 Пользовательские юниты (systemd-run --user) — переживают выход из SSH:
   sudo loginctl enable-linger <APP_USER>
@@ -326,7 +327,10 @@ showmigrations из релиза (с прод-настройками) — всё
     → 82
       0
   $ cd <BASE>/releases/<SHA> && env DJANGO_SETTINGS_MODULE=cargo.settings .venv/bin/python manage.py migrate --plan; cd -
-    → No planned migration operations.
+    → Planned operations:
+        No planned migration operations.
+      (у обеих команд перед выводом — предупреждение system check mainview.W008 о COMPANY_IBAN
+      «System check identified some issues» — на сверку не влияет)
 Старый каталог не менялся с момента копирования (locale/ — правки через Rosetta; любой другой
 изменённый отслеживаемый файл — правка прямо на проде: стоп и разбор с владельцем — перенести в
 git и повторить с новым SHA или отказаться от правки; в shared/ такие файлы не переносятся):
@@ -524,7 +528,8 @@ EOF
     → 0
 - Фоновые задачи: когда qcluster active, в течение ~10 мин (sync_pending_payments — раз в 10 мин):
   $ cd <BASE>/current && env DJANGO_SETTINGS_MODULE=cargo.settings .venv/bin/python manage.py shell -c "from django_q.models import Task; t = Task.objects.order_by('-started').first(); print(t.started if t else None)"; cd -
-    → время позже перезапуска qcluster
+    → время позже перезапуска qcluster (UTC, +00:00; перед ним — строка «… objects imported
+      automatically …» от manage.py shell)
 - cron (если на 6.4 что-то переносилось): ближайший запуск — запись в <BASE>/shared/logs/cron.log.
 Что-то не так — шаг 10 (откат перехода).
 
@@ -532,8 +537,9 @@ EOF
 
 Каждая проверка — с ожидаемым выводом; любое расхождение — не включать (исправить или шаг 10).
   $ systemctl show -p KillMode -p TimeoutStopUSec cargointer-qcluster
-    → KillMode=mixed
-      TimeoutStopUSec=40min
+    → TimeoutStopUSec=40min
+      KillMode=mixed
+      (порядок строк — как выводит systemctl, не как в аргументах)
   $ loginctl show-user <APP_USER> -p Linger
     → Linger=yes
   sudo grep -rnE '<OLD_DIR>([^[:alnum:]_.-]|$)' /etc/nginx /etc/systemd/system /etc/crontab /etc/cron.d /var/spool/cron/crontabs
@@ -665,8 +671,11 @@ Nginx на шаге 6 не менялся; если менялся — sudo cp -
     → 1
   $ curl -sS -o /dev/null -w '%{http_code}\n' --resolve cargointer.kz:443:127.0.0.1 https://cargointer.kz/
     → 200 (у старого кода /healthz/ нет)
-Если шаг 8 уже выполнялся: убрать строку ключа выката из ~/.ssh/authorized_keys,
-sudo rm /etc/sudoers.d/cargointer-deploy, [Windows] gh variable delete DEPLOY_ENABLED.
+Если шаг 8 уже выполнялся: убрать строку ключа выката из ~/.ssh/authorized_keys
+(sed -i сохраняет права файла):
+  $ sed -i '/command="\/usr\/local\/bin\/cargointer-deploy"/d' ~/.ssh/authorized_keys
+  sudo rm /etc/sudoers.d/cargointer-deploy
+  [Windows] gh variable delete DEPLOY_ENABLED
 <BASE> можно оставить (ничего не запускает) и повторить переход позже.
 
 --- Шаг 11. Репетиция (ДО шага 1)
@@ -692,8 +701,17 @@ sudo rm /etc/sudoers.d/cargointer-deploy, [Windows] gh variable delete DEPLOY_EN
      cargointer (www-data/www-data — перехватывает путь сокета), вернуть `chmod 755`; итог:
      `ss -xl | grep -c cargointer.sock` → 2, файл сокета — www-data. Проверить: шаг 6.1 не даёт
      502 (curl во время и после), шаг 10 поднимает веб от cargouser.
+     Бот: с фиктивным TELEGRAM_BOT_TOKEN run_bot падает на deleteWebhook и перезапускается
+     (Restart=always) — проверка жизни выката («cargointer-bot не active») тогда откатывает
+     выкат. Нужен фиктивный api.telegram.org в контейнере (/etc/hosts → свой HTTPS-сервер,
+     ответы {"ok":true,…} без пробелов, как у Telegram); aiogram доверяет только certifi venv —
+     тестовый CA дописать в certifi/cacert.pem старого venv и venvs/<hash> после шага 4; CA и
+     сертификат — с keyUsage/authorityKeyIdentifier (Python 3.14 проверяет строго).
   3. Шаги 1–7 этого файла дословно; DEPLOY_NOTIFY_CHAT_ID пустой (сообщения — только в журнал).
-  4. Выкат и откат: локальное зеркало origin (`git clone --bare` GitHub → /srv/mirror.git,
+  4. Сначала шаги 8.2–8.3 (ключ с command= и sudoers): без шести правил NOPASSWD
+     `sudo -n systemctl restart` в выкате отказывает («a password is required») и выкат
+     заканчивается автооткатом (result=3 rolled-back), а не result=0.
+     Выкат и откат: локальное зеркало origin (`git clone --bare` GitHub → /srv/mirror.git,
      коммит поверх main во временном клоне, push в зеркало;
      `git -C <BASE>/repo.git remote set-url origin /srv/mirror.git`), затем
      `sudo -iu cargouser cargointer-deploy <новый sha> auto` → result=0 deployed и
@@ -1213,4 +1231,5 @@ state/barriers и state/deployed не править: следующий auto с
 - Уборка раз в месяц (авто-уборки нет): репозиторий <BASE>/repo.git работает с gc.auto=0, а кэш pip
   под ~/.cache растёт без предела:
   $ sudo -iu <APP_USER> git -C <BASE>/repo.git gc
-  $ sudo -iu <APP_USER> pip cache purge
+  $ sudo -iu <APP_USER> <BASE>/current/.venv/bin/python -m pip cache purge
+    (системного pip может не быть: «pip: command not found» — поэтому pip из venv; кэш тот же ~/.cache/pip)

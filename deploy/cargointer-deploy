@@ -97,7 +97,7 @@ finish() {
 
 # on_exit — итог есть всегда: непредвиденный выход до запуска исполнителя — 3 launch-failed
 # (ничего не начато), после — 4 no-result (состояние неизвестно). --post-check/--notify — 0.
-# shellcheck disable=SC2317  # вызывается только из trap EXIT; shellcheck 0.9 считает тело недостижимым
+# shellcheck disable=SC2317,SC2329  # вызывается только из trap EXIT; shellcheck 0.9 считает тело недостижимым, 0.10+ — неиспользуемым
 on_exit() {
     local rc=$? code=3 word=launch-failed
     [[ $KIND != service ]] || rc=0

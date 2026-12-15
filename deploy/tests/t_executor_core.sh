@@ -446,7 +446,7 @@ t_exec_hold_renamed_manual_file() {
     # git mv + правка: в diff это R (переименование), а не A/M.
     r1=$(commit "r1: переименован и правлен" "deploy/manual/2026-01-01-old.txt=@del" \
         "deploy/manual/2026-12-16-new.txt=$body"$'\n'"Новый шаг: перезапустить отчёты")
-    git -C "$T/work" diff --name-status "$m0" "$r1" -- deploy/manual/ | grep -q '^R' ||
+    grep -q '^R' < <(git -C "$T/work" diff --name-status "$m0" "$r1" -- deploy/manual/) ||
         fail "стенд: git не увидел переименования ($(git -C "$T/work" diff --name-status "$m0" "$r1" -- deploy/manual/))"
     ssh_deploy "$r1 auto"
     _te_expect 5 held "переименованный файл deploy/manual/"
@@ -467,7 +467,7 @@ t_exec_hold_renamed_destructive_migration() {
     appr="$(cat "$T/work/deploy/migration_approvals.txt")"$'\n'"myprofile.0002_new_name destructive-ok удаление колонки"
     r1=$(commit "r1: миграция переименована" "myprofile/migrations/0002_old_name.py=@del" \
         "myprofile/migrations/0002_new_name.py=$body"$'\n'"# правка" "deploy/migration_approvals.txt=$appr")
-    git -C "$T/work" diff --name-status "$m0" "$r1" -- myprofile/migrations/ | grep -q '^R' ||
+    grep -q '^R' < <(git -C "$T/work" diff --name-status "$m0" "$r1" -- myprofile/migrations/) ||
         fail "стенд: git не увидел переименования миграции"
     ssh_deploy "$r1 auto"
     _te_expect 5 held "переименованная миграция с destructive-ok"
