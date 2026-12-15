@@ -2,12 +2,28 @@ import os
 import re
 
 _SECRET_NAME = re.compile(r'KEY|SECRET|TOKEN|PASSWORD|PASS', re.I)
-_AUTH = re.compile(r'(Authorization\s*:\s*)[^\r\n]*', re.I)
-_BEARER = re.compile(r'(Bearer\s+)[A-Za-z0-9._~+/=-]+', re.I)
+_AUTH = re.compile(r'(Authorization[ \t]{0,20}:[ \t]{0,20})[^\r\n]*', re.I)
+_BEARER = re.compile(r'(Bearer[ \t]{1,20})[A-Za-z0-9._~+/=-]+', re.I)
 _QUOTED_KV = re.compile(
-    r'''(["']?[\w-]*(?:authorization|password)["']?\s*[:=]\s*)(["'])(.*?)\2''', re.I)
-_PASSWORD = re.compile(r'(password\s*=\s*)[^\s&;,\'"]+', re.I)
-_SENSITIVE_KEYS = re.compile(r'(^|_)(phone|email|ip|password|token|secret)(_|$)', re.I)
+    r'''((?<![\w-])["']?[\w-]{0,40}?(?:authorization|password)["']?\s{0,20}[:=]\s{0,20})'''
+    r'''(["'])(.{0,500}?)\2''', re.I)
+_PASSWORD = re.compile(r'(password\s{0,20}=\s{0,20})[^\s&;,\'"]+', re.I)
+_SENSITIVE_WORDS = frozenset({'phone', 'email', 'ip', 'password', 'token', 'secret'})
+_CAMEL = re.compile(r'(?<=[a-z0-9])(?=[A-Z])')
+
+
+def _key_segments(key):
+    """Сегменты ключа: camelCase, дефисы и подчёркивания; множественное число → единственное."""
+    parts = re.split(r'[^A-Za-z0-9]+', _CAMEL.sub('_', str(key)[:200]))
+    segs = set()
+    for part in parts:
+        part = part.lower()
+        if not part:
+            continue
+        segs.add(part)
+        if part.endswith('s') and part[:-1] in _SENSITIVE_WORDS:
+            segs.add(part[:-1])
+    return segs
 
 
 def mask_phone(value):
@@ -64,15 +80,14 @@ def scrub_secrets(text, environ=None):
 
 def _mask_by_key(key, value):
     """Маска значения под чувствительным ключом; None — ключ не чувствительный."""
-    k = str(key).lower()
-    if not _SENSITIVE_KEYS.search(k):
+    segs = _key_segments(key) & _SENSITIVE_WORDS
+    if not segs:
         return None
     if isinstance(value, (dict, list, tuple)):
         return '***'
     if value is None or isinstance(value, bool):
         return value
     text = str(value)
-    segs = set(k.split('_'))
     if 'phone' in segs:
         return mask_phone(text)
     if 'email' in segs:

@@ -76,3 +76,33 @@ class FixRound1Tests(SimpleTestCase):
     def test_ip_port_and_garbage(self):
         self.assertEqual(mask_ip('185.12.34.56:8080'), '185.12.*.*')
         self.assertEqual(mask_ip('garbage'), '***')
+
+
+class FixRound2Tests(SimpleTestCase):
+    def _fast(self, fn):
+        import time
+        t = time.perf_counter()
+        fn()
+        self.assertLess(time.perf_counter() - t, 0.5)
+
+    def test_no_quadratic_backtracking(self):
+        self._fast(lambda: scrub_secrets('a' * 100_000, {}))
+        self._fast(lambda: scrub_secrets(('x' * 50 + ' ') * 4000, {}))
+        self._fast(lambda: scrub_secrets('password="' * 5000, {}))
+        self._fast(lambda: scrub_secrets('Bearer ' + ' ' * 50_000, {}))
+        self._fast(lambda: mask_arguments({'q': 'a' * 100_000}))
+
+    def test_quoted_still_works(self):
+        self.assertNotIn('tok123', scrub_secrets("{'HTTP_AUTHORIZATION': 'tok123'}", {}))
+
+    def test_key_camel_hyphen_plural(self):
+        out = mask_arguments({'phoneNumber': '+77066440625', 'phones': '+77066440625',
+                              'user_emails': 'sunrise@gmail.com', 'payer-ip': '185.12.34.56',
+                              'apiToken': 'abc'})
+        self.assertEqual(out['phoneNumber'], '+7 706 *** ** 25')
+        self.assertEqual(out['phones'], '+7 706 *** ** 25')
+        self.assertEqual(out['user_emails'], 's***@gmail.com')
+        self.assertEqual(out['payer-ip'], '185.12.*.*')
+        self.assertEqual(out['apiToken'], '***')
+        keep = {'receipt_number': 'a', 'description': 'b', 'shipment': 'c', 'zip': 'd'}
+        self.assertEqual(mask_arguments(keep), keep)
