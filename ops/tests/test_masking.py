@@ -264,3 +264,41 @@ class FixRound6Tests(SimpleTestCase):
         scrub_secrets('x' * 200_000 + '=1', {})
         scrub_secrets('a-' * 100_000 + 'b=1', {})
         self.assertLess(time.perf_counter() - t, 0.5)
+
+
+class PushHookFollowUpTests(SimpleTestCase):
+    """Ключи на key/cred/auth и значения с «,»/«;» (замечания проверки безопасности при пуше)."""
+
+    def test_key_cred_auth_names_redacted(self):
+        for name in ('xapikey', 'publickeys', 'shipping_key', 'credentials', 'usercreds',
+                     'authorization', 'authtoken'):
+            with self.subTest(name=name):
+                self.assertNotIn('LEAK', scrub_secrets(f'{name}=LEAK', {}))
+
+    def test_safe_names_still_visible(self):
+        for name in ('keyword', 'hotkey', 'author', 'credit', 'shipping_method', 'track_code'):
+            with self.subTest(name=name):
+                self.assertIn('VISIBLE', scrub_secrets(f'{name}=VISIBLE', {}))
+
+    def test_secret_value_with_comma_fully_masked(self):
+        out = scrub_secrets('password=abc,def;ghi rest', {})
+        self.assertNotIn('def', out)
+        self.assertNotIn('ghi', out)
+        self.assertIn('rest', out)
+
+    def test_pairs_after_separator_handled(self):
+        out = scrub_secrets('a=1,token=X1;lang=ru;sessionid=X2 password=abc,token=X3', {})
+        for leak in ('X1', 'X2', 'X3', 'abc'):
+            self.assertNotIn(leak, out)
+        self.assertIn('a=1', out)
+        self.assertIn('lang=ru', out)
+
+    def test_status_code_paren_kept(self):
+        self.assertEqual(scrub_secrets('Response(status_code=500)', {}), 'Response(status_code=500)')
+
+    def test_many_pairs_linear(self):
+        import time
+        text = ','.join(f'k{i}=v{i}' for i in range(20000))
+        t0 = time.perf_counter()
+        scrub_secrets(text, {})
+        self.assertLess(time.perf_counter() - t0, 0.5)

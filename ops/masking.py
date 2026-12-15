@@ -9,7 +9,9 @@ _KV_PREFIX = (
 _QUOTED_KV = re.compile(r'(' + _KV_PREFIX + r')(["\'])(.{0,500}?)\2', re.I)
 # Значение без закрывающей кавычки в пределах 500 символов — закрываем остаток строки.
 _UNCLOSED_KV = re.compile(r'(' + _KV_PREFIX + r')(["\'])(?!.{0,500}?\2)[^\r\n]*', re.I)
-_PARAM = re.compile(r'(?<![\w.-])([\w.-][\w.-]{0,200})=([^&\s\'",;]+)')
+_PARAM = re.compile(r'(?<![\w.-])([\w.-][\w.-]{0,200})=([^&\s\'"]+)')
+# Значение может содержать «,»/«;» (секрет не обрезается); разрыв — только перед новой парой «имя=».
+_PARAM_SPLIT = re.compile(r'([,;])(?=[\w.-]{1,200}=)')
 # Подстрока в имени: длинные слова. Короткие слова — только целым куском имени.
 _PARAM_SENSITIVE = ('token', 'secret', 'pass', 'pwd', 'session', 'signature')
 _PARAM_SHORT = frozenset({'pin', 'sig', 'otp', 'auth', 'cred', 'key'})
@@ -30,7 +32,8 @@ def _param_is_secret(name):
     low = name.strip('_-.').lower().replace('-', '_').replace('.', '_')
     if not low or low in SAFE_PARAMS:
         return False
-    strong = any(w in low for w in _PARAM_SENSITIVE)
+    strong = (any(w in low for w in _PARAM_SENSITIVE) or low.endswith(('key', 'keys'))
+              or 'cred' in low or low.startswith('auth'))
     if low.startswith(_SAFE_PREFIXES) and not strong:
         return False
     if strong or low.endswith('code'):
@@ -40,13 +43,15 @@ def _param_is_secret(name):
 
 
 def _mask_param_match(m):
-    if not _param_is_secret(m.group(1)):
-        return m.group(0)
-    value = m.group(2)
-    trail = ''
-    if not value.startswith('('):
-        trail = value[len(value.rstrip(')')):]
-    return f"{m.group(1)}=***{trail}"
+    out = []
+    for seg in _PARAM_SPLIT.split(m.group(0)):
+        name, eq, value = seg.partition('=')
+        if eq and _param_is_secret(name):
+            trail = '' if value.startswith('(') else value[len(value.rstrip(')')):]
+            out.append(f"{name}=***{trail}")
+        else:
+            out.append(seg)
+    return ''.join(out)
 
 
 _EMAIL = re.compile(
