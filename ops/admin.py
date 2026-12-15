@@ -6,7 +6,7 @@ from django.utils.cache import add_never_cache_headers
 from django.utils.translation import gettext_lazy as _
 
 from .access import can_use_mcp
-from .models import ErrorEvent, McpCallLog, McpToken
+from .models import ErrorEvent, FixRequest, McpCallLog, McpToken, NotificationPause
 
 
 class McpOnlyAdmin(admin.ModelAdmin):
@@ -114,7 +114,8 @@ class ErrorEventAdmin(McpOnlyAdmin):
     actions = ['mark_resolved']
 
     def get_readonly_fields(self, request, obj=None):
-        return [f.name for f in ErrorEvent._meta.fields if f.name not in ('resolved_at', 'id')]
+        return [f.name for f in ErrorEvent._meta.fields
+                if f.name not in ('resolved_at', 'ignored_at', 'id')]
 
     def has_add_permission(self, request):
         return False
@@ -126,3 +127,31 @@ class ErrorEventAdmin(McpOnlyAdmin):
     def mark_resolved(self, request, queryset):
         n = queryset.filter(resolved_at__isnull=True).update(resolved_at=timezone.now())
         self.message_user(request, _("Помечено решёнными: %(n)d") % {'n': n})
+
+
+class ReadOnlyAdmin(McpOnlyAdmin):
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(FixRequest)
+class FixRequestAdmin(ReadOnlyAdmin):
+    list_display = ('created_at', 'status', 'version', 'pr_url', 'informational')
+    list_filter = ('status',)
+    actions = ['close_requests']
+
+    @admin.action(description=_("Закрыть выбранные (только «Только PR»)"))
+    def close_requests(self, request, queryset):
+        n = queryset.filter(status=FixRequest.Status.PR_ONLY).update(status=FixRequest.Status.CLOSED)
+        self.message_user(request, _("Закрыто запросов: %(n)d") % {'n': n})
+
+
+@admin.register(NotificationPause)
+class NotificationPauseAdmin(ReadOnlyAdmin):
+    list_display = ('started_at', 'until', 'ended_at', 'outcome', 'reason')

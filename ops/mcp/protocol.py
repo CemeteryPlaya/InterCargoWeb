@@ -64,13 +64,19 @@ def _tool_result(payload, is_error=False):
     return {'content': [{'type': 'text', 'text': text}], 'structuredContent': structured, 'isError': False}
 
 
-def _tools_list():
+def _tool_visible(ctx, name):
+    """Закрытый ключом инструмент для клиента не существует (null/нет токена = все)."""
+    allowed = getattr(getattr(ctx, 'token', None), 'tool_allowed', None)
+    return True if allowed is None else allowed(name)
+
+
+def _tools_list(ctx):
     return {'tools': [{
         'name': spec.name,
         'description': spec.description,
         'inputSchema': spec.input_schema,
         'annotations': {'readOnlyHint': not spec.action},
-    } for spec in TOOLS.values()]}
+    } for spec in TOOLS.values() if _tool_visible(ctx, spec.name)]}
 
 
 def _tools_call(msg_id, params, ctx):
@@ -78,7 +84,7 @@ def _tools_call(msg_id, params, ctx):
         return _error(msg_id, -32602, "params должен быть объектом")
     name = params.get('name')
     spec = TOOLS.get(name) if isinstance(name, str) else None
-    if spec is None:
+    if spec is None or not _tool_visible(ctx, spec.name):
         return _error(msg_id, -32602, "Неизвестный инструмент")
     arguments = params.get('arguments', {})
     if arguments is None:
@@ -121,7 +127,7 @@ def handle_message(message, ctx):
     if method == 'ping':
         return _result(msg_id, {})
     if method == 'tools/list':
-        return _result(msg_id, _tools_list())
+        return _result(msg_id, _tools_list(ctx))
     if method == 'tools/call':
         return _tools_call(msg_id, params if params is not None else {}, ctx)
     return _error(msg_id, -32601, "Method not found")
