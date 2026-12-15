@@ -290,6 +290,10 @@ DEPLOY_NOTIFY_CHAT_ID в shared/.env — числовой id личного ча
   $ echo 'InterCargo: проверка уведомлений выката' | sudo -iu <APP_USER> cargointer-deploy --notify; tail -n 2 <BASE>/shared/logs/deploy.log
     → сообщение пришло в Telegram; в журнале «Telegram: отправлено»
 
+Необязательно (приложение ops, тревоги об ошибках сайта): тот же чат — получатель тревог
+напрямую, помимо главных администраторов с привязанным Telegram (несколько id — через запятую):
+  $ printf 'OPS_ALERT_CHAT_IDS=%s\n' '<CHAT_ID>' >> <BASE>/shared/.env
+
   $ cd ~ && rm -rf "$T"
 Ключ SSH и sudoers — на шаге 8 (до ворот шага 7 выкат по SSH невозможен).
 
