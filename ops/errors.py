@@ -13,10 +13,12 @@ from django.db import IntegrityError
 from django.db.models import F, Q
 from django.utils import timezone
 
+from ops.autofix_limits import IGNORE_BURST_FACTOR, IGNORE_BURST_MIN
 from ops.masking import scrub_secrets
 from ops.models import ErrorEvent
 
 ALERT_INTERVAL = timedelta(hours=6)
+IGNORE_WINDOW = timedelta(hours=24)
 
 _QUOTED = re.compile(r"""'[^']{0,300}'|"[^"]{0,300}"|\([^)]{0,300}\)""")
 _HEX = re.compile(r'[0-9a-fA-F]{8,}')
@@ -169,9 +171,29 @@ def record(payload, now=None):
         path=fields['path'], process=fields['process'])
     event.refresh_from_db()
     repeats = event.count - event.count_at_last_alert
+    if event.ignored_at is not None:
+        event.repeats = repeats
+        return event, _record_ignored(event, now)
     alerted = ErrorEvent.objects.filter(pk=event.pk).filter(
         Q(last_alert_at__isnull=True) | Q(last_alert_at__lt=now - ALERT_INTERVAL)
         | Q(resolved_at__isnull=False)
     ).update(last_alert_at=now, resolved_at=None, count_at_last_alert=F('count')) == 1
     event.repeats = repeats
     return event, alerted
+
+
+def _record_ignored(event, now):
+    """Повтор игнорируемой группы: окно всплеска; True, если игнор снят и нужна тревога."""
+    qs = ErrorEvent.objects.filter(pk=event.pk)
+    if qs.filter(Q(ignore_window_start__isnull=True)
+                 | Q(ignore_window_start__lte=now - IGNORE_WINDOW)).update(
+            ignore_window_start=now, ignore_window_count=1) == 0:
+        qs.update(ignore_window_count=F('ignore_window_count') + 1)
+    threshold = max(IGNORE_BURST_MIN, IGNORE_BURST_FACTOR * (event.ignore_baseline or 0))
+    lifted = qs.filter(ignored_at__isnull=False).filter(
+        Q(ignored_until__lte=now) | Q(ignore_window_count__gte=threshold)
+    ).update(ignored_at=None, ignored_until=None, ignore_window_start=None,
+             ignore_window_count=0, last_alert_at=now, resolved_at=None,
+             count_at_last_alert=F('count')) == 1
+    event.refresh_from_db()
+    return lifted
