@@ -75,6 +75,7 @@ INSTALLED_APPS = [
     'news',
     'payments',
     'django_q',
+    'ops',
 ]
 
 MIDDLEWARE = [
