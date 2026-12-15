@@ -4,7 +4,7 @@ from pathlib import Path
 from django.conf import settings
 from django.core import checks
 from django.core.checks import run_checks
-from django.db.models import F, Q
+from django.db.models import F, Prefetch, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django_q.models import Failure, Schedule, Success
@@ -96,7 +96,7 @@ def _ignored_q():
 
 
 def _fix_item(e):
-    fix = e.fix_requests.order_by('-created_at', '-pk').first()
+    fix = next(iter(e.fix_requests.all()), None)  # prefetch уже отсортирован: новейший первый
     if fix is None:
         return None
     return {'id': fix.pk, 'status': fix.status, 'pr_url': fix.pr_url}
@@ -136,7 +136,8 @@ def list_errors(ctx, status='open', since=None, limit=20):
     if since:
         qs = qs.filter(last_seen__gte=_parse_since(since))
     limit = max(1, min(limit, MAX_ERRORS))
-    qs = qs.order_by(F('last_alert_at').desc(nulls_last=True), '-last_seen')[:limit]
+    qs = qs.order_by(F('last_alert_at').desc(nulls_last=True), '-last_seen').prefetch_related(
+        Prefetch('fix_requests', queryset=FixRequest.objects.order_by('-created_at', '-pk')))[:limit]
     return {'errors': [_error_item(e) for e in qs]}
 
 

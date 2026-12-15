@@ -2,6 +2,7 @@ import datetime
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError
 from django.test import TestCase
 from django.utils import timezone
 
@@ -120,12 +121,58 @@ class PlanTests(Base):
 
     def test_abandon_after_6h(self):
         f = self.make(S.GO, deadline_at=timezone.now() - datetime.timedelta(hours=6, minutes=1))
-        g = self.make(S.GO, deadline_at=timezone.now() - datetime.timedelta(hours=5))
-        p = self.make(S.PENDING)  # без срока — не трогаем
         fixes.normalize()
-        for o, st in ((f, 'abandoned'), (g, 'go'), (p, 'pending')):
-            o.refresh_from_db()
-            self.assertEqual(o.status, st)
+        f.refresh_from_db()
+        self.assertEqual(f.status, 'abandoned')
+        g = self.make(S.GO, deadline_at=timezone.now() - datetime.timedelta(hours=5))
+        fixes.normalize()
+        g.refresh_from_db()
+        self.assertEqual(g.status, 'go')
+
+    def test_informational_go_abandoned_after_6h(self):
+        f = self.plan(wait=False)
+        FixRequest.objects.filter(pk=f.pk).update(
+            created_at=timezone.now() - datetime.timedelta(hours=7),
+            deadline_at=timezone.now() - datetime.timedelta(hours=7))
+        fixes.normalize()
+        f.refresh_from_db()
+        self.assertEqual(f.status, 'abandoned')
+
+    def test_stuck_pending_without_deadline_fails(self):
+        old = self.make(S.PENDING)
+        FixRequest.objects.filter(pk=old.pk).update(
+            created_at=timezone.now() - datetime.timedelta(minutes=6))
+        fixes.normalize()
+        old.refresh_from_db()
+        self.assertEqual((old.status, old.failure_kind), ('failed', 'undelivered'))
+        fresh = self.make(S.PENDING)
+        fixes.normalize()
+        fresh.refresh_from_db()
+        self.assertEqual(fresh.status, 'pending')
+
+    def test_send_raises_marks_undelivered(self):
+        self.send.side_effect = RuntimeError('db')
+        with self.assertRaises(fixes.PlanRefused):
+            self.plan()
+        f = FixRequest.objects.get()
+        self.assertEqual((f.status, f.failure_kind, f.deadline_at, f.messages), ('failed', 'undelivered', None, []))
+        self.send.side_effect = None
+        self.plan()  # слот свободен
+
+    def test_plan_race_unique_constraint(self):
+        """Другой создатель вставил active-строку между проверкой и вставкой:
+        проверку обходим, вставку останавливает частичное ограничение БД."""
+        self.make(S.PENDING)
+        with mock.patch.object(fixes, 'ACTIVE', ('nope',)):
+            with self.assertRaises(fixes.PlanRefused):
+                self.plan()
+        self.assertEqual(FixRequest.objects.filter(status__in=['pending', 'go']).count(), 1)
+        self.send.assert_not_called()
+
+    def test_unique_constraint_blocks_second_active(self):
+        self.make(S.PENDING)
+        with self.assertRaises(IntegrityError):
+            self.make(S.GO)
 
     def test_list_errors_normalizes(self):
         f = self.make(S.PENDING, deadline_at=timezone.now() - datetime.timedelta(minutes=1))
@@ -183,6 +230,7 @@ class TransitionTests(Base):
         for a, b in ok:
             f = self.make(a)
             self.assertEqual(fixes.transition(f.pk, b).status, b, (a, b))
+            FixRequest.objects.filter(pk=f.pk).update(status='closed')
         bad = [(S.PENDING, S.MERGED), (S.PENDING, S.CLOSED), (S.MERGED, S.FAILED),
                (S.GO, S.CLOSED), (S.CLOSED, S.PR_ONLY), (S.STOPPED, S.MERGED),
                (S.ABANDONED, S.MERGED)]
@@ -190,6 +238,8 @@ class TransitionTests(Base):
             f = self.make(a)
             with self.assertRaises(fixes.TransitionError, msg=(a, b)):
                 fixes.transition(f.pk, b)
+            FixRequest.objects.filter(pk=f.pk).update(status='closed')
+        FixRequest.objects.update(status='closed')
         info = self.make(S.GO, informational=True)
         with self.assertRaises(fixes.TransitionError):
             fixes.transition(info.pk, S.MERGED)
@@ -237,27 +287,62 @@ class TextAndValidationTests(Base):
         ok = self.call('notify_owner_plan', error_ids=[self.e1.pk], **base)
         self.assertFalse(ok['isError'])
 
+    def _report_row(self, token=None, ok=False, when=None):
+        row = McpCallLog.objects.create(token=token or self.token, tool='send_report', ok=ok)
+        if when:
+            McpCallLog.objects.filter(pk=row.pk).update(created_at=when)
+
     def test_send_report_daily_cap(self):
+        # как в view: строка текущего вызова уже есть (ok=False, не завершён)
+        self._report_row()
         self.assertFalse(self.call('send_report', text='hi')['isError'])
-        for _ in range(2):
-            McpCallLog.objects.create(token=self.token, tool='send_report', ok=True)
+        self._report_row()
+        self.assertFalse(self.call('send_report', text='hi')['isError'])
+        self._report_row()  # третий вызов за сутки (параллельные незавершённые тоже считаются)
         self.assertTrue(self.call('send_report', text='hi')['isError'])
-        McpCallLog.objects.create(token=None, tool='send_report', ok=True)
-        self.assertTrue(self.call('send_report', text='x' * 3501)['isError'])
+
+    def test_send_report_cap_ignores_old_and_other_keys(self):
+        other, _ = McpToken.issue(self.user, 'o', allow_actions=True)
+        for _i in range(3):
+            self._report_row(token=other)
+            self._report_row(when=timezone.now() - datetime.timedelta(days=2))
+        self._report_row()
+        self.assertFalse(self.call('send_report', text='hi')['isError'])
+
+    def test_send_report_escaped_and_scrubbed(self):
+        self._report_row()
+        self.call('send_report', text='<i>x</i> Bearer abcdefghijklmnop1234567890')
+        sent = self.send.call_args.args[0]
+        self.assertIn('&lt;i&gt;', sent)
+        self.assertNotIn('abcdefghijklmnop1234567890', sent)
+
+    def test_wait_false_passed_through_tool(self):
+        res = self.call('notify_owner_plan', error_ids=[self.e1.pk], summary='s', plan='p',
+                        version='1.7', risky_notifications=False, pr_url=PR, wait=False)
+        self.assertEqual(res['structuredContent']['status'], 'go')
+        self.assertTrue(res['structuredContent']['informational'])
 
     def test_action_flags_by_registry(self):
         from ops.mcp import load_tools
+        from ops.mcp.protocol import READ_ONLY_TEXT
         load_tools()
         ro = User.objects.create_user('ro', password='pw-test-123')
-        _, raw = McpToken.issue(ro, 'ro', allow_actions=False)
+        McpToken.issue(ro, 'ro', allow_actions=False)
         ctx = ToolContext(token=McpToken.objects.get(user=ro), user=ro)
+        dummies = {'string': 'x', 'integer': 1, 'boolean': False, 'array': [1]}
+        checked = 0
         for name, spec in TOOLS.items():
-            if spec.action:
-                resp = handle_message({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
-                                       'params': {'name': name, 'arguments': {}}}, ctx)
-                # аргументы пусты -> либо ошибка валидации, либо отказ ключа; действие не выполняется
-                if 'result' in resp:
-                    self.assertTrue(resp['result']['isError'], name)
+            if not spec.action:
+                continue
+            props = spec.input_schema.get('properties', {})
+            args = {k: dummies[props[k]['type']] for k in spec.input_schema.get('required', [])}
+            resp = handle_message({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
+                                   'params': {'name': name, 'arguments': args}}, ctx)
+            self.assertIn('result', resp, name)
+            self.assertTrue(resp['result']['isError'], name)
+            self.assertEqual(resp['result']['content'][0]['text'], READ_ONLY_TEXT, name)
+            checked += 1
+        self.assertGreaterEqual(checked, 6)
         for name in ('get_fix_request', 'list_errors', 'site_health'):
             self.assertFalse(TOOLS[name].action)
         for name in ('notify_owner_plan', 'report_fix_result', 'send_report'):

@@ -4,7 +4,7 @@ import html
 import re
 
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
@@ -19,6 +19,7 @@ S = FixRequest.Status
 VERSION_RE = re.compile(r'^\d+(\.\d+){1,3}$')
 PR_URL_RE = re.compile(r'^https://github\.com/CemeteryPlaya/InterCargoWeb/pull/\d+$')
 ACTIVE = (S.PENDING, S.GO)
+PENDING_STUCK_MIN = 5
 BLOCKING = (S.PENDING, S.GO, S.PR_ONLY)
 
 # Допустимые исходные статусы для каждого целевого (M2)
@@ -60,13 +61,18 @@ def normalize(now=None):
     FixRequest.objects.filter(
         status=S.PENDING, deadline_at__isnull=False, deadline_at__lte=now,
     ).update(status=S.GO)
+    # pending без срока — план не успел уйти владельцу (сбой/обрыв): не держим активный слот
+    FixRequest.objects.filter(
+        status=S.PENDING, deadline_at__isnull=True,
+        created_at__lt=now - datetime.timedelta(minutes=PENDING_STUCK_MIN),
+    ).update(status=S.FAILED, failure_kind='undelivered')
     FixRequest.objects.filter(
         status=S.GO, deadline_at__isnull=False,
         deadline_at__lte=now - datetime.timedelta(hours=GO_ABANDON_HOURS),
     ).update(status=S.ABANDONED)
 
 
-def _clip_escaped(text, limit):
+def clip_escaped(text, limit):
     text = scrub_secrets(str(text or ''))
     n = len(text)
     while n > 0 and len(html.escape(text[:n] + ('…' if n < len(text) else ''))) > limit:
@@ -85,24 +91,24 @@ def plan_text(fix):
     else:
         tail.append(e(_("Если не нажать «Стоп» за %(m)s мин — исправление будет слито.")
                       % {'m': PLAN_WINDOW_MIN}))
-    summary = _clip_escaped(fix.summary, 800)
+    summary = clip_escaped(fix.summary, 800)
     fixed = len('\n'.join(head + [summary] + tail)) + 2
-    plan = _clip_escaped(fix.plan, max(0, alerts.MAX_LEN - fixed))
-    return '\n'.join(head + [summary, plan] + tail)[:alerts.MAX_LEN]
+    plan = clip_escaped(fix.plan, max(0, alerts.MAX_LEN - fixed))
+    return '\n'.join(head + [summary, plan] + tail)
 
 
 def status_text(fix):
     e = html.escape
     lines = ['<b>' + e(_("Исправление #%(id)s: %(s)s") % {
         'id': fix.pk, 's': str(S(fix.status).label)}) + '</b>',
-        _clip_escaped(fix.summary, 800)]
+        clip_escaped(fix.summary, 800)]
     if fix.pr_url:
         lines.append(e(fix.pr_url))
     if fix.stopped_by:
         lines.append(e(_("Остановил: %(w)s") % {'w': fix.stopped_by}))
     if fix.result_note:
-        lines.append(_clip_escaped(fix.result_note, 1000))
-    return '\n'.join(lines)[:alerts.MAX_LEN]
+        lines.append(clip_escaped(fix.result_note, 1000))
+    return '\n'.join(lines)
 
 
 def _edit_messages(fix):
@@ -129,32 +135,41 @@ def create_plan(token, error_ids, summary, plan, version, risky_notifications, p
     if len(errors) != len(ids):
         raise PlanRefused(_("Не все ошибки найдены"))
     now = timezone.now()
-    with transaction.atomic():
-        if FixRequest.objects.filter(status__in=ACTIVE).exists():
-            raise PlanRefused(_("Уже есть активный план"))
-        if FixRequest.objects.filter(errors__in=ids, status__in=BLOCKING).exists():
-            raise PlanRefused(_("По этим ошибкам уже есть незакрытый план"))
-        counted = (FixRequest.objects.filter(created_at__gte=almaty_day_start(now))
-                   .exclude(status=S.FAILED, failure_kind='undelivered').count())
-        if counted >= PLANS_PER_DAY:
-            raise PlanRefused(_("Лимит планов на сутки исчерпан"))
-        fix = FixRequest.objects.create(
-            summary=summary, plan=plan, version=version, pr_url=pr_url,
-            risky_notifications=bool(risky_notifications), informational=not wait,
-            status=S.PENDING, created_at=now, token=token)
-        fix.errors.set(errors)
-    sent = alerts.send_owner(plan_text(fix), reply_markup=_stop_markup(fix) if wait else None)
+    try:
+        with transaction.atomic():
+            if FixRequest.objects.filter(status__in=ACTIVE).exists():
+                raise PlanRefused(_("Уже есть активный план"))
+            if FixRequest.objects.filter(errors__in=ids, status__in=BLOCKING).exists():
+                raise PlanRefused(_("По этим ошибкам уже есть незакрытый план"))
+            counted = (FixRequest.objects.filter(created_at__gte=almaty_day_start(now))
+                       .exclude(status=S.FAILED, failure_kind='undelivered').count())
+            if counted >= PLANS_PER_DAY:
+                raise PlanRefused(_("Лимит планов на сутки исчерпан"))
+            fix = FixRequest.objects.create(
+                summary=summary, plan=plan, version=version, pr_url=pr_url,
+                risky_notifications=bool(risky_notifications), informational=not wait,
+                status=S.PENDING, created_at=now, token=token)
+            fix.errors.set(errors)
+    except IntegrityError as exc:  # частичное ограничение: параллельный создатель успел раньше
+        raise PlanRefused(_("Уже есть активный план")) from exc
+    try:
+        sent = alerts.send_owner(plan_text(fix), reply_markup=_stop_markup(fix) if wait else None)
+    except Exception:
+        sent = []
     if not sent:
         FixRequest.objects.filter(pk=fix.pk, status=S.PENDING).update(
             status=S.FAILED, failure_kind='undelivered')
         raise PlanRefused(_("План не доставлен владельцу"))
+    FixRequest.objects.filter(pk=fix.pk).update(messages=sent)
     if wait:
         FixRequest.objects.filter(pk=fix.pk, status=S.PENDING).update(
-            messages=sent, deadline_at=timezone.now() + datetime.timedelta(minutes=PLAN_WINDOW_MIN))
+            deadline_at=timezone.now() + datetime.timedelta(minutes=PLAN_WINDOW_MIN))
     else:
         FixRequest.objects.filter(pk=fix.pk, status=S.PENDING).update(
-            messages=sent, status=S.GO, deadline_at=fix.created_at)
+            status=S.GO, deadline_at=fix.created_at)
     fix.refresh_from_db()
+    if fix.status == S.STOPPED:  # «Стоп» успел до записи сообщений
+        _edit_messages(fix)
     return fix
 
 

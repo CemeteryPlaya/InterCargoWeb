@@ -170,12 +170,14 @@ def send_report(ctx, text):
     text = (text or '').strip()
     if not text or len(text) > MAX_REPORT_LEN:
         raise ToolError(f"text: от 1 до {MAX_REPORT_LEN} символов")
+    # Считаем все вызовы за сутки, включая текущий (view резервирует строку журнала до вызова)
+    # и незавершённые: так параллельные вызовы не проскакивают лимит.
     done = McpCallLog.objects.filter(
-        token=ctx.token, tool='send_report', ok=True,
+        token=ctx.token, tool='send_report',
         created_at__gte=almaty_day_start(timezone.now())).count()
-    if done >= REPORTS_PER_DAY:
+    if done > REPORTS_PER_DAY:
         raise ToolError("Лимит отчётов на сутки исчерпан")
-    sent = alerts.send_owner(fixes._clip_escaped(text, alerts.MAX_LEN))
+    sent = alerts.send_owner(fixes.clip_escaped(text, alerts.MAX_LEN))
     if not sent:
         raise ToolError("Отчёт не доставлен")
     return {'delivered': len(sent)}

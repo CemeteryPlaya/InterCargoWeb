@@ -176,6 +176,12 @@ class FixRequest(models.Model):
         verbose_name = _("Запрос на исправление")
         verbose_name_plural = _("Запросы на исправление")
         ordering = ['-created_at']
+        constraints = [
+            # Не больше одного активного запроса; гонку двух создателей закрывает БД.
+            models.UniqueConstraint(
+                models.Value(1), name='ops_single_active_fix',
+                condition=models.Q(status__in=['pending', 'go'])),
+        ]
 
     def __str__(self):
         return f"#{self.pk} {self.status}"
