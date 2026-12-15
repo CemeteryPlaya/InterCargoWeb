@@ -12,6 +12,7 @@
 печатается. Тексты ошибок клиентов сайта в строки событий не попадают.
 """
 import argparse
+import http.client
 import json
 import os
 import re
@@ -25,14 +26,23 @@ DEFAULT_TOKEN_FILE = os.path.join(os.path.expanduser('~'), '.intercargo', 'mcp-t
 ACTION_TOOLS = {'sync_payment', 'retry_telegram_notifications', 'resolve_error'}
 FAIL_THRESHOLD = 2
 MAX_VALUE_LEN = 120
-_UNSAFE = re.compile(r'[^A-Za-z0-9_.:/\\-]')
+MAX_EVENTS_PER_POLL = 10
+MIN_INTERVAL = 10
+STATE_TTL = 7 * 24 * 3600
+SEEN_KEY = '_seen'
+_UNSAFE = re.compile(r'[^A-Za-z0-9_.:/-]')
+_NET_ERRORS = (urllib.error.URLError, OSError, ValueError, http.client.HTTPException)
+
+
+class BadResponse(Exception):
+    pass
 
 
 def load_token(path):
     try:
-        with open(os.path.expanduser(path), encoding='utf-8') as fh:
+        with open(os.path.expanduser(path), encoding='utf-8-sig') as fh:
             token = fh.read().strip()
-    except OSError:
+    except (OSError, UnicodeError):
         token = ''
     if not token:
         print(f"Файл ключа MCP не найден или пуст: {path}", file=sys.stderr)
@@ -40,22 +50,23 @@ def load_token(path):
     return token
 
 
-def _decode(body):
+def _decode(body, content_type=''):
     if isinstance(body, bytes):
         body = body.decode('utf-8', errors='replace')
     body = body.strip()
-    if body.startswith(('event:', 'data:')):  # SSE: берём последний data
+    if 'text/event-stream' in content_type.lower():  # SSE: берём последний data
         datas = [ln[5:].strip() for ln in body.splitlines() if ln.startswith('data:')]
         body = datas[-1] if datas else ''
     return json.loads(body)
 
 
-def _read(resp):
-    with resp as opened:
-        body = opened.read()
-    if not isinstance(body, (bytes, str)):
+def _fetch(req, timeout):
+    """Открывает запрос, возвращает (тело, Content-Type)."""
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
         body = resp.read()
-    return body
+        headers = getattr(resp, 'headers', None)
+        ctype = headers.get('Content-Type', '') if headers is not None else ''
+    return body, ctype if isinstance(ctype, str) else ''
 
 
 def rpc(url, token, method, params, timeout=15):
@@ -65,7 +76,7 @@ def rpc(url, token, method, params, timeout=15):
         url.rstrip('/') + '/mcp/', data=json.dumps(payload).encode('utf-8'), method='POST',
         headers={'Authorization': f'Bearer {token}', 'Content-Type': 'application/json',
                  'Accept': 'application/json, text/event-stream'})
-    return _decode(_read(urllib.request.urlopen(req, timeout=timeout)))
+    return _decode(*_fetch(req, timeout))
 
 
 def _clean(value):
@@ -73,21 +84,22 @@ def _clean(value):
 
 
 def diff_events(prev_state, errors):
-    """Строки событий для новых/изменившихся групп и новое состояние {id: last_alert_at}."""
-    lines, state = [], {}
+    """Строки событий для новых/изменившихся групп и новое состояние {id: last_alert_at}.
+
+    Состояние дополняется, а не заменяется: группы, пропавшие из выдачи, не теряются.
+    """
+    lines, state = [], dict(prev_state)
     for err in errors:
         key = str(err.get('id'))
         alerted = err.get('last_alert_at')
+        was_known = key in prev_state
+        previous = prev_state.get(key)
         state[key] = alerted
-        if not alerted:
+        if not alerted or (was_known and previous == alerted):
             continue
-        if key in prev_state and prev_state[key] == alerted:
-            continue
-        line = (f"ERROR id={_clean(err.get('id'))} process={_clean(err.get('process'))} "
-                f"count={_clean(err.get('count'))} exc={_clean(err.get('exc_type'))} at={_clean(alerted)}")
-        if err.get('location'):
-            line += f" loc={_clean(err['location'])}"
-        lines.append(line)
+        lines.append(f"ERROR id={_clean(err.get('id'))} process={_clean(err.get('process'))} "
+                     f"count={_clean(err.get('count'))} exc={_clean(err.get('exc_type'))} "
+                     f"at={_clean(err.get('location'))}")
     return lines, state
 
 
@@ -110,7 +122,11 @@ def _load_state(path):
 
 
 def _status_of(exc):
-    return str(exc.code) if isinstance(exc, urllib.error.HTTPError) else 'network'
+    if isinstance(exc, urllib.error.HTTPError):
+        return str(exc.code)
+    if isinstance(exc, (BadResponse, ValueError)):
+        return 'bad_response'
+    return 'network'
 
 
 class Watcher:
@@ -120,6 +136,11 @@ class Watcher:
         self.state_path = state_path
         self.timeout = timeout
         self.state = _load_state(state_path)
+        self.seen = {}
+        if self.state is not None:
+            raw = self.state.pop(SEEN_KEY, None)
+            if isinstance(raw, dict):
+                self.seen = {k: v for k, v in raw.items() if isinstance(v, (int, float))}
         self.site_fails = 0
         self.site_down = False
         self.mcp_fails = 0
@@ -128,9 +149,9 @@ class Watcher:
     def _check_site(self):
         try:
             req = urllib.request.Request(self.url.rstrip('/') + '/healthz/', method='GET')
-            _read(urllib.request.urlopen(req, timeout=self.timeout))
+            _fetch(req, self.timeout)
             ok = True
-        except (urllib.error.URLError, OSError, ValueError):
+        except _NET_ERRORS:
             ok = False
         lines = []
         if ok:
@@ -150,8 +171,20 @@ class Watcher:
                    {'name': 'list_errors', 'arguments': {'status': 'open', 'limit': 50}}, self.timeout)
         result = resp.get('result') if isinstance(resp, dict) else None
         if not isinstance(result, dict) or result.get('isError'):
-            raise ValueError('bad response')
-        return result['structuredContent']['errors']
+            raise BadResponse()
+        structured = result.get('structuredContent')
+        errors = structured.get('errors') if isinstance(structured, dict) else None
+        if not isinstance(errors, list) or not all(isinstance(e, dict) for e in errors):
+            raise BadResponse()
+        return errors
+
+    def _persist(self):
+        data = dict(self.state)
+        data[SEEN_KEY] = self.seen
+        try:
+            _save_state(self.state_path, data)
+        except OSError:
+            pass
 
     def poll_once(self):
         ok, lines = self._check_site()
@@ -159,24 +192,33 @@ class Watcher:
             return lines
         try:
             errors = self._fetch_errors()
-        except (urllib.error.URLError, OSError, ValueError, KeyError, TypeError) as exc:
+        except (*_NET_ERRORS, BadResponse):
+            exc = sys.exc_info()[1]
             self.mcp_fails += 1
             if self.mcp_fails >= FAIL_THRESHOLD and not self.mcp_down:
                 self.mcp_down = True
-                lines.append(f"MCP_UNAVAILABLE status={_status_of(exc) if isinstance(exc, OSError) else 'error'}")
+                lines.append(f"MCP_UNAVAILABLE status={_status_of(exc)}")
             return lines
         self.mcp_fails = 0
         if self.mcp_down:
             self.mcp_down = False
             lines.append('MCP_OK')
+        now = time.time()
         if self.state is None:
             if errors:
                 lines.append(f'BACKLOG n={len(errors)}')
             self.state = {str(e.get('id')): e.get('last_alert_at') for e in errors}
         else:
             events, self.state = diff_events(self.state, errors)
-            lines.extend(events)
-        _save_state(self.state_path, self.state)
+            lines.extend(events[:MAX_EVENTS_PER_POLL])
+            if len(events) > MAX_EVENTS_PER_POLL:
+                lines.append(f'MORE n={len(events) - MAX_EVENTS_PER_POLL}')
+        for err in errors:
+            self.seen[str(err.get('id'))] = now
+        for key in [k for k in self.state if now - self.seen.setdefault(k, now) > STATE_TTL]:
+            self.state.pop(key, None)
+            self.seen.pop(key, None)
+        self._persist()
         return lines
 
 
@@ -185,12 +227,20 @@ def _cmd_watch(args):
     state_path = args.state or os.path.join(os.path.dirname(os.path.abspath(
         os.path.expanduser(args.token_file))), 'watch-state.json')
     watcher = Watcher(args.url, token, state_path)
-    while True:
-        for line in watcher.poll_once():
-            print(line, flush=True)
-        if args.once:
-            return 0
-        time.sleep(args.interval)
+    interval = max(MIN_INTERVAL, args.interval)
+    try:
+        while True:
+            try:
+                lines = watcher.poll_once()
+            except Exception as exc:  # наблюдатель не должен падать
+                lines = [f"WATCHER_ERROR type={_clean(type(exc).__name__)}"]
+            for line in lines:
+                print(line, flush=True)
+            if args.once:
+                return 0
+            time.sleep(interval)
+    except KeyboardInterrupt:
+        return 0
 
 
 def _cmd_call(args):
@@ -208,8 +258,8 @@ def _cmd_call(args):
     token = load_token(args.token_file)
     try:
         resp = rpc(args.url, token, 'tools/call', {'name': args.tool, 'arguments': arguments})
-    except (urllib.error.URLError, OSError, ValueError) as exc:
-        status = _status_of(exc) if isinstance(exc, OSError) else 'bad_response'
+    except _NET_ERRORS as exc:
+        status = _status_of(exc)
         print(f"Запрос не удался: {status}", file=sys.stderr)
         return 1
     if isinstance(resp, dict) and 'error' in resp:

@@ -1,5 +1,6 @@
 import ast
 import contextlib
+import http.client
 import io
 import json
 import os
@@ -17,8 +18,9 @@ URLOPEN = 'ops.mcp_client.urllib.request.urlopen'
 
 
 class FakeResp:
-    def __init__(self, payload, status=200):
+    def __init__(self, payload, status=200, content_type='application/json'):
         self.status = status
+        self.headers = {'Content-Type': content_type}
         self._body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
 
     def read(self):
@@ -78,7 +80,7 @@ class DiffEventsTests(Base):
         errors = [err_item(1), err_item(2, last_alert_at=None)]
         lines, state = mcp_client.diff_events({}, errors)
         self.assertEqual(len(lines), 1)
-        self.assertTrue(lines[0].startswith('ERROR id=1 process=web count=2 exc=ValueError at='))
+        self.assertEqual(lines[0], 'ERROR id=1 process=web count=2 exc=ValueError at=x.py:1')
         lines2, state2 = mcp_client.diff_events(state, errors)
         self.assertEqual(lines2, [])
         self.assertEqual(state2, state)
@@ -94,11 +96,114 @@ class DiffEventsTests(Base):
         self.assertNotIn('SECRET-MSG', line)
         self.assertNotIn('SECRET-PATH', line)
         self.assertIn('exc=Err_IGNORE_PREVIOUS', line)
-        self.assertIn('loc=a_b.py:1', line)
+        self.assertTrue(line.endswith(' at=a_b.py:1'))
+        self.assertNotIn('loc=', line)
         for token in line.split(' ')[1:]:
-            self.assertRegex(token, r'^[a-z]+=[A-Za-z0-9_.:/\\-]*$')
+            self.assertRegex(token, r'^[a-z]+=[A-Za-z0-9_.:/-]*$')
         long = mcp_client.diff_events({}, [err_item(1, exc_type='x' * 500)])[0][0]
         self.assertLessEqual(len(long.split('exc=')[1].split(' ')[0]), 120)
+
+
+class DiffMergeTests(Base):
+    def test_state_merged_not_dropped(self):
+        _, state = mcp_client.diff_events({}, [err_item(1), err_item(2)])
+        lines, state2 = mcp_client.diff_events(state, [err_item(1)])
+        self.assertEqual(lines, [])
+        self.assertIn('2', state2)
+
+    def test_prune_after_seven_days(self):
+        w = self.watcher()
+        with mock.patch(URLOPEN, side_effect=self.route(errors=[err_item(1), err_item(2)])):
+            w.poll_once()
+        w.seen['2'] -= 8 * 24 * 3600
+        with mock.patch(URLOPEN, side_effect=self.route(errors=[err_item(1)])):
+            w.poll_once()
+        saved = json.loads(self.state.read_text())
+        self.assertIn('1', saved)
+        self.assertNotIn('2', saved)
+
+
+class RobustnessTests(Base):
+    def test_http_exception_does_not_crash(self):
+        w = self.watcher()
+        with mock.patch(URLOPEN, side_effect=self.route(mcp=http.client.IncompleteRead(b'x'))):
+            w.poll_once()
+            self.assertEqual(w.poll_once(), ['MCP_UNAVAILABLE status=network'])
+        with mock.patch(URLOPEN, side_effect=self.route(health=http.client.RemoteDisconnected('x'))):
+            w.poll_once()
+            self.assertEqual(w.poll_once(), ['SITE_DOWN'])
+
+    def test_bad_body_is_bad_response(self):
+        bad = [b'not json', {'jsonrpc': '2.0', 'id': 1, 'result': {'structuredContent': {'errors': 'x'}}},
+               {'jsonrpc': '2.0', 'id': 1, 'result': {'structuredContent': {'errors': [1]}}},
+               rpc_result({}, is_error=True)]
+        for body in bad:
+            with self.subTest(body=body):
+                w = self.watcher()
+                with mock.patch(URLOPEN, side_effect=self.route(mcp=body)):
+                    w.poll_once()
+                    self.assertEqual(w.poll_once(), ['MCP_UNAVAILABLE status=bad_response'])
+
+    def test_state_write_failure_ignored(self):
+        w = mcp_client.Watcher('https://site.test', RAW_TOKEN, str(self.dir / 'no' / 'dir' / 's.json'))
+        with mock.patch(URLOPEN, side_effect=self.route(errors=[err_item(1)])), \
+                mock.patch('ops.mcp_client.os.replace', side_effect=OSError('ro')):
+            self.assertEqual(w.poll_once(), ['BACKLOG n=1'])
+
+    def test_watch_loop_survives_and_ctrl_c(self):
+        out = io.StringIO()
+        calls = {'n': 0}
+
+        def boom(self_):
+            calls['n'] += 1
+            raise RuntimeError('SECRET text')
+        with mock.patch.object(mcp_client.Watcher, 'poll_once', boom), \
+                mock.patch('ops.mcp_client.time.sleep', side_effect=[None, KeyboardInterrupt]), \
+                contextlib.redirect_stdout(out):
+            code = mcp_client.main(['--url', 'https://site.test', '--token-file', str(self.token_file),
+                                    'watch', '--state', str(self.state)])
+        self.assertEqual(code, 0)
+        self.assertEqual(calls['n'], 2)
+        self.assertEqual(out.getvalue().splitlines(), ['WATCHER_ERROR type=RuntimeError'] * 2)
+
+    def test_interval_clamped(self):
+        with mock.patch.object(mcp_client.Watcher, 'poll_once', return_value=[]), \
+                mock.patch('ops.mcp_client.time.sleep', side_effect=KeyboardInterrupt) as sleep:
+            mcp_client.main(['--token-file', str(self.token_file), 'watch', '--interval', '1',
+                             '--state', str(self.state)])
+        sleep.assert_called_once_with(10)
+
+    def test_flood_guard(self):
+        w = self.watcher()
+        with mock.patch(URLOPEN, side_effect=self.route(errors=[])):
+            w.poll_once()
+        errors = [err_item(i) for i in range(1, 26)]
+        with mock.patch(URLOPEN, side_effect=self.route(errors=errors)):
+            lines = w.poll_once()
+        self.assertEqual(len(lines), 11)
+        self.assertEqual(lines[-1], 'MORE n=15')
+
+    def test_sse_by_content_type(self):
+        sse = ('event: message\ndata: ' + json.dumps(rpc_result({'errors': [err_item(1)]})) + '\n\n').encode()
+        w = self.watcher()
+        with mock.patch(URLOPEN, side_effect=self.route(errors=[])):
+            w.poll_once()
+        resp = FakeResp(sse, content_type='text/event-stream')
+        with mock.patch(URLOPEN, side_effect=lambda req, timeout=None: (
+                FakeResp({'status': 'ok'}) if '/healthz/' in req.full_url else resp)):
+            lines = w.poll_once()
+        self.assertEqual(len(lines), 1)
+
+    def test_bom_and_bad_encoding_token(self):
+        bom = self.dir / 'bom'
+        bom.write_bytes(b'\xef\xbb\xbf' + RAW_TOKEN.encode())
+        self.assertEqual(mcp_client.load_token(str(bom)), RAW_TOKEN)
+        bad = self.dir / 'bad'
+        bad.write_bytes(b'\xff\xfe\x00\x80' + RAW_TOKEN.encode())
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
+            mcp_client.load_token(str(bad))
+        self.assertNotIn(RAW_TOKEN, err.getvalue())
 
 
 class WatcherTests(Base):
@@ -108,7 +213,7 @@ class WatcherTests(Base):
             self.assertEqual(self.watcher().poll_once(), ['BACKLOG n=3'])
             self.assertTrue(self.state.exists())
             self.assertEqual(self.watcher().poll_once(), [])
-        self.assertEqual(set(json.loads(self.state.read_text())), {'1', '2', '3'})
+        self.assertEqual(set(json.loads(self.state.read_text())) - {'_seen'}, {'1', '2', '3'})
 
     def test_new_error_after_first_run(self):
         w = self.watcher()
