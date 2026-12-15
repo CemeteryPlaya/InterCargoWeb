@@ -12,6 +12,8 @@ _UNCLOSED_KV = re.compile(r'(' + _KV_PREFIX + r')(["\'])(?!.{0,500}?\2)[^\r\n]*'
 _PARAM = re.compile(r'(?<![\w.-])([\w.-][\w.-]{0,200})=([^&\s\'"]+)')
 # Значение может содержать «,»/«;» (секрет не обрезается); разрыв — только перед новой парой «имя=».
 _PARAM_SPLIT = re.compile(r'([,;])(?=[\w.-]{1,200}=)')
+# Пары «имя=» внутри значения обычного параметра (a=x(token=…), a=x/sessionid=…).
+_EMBEDDED = re.compile(r'(?<![\w.-])([\w.-]{1,200})=([^&\s\'",;()]*)')
 # Подстрока в имени: длинные слова. Короткие слова — только целым куском имени.
 _PARAM_SENSITIVE = ('token', 'secret', 'pass', 'pwd', 'session', 'signature')
 _PARAM_SHORT = frozenset({'pin', 'sig', 'otp', 'auth', 'cred', 'key'})
@@ -49,9 +51,17 @@ def _mask_param_match(m):
         if eq and _param_is_secret(name):
             trail = '' if value.startswith('(') else value[len(value.rstrip(')')):]
             out.append(f"{name}=***{trail}")
+        elif eq:
+            out.append(f"{name}={_EMBEDDED.sub(_mask_embedded_match, value)}")
         else:
             out.append(seg)
     return ''.join(out)
+
+
+def _mask_embedded_match(m):
+    if _param_is_secret(m.group(1)):
+        return f"{m.group(1)}=***"
+    return m.group(0)
 
 
 _EMAIL = re.compile(

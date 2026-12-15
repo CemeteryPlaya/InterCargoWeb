@@ -302,3 +302,10 @@ class PushHookFollowUpTests(SimpleTestCase):
         t0 = time.perf_counter()
         scrub_secrets(text, {})
         self.assertLess(time.perf_counter() - t0, 0.5)
+
+    def test_embedded_pairs_inside_plain_values(self):
+        for text in ('a=x(token=S1)', 'a=x;b,token=S1', 'a=x/sessionid=S1',
+                     'a=b(c=d(api_key=S1))', 'next=/login?password=S1'):
+            with self.subTest(text=text):
+                self.assertNotIn('S1', scrub_secrets(text, {}))
+        self.assertEqual(scrub_secrets('a=x(lang=ru)', {}), 'a=x(lang=ru)')
