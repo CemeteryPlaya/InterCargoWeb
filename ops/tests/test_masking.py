@@ -233,3 +233,34 @@ class FixRound5Tests(SimpleTestCase):
         self.assertEqual(scrub_secrets('client 185.12.34.56', {}), 'client 185.12.*.*')
         self.assertEqual(scrub_secrets('serv 10.1.2.3', {}), 'serv 10.1.*.*')
         self.assertEqual(scrub_secrets('ip=185.12.34.56', {}), 'ip=185.12.*.*')
+
+
+class FixRound6Tests(SimpleTestCase):
+    def test_short_words_whole_piece(self):
+        for name in ('shipping_method', 'consignee', 'barcode', 'postal_code', 'region_code', 'pvz_code',
+                     'credit', 'author', 'otpravitel', 'mapping', 'unicode', 'shipping_status'):
+            text = f'{name}=VAL1'
+            self.assertEqual(scrub_secrets(text, {}), text, name)
+        for name in ('pin', 'user_pin', 'sig', 'otp_code', 'auth', 'auth_token', 'apiKey', 'key',
+                     'private_key', 'pickup_code', 'shipping_token'):
+            self.assertNotIn('VAL1', scrub_secrets(f'{name}=VAL1', {}), name)
+
+    def test_money_context(self):
+        self.assertEqual(scrub_secrets('amount=87066440625.50', {}), 'amount=87066440625.50')
+        self.assertEqual(scrub_secrets('total_price=87066440625', {}), 'total_price=87066440625')
+        self.assertEqual(scrub_secrets('consumption=+7 706 644 06 25', {}), 'consumption=+7 706 *** ** 25')
+        self.assertEqual(scrub_secrets('amount=+7 706 644 06 25', {}), 'amount=+7 706 *** ** 25')
+        self.assertEqual(scrub_secrets('amount=8 706 644 06 25', {}), 'amount=+7 706 *** ** 25')
+        self.assertEqual(scrub_secrets('phone_sum=87066440625', {}), 'phone_sum=+7 706 *** ** 25')
+
+    def test_value_delimiters(self):
+        self.assertEqual(scrub_secrets('a=1,token=X1Y', {}), 'a=1,token=***')
+        self.assertEqual(scrub_secrets('lang=ru;sessionid=X1Y', {}), 'lang=ru;sessionid=***')
+
+    def test_long_name(self):
+        self.assertNotIn('LEAK', scrub_secrets('x' * 120 + '_token=LEAK', {}))
+        import time
+        t = time.perf_counter()
+        scrub_secrets('x' * 200_000 + '=1', {})
+        scrub_secrets('a-' * 100_000 + 'b=1', {})
+        self.assertLess(time.perf_counter() - t, 0.5)

@@ -9,17 +9,20 @@ _KV_PREFIX = (
 _QUOTED_KV = re.compile(r'(' + _KV_PREFIX + r')(["\'])(.{0,500}?)\2', re.I)
 # Значение без закрывающей кавычки в пределах 500 символов — закрываем остаток строки.
 _UNCLOSED_KV = re.compile(r'(' + _KV_PREFIX + r')(["\'])(?!.{0,500}?\2)[^\r\n]*', re.I)
-_PARAM = re.compile(r'(?<![\w.-])([\w.-][\w.-]{0,100})=([^&\s\'"]+)')
-_PARAM_SENSITIVE = (
-    'token', 'secret', 'key', 'pass', 'pwd', 'session', 'sig', 'otp', 'pin', 'auth', 'cred')
+_PARAM = re.compile(r'(?<![\w.-])([\w.-][\w.-]{0,200})=([^&\s\'",;]+)')
+# Подстрока в имени: длинные слова. Короткие слова — только целым куском имени.
+_PARAM_SENSITIVE = ('token', 'secret', 'pass', 'pwd', 'session', 'signature')
+_PARAM_SHORT = frozenset({'pin', 'sig', 'otp', 'auth', 'cred', 'key'})
+_SAFE_PREFIXES = ('shipping', 'consign')
 SAFE_PARAMS = frozenset({
     'status_code', 'track_code', 'trackcode', 'qr_code', 'promo_code', 'postcode', 'post_code',
     'zip_code', 'country_code', 'currency_code', 'error_code', 'http_code', 'response_code',
     'keyword', 'keywords', 'hotkey', 'design', 'assigned', 'assigned_to', 'pinned', 'spinner',
-    'passenger', 'compass', 'bypass_cache'})
+    'passenger', 'compass', 'bypass_cache', 'barcode', 'postal_code', 'region_code', 'pvz_code',
+    'branch_code', 'unicode', 'credit', 'author'})
 _VERSION_CTX = re.compile(
     r'(?<![A-Za-z])(?:python|version|ver|v|release|django|node|pip|build|py)[\s:=]*$', re.I)
-_MONEY_CTX = re.compile(r'(?:amount|sum|price|total)[\w.-]*=\s*$', re.I)
+_MONEY_CTX = re.compile(r'(?<![A-Za-z0-9_])(?:amount|sum|price|total)(?:_[a-z]+)?=\s*$', re.I)
 _WORD_TOKEN = re.compile(r'[A-Z]+s(?![a-z])|[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+')
 
 
@@ -27,7 +30,13 @@ def _param_is_secret(name):
     low = name.strip('_-.').lower().replace('-', '_').replace('.', '_')
     if not low or low in SAFE_PARAMS:
         return False
-    return low.endswith('code') or any(w in low for w in _PARAM_SENSITIVE)
+    strong = any(w in low for w in _PARAM_SENSITIVE)
+    if low.startswith(_SAFE_PREFIXES) and not strong:
+        return False
+    if strong or low.endswith('code'):
+        return True
+    pieces = {p.lower() for p in _WORD_TOKEN.findall(name)}
+    return bool(pieces & _PARAM_SHORT)
 
 
 def _mask_param_match(m):
@@ -125,7 +134,8 @@ def scrub_secrets(text, environ=None):
 
 def _mask_phone_match(m):
     raw = m.group(0)
-    if _MONEY_CTX.search(m.string[max(0, m.start() - 30):m.start()]):
+    plain_number = not re.search(r'[^\d]', raw)
+    if plain_number and _MONEY_CTX.search(m.string[max(0, m.start() - 30):m.start()]):
         return raw
     if m.group(1).upper() not in ('+7', '%2B7'):
         digits = re.sub(r'\D', '', raw)
