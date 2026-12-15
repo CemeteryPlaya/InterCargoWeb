@@ -76,12 +76,34 @@ class McpCallLogAdmin(McpOnlyAdmin):
         return False
 
 
+class ResolvedFilter(admin.SimpleListFilter):
+    title = _("Состояние")
+    parameter_name = 'resolved'
+
+    def lookups(self, request, model_admin):
+        return [('open', _("Открытые")), ('resolved', _("Решённые"))]
+
+    def queryset(self, request, queryset):
+        if self.value() == 'open':
+            return queryset.filter(resolved_at__isnull=True)
+        if self.value() == 'resolved':
+            return queryset.filter(resolved_at__isnull=False)
+        return queryset
+
+
 @admin.register(ErrorEvent)
 class ErrorEventAdmin(McpOnlyAdmin):
     list_display = ('last_seen', 'process', 'exc_type', 'location', 'count', 'resolved_at')
+    list_filter = (ResolvedFilter, 'process')
+    actions = ['mark_resolved']
 
     def has_add_permission(self, request):
         return False
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+    @admin.action(description=_("Пометить решёнными"))
+    def mark_resolved(self, request, queryset):
+        n = queryset.filter(resolved_at__isnull=True).update(resolved_at=timezone.now())
+        self.message_user(request, _("Помечено решёнными: %(n)d") % {'n': n})

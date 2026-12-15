@@ -19,6 +19,8 @@ class Command(BaseCommand):
         # Сверка онлайн-оплат ePay (потерянные postLink); при EPAY_ENABLED=false — no-op.
         ('payments.services.sync_pending_payments',
          'epay: sync pending payments', Schedule.MINUTES, 10),
+        ('ops.tasks.prune_old_records',
+         'ops: prune MCP log and resolved errors', Schedule.DAILY, None),
     ]
 
     def handle(self, *args, **options):
