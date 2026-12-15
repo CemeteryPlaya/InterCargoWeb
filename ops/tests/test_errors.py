@@ -7,7 +7,9 @@ from datetime import timedelta
 from unittest import mock
 
 from django.conf import settings
+from django.http import HttpResponse
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
+from django.urls import path
 from django.utils import timezone
 
 from ops import errors
@@ -226,8 +228,11 @@ class LoggingConfigTests(SimpleTestCase):
         names = ['', 'django', 'django.request', 'django.security', 'django.server']
         saved = {n: (list(logging.getLogger(n).handlers), logging.getLogger(n).propagate,
                      logging.getLogger(n).level) for n in names}
+        created = []
         try:
             logging.config.dictConfig(copy.deepcopy(settings.LOGGING))
+            for n in names:
+                created.extend(logging.getLogger(n).handlers)
             for n in ('', 'django', 'django.request'):
                 self.assertTrue(
                     any(isinstance(h, ErrorEventHandler) for h in logging.getLogger(n).handlers), n)
@@ -237,6 +242,9 @@ class LoggingConfigTests(SimpleTestCase):
                 lg.handlers[:] = handlers
                 lg.propagate = prop
                 lg.setLevel(level)
+            for h in created:
+                if h not in sum((v[0] for v in saved.values()), []):
+                    h.close()
 
 
 class RequestSurvivesTests(TestCase):
@@ -249,3 +257,101 @@ class RequestSurvivesTests(TestCase):
         with mock.patch('ops.errors.record', side_effect=Exception('db down')):
             lg.error('in view')
         self.assertEqual(ErrorEvent.objects.count(), 0)
+
+
+def logging_view(request):
+    logging.getLogger('myprofile.view').error('in view', exc_info=True)
+    return HttpResponse('fine')
+
+
+urlpatterns = [path('boom-log/', logging_view)]
+
+
+@override_settings(ROOT_URLCONF='ops.tests.test_errors', OPS_ERROR_EVENTS_ENABLED=True,
+                   OPS_ERROR_EVENTS_SYNC=True)
+class ViewLevelEmitTests(TestCase):
+    def test_view_response_normal_when_record_raises(self):
+        handler = ErrorEventHandler()
+        lg = logging.getLogger('myprofile.view')
+        lg.addHandler(handler)
+        self.addCleanup(lg.removeHandler, handler)
+        with mock.patch('ops.errors.record', side_effect=Exception('db down')):
+            resp = self.client.get('/boom-log/')
+        self.assertEqual((resp.status_code, resp.content), (200, b'fine'))
+
+
+class FixRound1Tests(SimpleTestCase):
+    def test_traceback_without_exc_info_uses_multiline_message(self):
+        rec = make_record(exc=False, msg='Failed task\nTraceback...\nValueError: x')
+        p = errors.payload_from_record(rec)
+        self.assertEqual(p['message'], 'Failed task')
+        self.assertIn('ValueError: x', p['traceback'])
+
+    def test_traceback_keeps_tail(self):
+        rec = make_record(exc=False, msg='h\n' + 'a' * 300000 + 'END')
+        p = errors.payload_from_record(rec)
+        self.assertTrue(p['traceback'].startswith('…\n'))
+        self.assertTrue(p['traceback'].endswith('END'))
+        self.assertLessEqual(len(p['traceback']), 20003)
+
+    def test_pseudo_filename_skipped(self):
+        ns = {}
+        exec(compile('def f():\n    raise ValueError(1)\n', '<string>', 'exec'), ns)
+        try:
+            ns['f']()
+        except ValueError:
+            exc_info = sys.exc_info()
+        rec = logging.LogRecord('x', logging.ERROR, __file__, 7, 'm', None, exc_info)
+        # внутри проекта есть только кадр этого теста
+        self.assertTrue(errors.payload_from_record(rec)['location'].startswith('ops/tests/test_errors.py:'))
+
+    def test_fingerprint_no_exc_ignores_args(self):
+        def rec(arg):
+            r = logging.LogRecord('django-q', logging.ERROR, __file__, 5, 'Failed %s here', (arg,), None)
+            return errors.payload_from_record(r)
+        a, b = rec('alice@example.com'), rec('totally-different-string')
+        self.assertEqual(errors.fingerprint(a), errors.fingerprint(b))
+
+    def test_sanitize_path(self):
+        sp = errors.sanitize_path
+        self.assertEqual(sp('/a/b/?token=zzz'), '/a/b/')
+        self.assertEqual(sp('/x/abcdef1234567890abcd/'), '/x/#/')
+        self.assertEqual(sp('/reset/anything/'), '/reset/#/')
+        self.assertEqual(sp('/pvz/12/'), '/pvz/12/')
+
+    def test_message_scrubbed(self):
+        p = errors.payload_from_record(make_record(exc=False, msg='mail bob@gmail.com'))
+        self.assertNotIn('bob@gmail.com', p['message'])
+
+    @override_settings(OPS_ERROR_EVENTS_ENABLED=True, OPS_ERROR_EVENTS_SYNC=False)
+    def test_slim_traceback_when_queue_long(self):
+        h = ErrorEventHandler()
+        q = h._ensure_worker()
+        with mock.patch.object(q, 'qsize', return_value=501), \
+                mock.patch.object(q, 'put_nowait') as put:
+            rec = make_record(exc=False, msg='h\n' + 'a' * 10000)
+            h.emit(rec)
+        self.assertLessEqual(len(put.call_args.args[0]['traceback']), 2000)
+
+    @override_settings(OPS_ERROR_EVENTS_ENABLED=True, OPS_ERROR_EVENTS_SYNC=False)
+    def test_db_down_triggers_direct_alert(self):
+        from django.db import OperationalError
+        h = ErrorEventHandler()
+        with mock.patch('ops.errors.record', side_effect=OperationalError('x')), \
+                mock.patch('ops.alerts.send_db_down_alert') as down:
+            h.emit(make_record())
+            h.flush()
+        down.assert_called_once_with('OperationalError', mock.ANY)
+
+    @override_settings(OPS_ERROR_EVENTS_ENABLED=True, OPS_ERROR_EVENTS_SYNC=False)
+    def test_worker_thread_has_busy_flag(self):
+        seen = []
+        h = ErrorEventHandler()
+
+        def fake(payload):
+            seen.append(getattr(h._local, 'busy', False))
+            return mock.Mock(), False
+        with mock.patch('ops.errors.record', side_effect=fake):
+            h.emit(make_record())
+            h.flush()
+        self.assertEqual(seen, [True])

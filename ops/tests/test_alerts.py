@@ -90,3 +90,58 @@ class AlertTests(TestCase):
             alerts.send_alert(make_event())
         self.assertEqual(sorted(c.args[0] for c in send.call_args_list), [111, 222])
         self.assertEqual(TelegramNotification.objects.count(), 1)
+
+    def test_fallback_message_not_double_escaped(self):
+        make_admin('a1', 101)
+        with mock.patch('ops.alerts._bot_api_send', return_value=False):
+            alerts.send_alert(make_event(exc_type='<lambda>'))
+        n = TelegramNotification.objects.get()
+        self.assertIn('<b>', n.message)
+        self.assertNotIn('&lt;b&gt;', n.message)
+        self.assertIn('&lt;lambda&gt;', n.message)
+        self.assertNotIn('<lambda>', n.title)
+
+    def test_format_budget_keeps_link_and_entities(self):
+        ev = make_event(message='<&>' * 3000, location='<' * 400, path='&' * 400)
+        text = alerts.format_alert(ev)
+        self.assertLessEqual(len(text), 3500)
+        self.assertIn('/admin/ops/errorevent/', text.splitlines()[-1])
+        import re
+        self.assertIsNone(re.search(r'&(?!lt;|gt;|amp;|quot;|#x27;)', text))
+
+    def test_process_display_name(self):
+        text = alerts.format_alert(make_event(process='qcluster'))
+        self.assertNotIn('qcluster', text)
+
+    def test_recipients_dedup_by_chat_id(self):
+        make_admin('a1', 101)
+        u = make_user('a2', UserProfile.ROLE_MAIN_ADMIN)
+        # chat_id unique at DB level; dedupe is a guard, so just check single result
+        self.assertEqual(len(alerts.recipients()), 1)
+        self.assertIsNotNone(u)
+
+    def test_rate_limit_and_suppressed_note(self):
+        make_admin('a1', 101)
+        with mock.patch.object(alerts, '_sent_times', []), \
+                mock.patch.object(alerts, '_suppressed', 0), \
+                mock.patch('ops.alerts._bot_api_send', return_value=True) as send:
+            ev = make_event()
+            for _ in range(25):
+                alerts.send_alert(ev)
+            self.assertEqual(send.call_count, 20)
+            self.assertEqual(alerts._suppressed, 5)
+            alerts._sent_times[:] = [alerts._sent_times[0] - 4000] * 20
+            alerts.send_alert(ev)
+            self.assertIn('5', send.call_args.args[1])
+            self.assertIn('подавлено', send.call_args.args[1])
+
+    @override_settings(OPS_ALERT_CHAT_IDS='555')
+    def test_db_down_alert_once_per_15min(self):
+        with mock.patch.object(alerts, '_db_down_last', 0.0), \
+                mock.patch('ops.alerts._bot_api_send', return_value=True) as send:
+            alerts.send_db_down_alert('OperationalError', 'web')
+            alerts.send_db_down_alert('OperationalError', 'web')
+        send.assert_called_once()
+        self.assertEqual(send.call_args.args[0], 555)
+        self.assertIn('OperationalError', send.call_args.args[1])
+

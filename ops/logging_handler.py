@@ -9,8 +9,11 @@ import queue
 import sys
 import threading
 import time
+import weakref
 
 QUEUE_MAXSIZE = 1000
+SLIM_QUEUE_SIZE = 500
+SLIM_TRACEBACK = 2000
 
 
 def _stderr(msg):
@@ -21,8 +24,14 @@ def _stderr(msg):
 
 
 def _process(payload):
+    from django.db import InterfaceError, OperationalError
+
     from ops import alerts, errors
-    event, alert = errors.record(payload)
+    try:
+        event, alert = errors.record(payload)
+    except (OperationalError, InterfaceError) as exc:
+        alerts.send_db_down_alert(type(exc).__name__, payload.get('process', 'other'))
+        raise
     if alert:
         alerts.send_alert(event)
 
@@ -35,9 +44,19 @@ class ErrorEventHandler(logging.Handler):
         self._pid = None
         self._queue = None
         self._thread = None
+        if hasattr(os, 'register_at_fork'):
+            ref = weakref.ref(self)
+
+            def _reset_lock():
+                handler = ref()
+                if handler is not None:
+                    handler._state_lock = threading.Lock()
+
+            os.register_at_fork(after_in_child=_reset_lock)
 
     # --- worker ---
     def _worker(self, q):
+        self._local.busy = True  # записи логгеров из самого воркера не порождают новых
         while True:
             payload = q.get()
             try:
@@ -83,7 +102,10 @@ class ErrorEventHandler(logging.Handler):
                     _process(payload)
                 else:
                     try:
-                        self._ensure_worker().put_nowait(payload)
+                        q = self._ensure_worker()
+                        if q.qsize() > SLIM_QUEUE_SIZE:
+                            payload['traceback'] = payload['traceback'][:SLIM_TRACEBACK]
+                        q.put_nowait(payload)
                     except queue.Full:
                         pass
             finally:

@@ -2,6 +2,8 @@
 import html
 import json
 import sys
+import threading
+import time
 import urllib.parse
 import urllib.request
 
@@ -14,6 +16,13 @@ from ops.masking import scrub_secrets
 from register.models import UserProfile
 
 MAX_LEN = 3500
+MAX_ALERTS_PER_HOUR = 20
+DB_DOWN_INTERVAL = 15 * 60
+
+_rate_lock = threading.Lock()
+_sent_times = []
+_suppressed = 0
+_db_down_last = 0.0
 
 
 def _bot_username():
@@ -28,13 +37,15 @@ def recipients():
                      telegram_profile__is_active=True)
              .select_related('telegram_profile').order_by('id'))
     result = []
+    seen = set()
     for user in users:
         tp = user.telegram_profile
-        if not tp.telegram_chat_id:
+        if not tp.telegram_chat_id or tp.telegram_chat_id in seen:
             continue
         linked = (tp.linked_bot_username or '').lstrip('@').lower()
         if current_bot and linked and linked != current_bot:
             continue
+        seen.add(tp.telegram_chat_id)
         result.append(user)
     return result
 
@@ -56,25 +67,40 @@ def _clip(value, limit):
     return value if len(value) <= limit else value[:limit] + '…'
 
 
+def _process_name(code):
+    from ops.models import ErrorEvent
+    return str(dict(ErrorEvent.PROCESS_CHOICES).get(code, code))
+
+
 def format_alert(event):
+    """Текст тревоги: бюджет считается по простому тексту до экранирования,
+    строка со ссылкой на админку сохраняется всегда, итог <= MAX_LEN."""
     repeats = getattr(event, 'repeats', 0)
+    suppressed = getattr(event, 'suppressed', 0)
     url = settings.CANONICAL_SITE_URL + reverse('admin:ops_errorevent_change', args=[event.id])
     e = html.escape
-    lines = [
-        '<b>' + e(_("Ошибка на сайте")) + '</b>',
-        e(_clip(event.exc_type or event.logger, 200)),
-        e(_clip(event.message, 1000)),
-    ]
+    head = ['<b>' + e(_("Ошибка на сайте")) + '</b>',
+            e(_clip(event.exc_type or event.logger, 100))]
+    tail = []
     if event.location:
-        lines.append(e(_("Место: %(v)s") % {'v': _clip(event.location, 300)}))
+        tail.append(e(_("Место: %(v)s") % {'v': _clip(event.location, 150)}))
     if event.path:
-        lines.append(e(_("URL: %(v)s") % {'v': _clip(event.path, 300)}))
-    lines.append(e(_("Процесс: %(p)s, повторов: %(c)s") % {'p': event.process, 'c': event.count}))
+        tail.append(e(_("URL: %(v)s") % {'v': _clip(event.path, 150)}))
+    tail.append(e(_("Процесс: %(p)s, повторов: %(c)s") % {
+        'p': _process_name(event.process), 'c': event.count}))
     if repeats:
-        lines.append(e(_("С прошлой тревоги: %(r)s") % {'r': repeats}))
-    lines.append(e(url))
-    text = '\n'.join(lines)
-    return text[:MAX_LEN]
+        tail.append(e(_("С прошлой тревоги: %(r)s") % {'r': repeats}))
+    if suppressed:
+        tail.append(e(_("ещё %(n)s тревог подавлено") % {'n': suppressed}))
+    tail.append(e(url))
+    fixed = len('\n'.join(head + tail)) + 1
+    room = MAX_LEN - fixed
+    msg = scrub_secrets(str(event.message or ''))
+    n = min(len(msg), 1000)
+    while n > 0 and len(e(msg[:n] + ('…' if n < len(msg) else ''))) > room:
+        n = n * 3 // 4
+    lines = head + ([e(msg[:n] + ('…' if n < len(msg) else ''))] if n > 0 else []) + tail
+    return '\n'.join(lines)
 
 
 def _bot_api_send(chat_id, text):
@@ -100,12 +126,30 @@ def _fallback(user, event, text):
     TelegramNotification.objects.create(
         user=user,
         title=html.escape(_clip(_("Ошибка на сайте: %(t)s") % {'t': event.exc_type or event.logger}, 200)),
-        message=html.escape(text),
+        message=text,  # text уже безопасный HTML
         notification_type=TelegramNotification.NotificationType.ALERT,
     )
 
 
+def _allow_send(now=None):
+    """Лимит: не больше MAX_ALERTS_PER_HOUR отправок в час на процесс. -> (разрешено, подавлено_до_этого)."""
+    global _suppressed
+    now = time.monotonic() if now is None else now
+    with _rate_lock:
+        _sent_times[:] = [t for t in _sent_times if now - t < 3600]
+        if len(_sent_times) >= MAX_ALERTS_PER_HOUR:
+            _suppressed += 1
+            return False, 0
+        _sent_times.append(now)
+        suppressed, _suppressed = _suppressed, 0
+        return True, suppressed
+
+
 def send_alert(event):
+    allowed, suppressed = _allow_send()
+    if not allowed:
+        return
+    event.suppressed = suppressed
     text = format_alert(event)
     has_token = bool(getattr(settings, 'TELEGRAM_BOT_TOKEN', ''))
     sent = set()
@@ -124,3 +168,18 @@ def send_alert(event):
         sent.add(chat_id)
         if not (has_token and _bot_api_send(chat_id, text)):
             print(f'ops.alerts: extra chat {chat_id} not delivered', file=sys.stderr)
+
+
+def send_db_down_alert(exc_type, process):
+    """Прямая тревога без БД — только в OPS_ALERT_CHAT_IDS, раз в 15 минут на процесс."""
+    global _db_down_last
+    now = time.monotonic()
+    with _rate_lock:
+        if _db_down_last and now - _db_down_last < DB_DOWN_INTERVAL:
+            return
+        _db_down_last = now
+    text = html.escape(
+        _("База данных недоступна: %(t)s") % {'t': str(exc_type)[:100]}
+        + f' ({_process_name(process)})')
+    for chat_id in extra_chat_ids():
+        _bot_api_send(chat_id, text)

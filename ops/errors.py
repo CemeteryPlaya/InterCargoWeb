@@ -21,6 +21,34 @@ ALERT_INTERVAL = timedelta(hours=6)
 _QUOTED = re.compile(r"""'[^']{0,300}'|"[^"]{0,300}"|\([^)]{0,300}\)""")
 _HEX = re.compile(r'[0-9a-fA-F]{8,}')
 _DIGITS = re.compile(r'\d+')
+_TOKEN_SEG = re.compile(r'[A-Za-z0-9_-]{16,}')
+_SECRET_PREFIXES = ('reset', 'verify', 'activate')
+RAW_CAP = 200_000
+TB_CAP = 20_000
+
+
+def _tail(text, cap=TB_CAP):
+    text = scrub_secrets(text[-RAW_CAP:])
+    return text if len(text) <= cap else '…\n' + text[-cap:]
+
+
+def sanitize_path(path):
+    """Путь без query; токеноподобные сегменты и сегменты после /reset|verify|activate/ -> '#'."""
+    segs = str(path or '').split('?', 1)[0].split('/')
+    out = []
+    secret_next = False
+    for seg in segs:
+        if secret_next and seg:
+            out.append('#')
+            secret_next = False
+            continue
+        if _TOKEN_SEG.fullmatch(seg) and any(c.isdigit() for c in seg):
+            out.append('#')
+            continue
+        out.append(seg)
+        if seg.lower() in _SECRET_PREFIXES:
+            secret_next = True
+    return scrub_secrets('/'.join(out))[:500]
 
 
 def current_process(argv=None):
@@ -55,6 +83,8 @@ def _location(record):
     if exc_info and exc_info[2] is not None:
         frames = tb_mod.extract_tb(exc_info[2])
         for frame in reversed(frames):
+            if frame.filename.startswith('<'):
+                continue
             rel = _relative(frame.filename)
             if rel:
                 return f'{rel}:{frame.lineno}'
@@ -71,19 +101,23 @@ def payload_from_record(record):
     if exc_info and exc_info[0] is not None:
         exc_type = exc_info[0].__name__
         trace = logging.Formatter().formatException(exc_info)
-    message = (record.getMessage() or '').strip().split('\n', 1)[0]
+    full = (record.getMessage() or '').strip()
+    message = full.split('\n', 1)[0]
+    if not trace and '\n' in full:
+        trace = full
     request = getattr(record, 'request', None)
     path = ''
     if request is not None:
-        path = str(getattr(request, 'path', '') or '')[:500]
+        path = sanitize_path(getattr(request, 'path', ''))
     return {
         'logger': record.name[:200],
         'level': record.levelname,
         'exc_type': exc_type[:200],
-        'message': scrub_secrets(message)[:500],
+        'message': scrub_secrets(message[:2000])[:500],
         'location': _location(record)[:300],
         'path': path,
-        'traceback': scrub_secrets(trace)[:20000],
+        'traceback': _tail(trace),
+        'template': str(record.msg)[:500],
         'process': current_process(),
     }
 
@@ -98,7 +132,9 @@ def fingerprint(payload):
     if payload.get('exc_type'):
         key = f"{payload['logger']}|{payload['exc_type']}|{payload.get('location', '')}"
     else:
-        key = f"{payload['logger']}|{_normalize(payload.get('message', ''))}"
+        template = payload.get('template', payload.get('message', ''))
+        loc = payload.get('location', '') if 'template' in payload else ''
+        key = f"{payload['logger']}|{loc}|{_normalize(template)}"
     return hashlib.sha1(key.encode('utf-8', 'replace')).hexdigest()
 
 
