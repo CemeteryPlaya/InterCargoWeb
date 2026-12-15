@@ -9,41 +9,41 @@ _KV_PREFIX = (
 _QUOTED_KV = re.compile(r'(' + _KV_PREFIX + r')(["\'])(.{0,500}?)\2', re.I)
 # Значение без закрывающей кавычки в пределах 500 символов — закрываем остаток строки.
 _UNCLOSED_KV = re.compile(r'(' + _KV_PREFIX + r')(["\'])(?!.{0,500}?\2)[^\r\n]*', re.I)
-_PARAM = re.compile(r'(?<![\w.-])([A-Za-z][\w.-]{0,100})=([^&\s\'"),;]+)')
-_PARAM_PIECES = frozenset({
-    'token', 'secret', 'password', 'passwd', 'pwd', 'session', 'sessionid',
-    'sig', 'signature', 'apikey', 'auth'})
-_PARAM_KEY_PREFIX = frozenset({'api', 'secret', 'private', 'access', 'sign'})
-_PARAM_CODES = frozenset({
-    'code', 'auth_code', 'otp', 'otp_code', 'sms_code', 'verification_code',
-    'confirm_code', 'reset_code'})
+_PARAM = re.compile(r'(?<![\w.-])([\w.-][\w.-]{0,100})=([^&\s\'"]+)')
+_PARAM_SENSITIVE = (
+    'token', 'secret', 'key', 'pass', 'pwd', 'session', 'sig', 'otp', 'pin', 'auth', 'cred')
+SAFE_PARAMS = frozenset({
+    'status_code', 'track_code', 'trackcode', 'qr_code', 'promo_code', 'postcode', 'post_code',
+    'zip_code', 'country_code', 'currency_code', 'error_code', 'http_code', 'response_code',
+    'keyword', 'keywords', 'hotkey', 'design', 'assigned', 'assigned_to', 'pinned', 'spinner',
+    'passenger', 'compass', 'bypass_cache'})
 _VERSION_CTX = re.compile(
-    r'(?:python|version|ver|v|release|django|node|pip|build|py)[\s:=]*$', re.I)
+    r'(?<![A-Za-z])(?:python|version|ver|v|release|django|node|pip|build|py)[\s:=]*$', re.I)
+_MONEY_CTX = re.compile(r'(?:amount|sum|price|total)[\w.-]*=\s*$', re.I)
 _WORD_TOKEN = re.compile(r'[A-Z]+s(?![a-z])|[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+')
 
 
 def _param_is_secret(name):
-    low = name.lower()
-    pieces = [p.lower() for p in _WORD_TOKEN.findall(name)]
-    flat = re.sub(r'[^a-z0-9]+', '_', low)
-    if set(pieces) & _PARAM_PIECES:
-        return True
-    if low.endswith(('token', 'secret')) or low == 'key':
-        return True
-    for i, piece in enumerate(pieces):
-        if piece == 'key' and i and pieces[i - 1] in _PARAM_KEY_PREFIX:
-            return True
-    return flat in _PARAM_CODES
+    low = name.strip('_-.').lower().replace('-', '_').replace('.', '_')
+    if not low or low in SAFE_PARAMS:
+        return False
+    return low.endswith('code') or any(w in low for w in _PARAM_SENSITIVE)
 
 
 def _mask_param_match(m):
-    return f"{m.group(1)}=***" if _param_is_secret(m.group(1)) else m.group(0)
+    if not _param_is_secret(m.group(1)):
+        return m.group(0)
+    value = m.group(2)
+    trail = ''
+    if not value.startswith('('):
+        trail = value[len(value.rstrip(')')):]
+    return f"{m.group(1)}=***{trail}"
 
 
 _EMAIL = re.compile(
     r'(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,255}\.[A-Za-z]{2,24}')
 _PHONE = re.compile(
-    r'(?<![\w+.])(?:\+7|%2B7|8|7)[ \t-]?\(?7\d{2}\)?[ \t-]?\d{3}[ \t-]?\d{2}[ \t-]?\d{2}(?!\d|\.\d)',
+    r'(?<![\w+.])(\+7|%2B7|8|7)[ \t-]?\(?\d{3}\)?[ \t-]?\d{3}[ \t-]?\d{2}[ \t-]?\d{2}(?!\d|\.\d)',
     re.I)
 _IPV4 = re.compile(r'(?<![\d.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![\d]|\.\d)')
 _PASSWORD = re.compile(r'(password\s{0,20}=\s{0,20})[^\s&;,\'"]+', re.I)
@@ -119,8 +119,20 @@ def scrub_secrets(text, environ=None):
     text = _PASSWORD.sub(r'\1***', text)
     text = _PARAM.sub(_mask_param_match, text)
     text = _EMAIL.sub(lambda m: mask_email(m.group(0)), text)
-    text = _PHONE.sub(lambda m: mask_phone(re.sub('%2B', '', m.group(0), flags=re.I)), text)
+    text = _PHONE.sub(_mask_phone_match, text)
     return _IPV4.sub(_mask_ipv4_match, text)
+
+
+def _mask_phone_match(m):
+    raw = m.group(0)
+    if _MONEY_CTX.search(m.string[max(0, m.start() - 30):m.start()]):
+        return raw
+    if m.group(1).upper() not in ('+7', '%2B7'):
+        digits = re.sub(r'\D', '', raw)
+        has_sep = digits != raw
+        if not has_sep and digits[1] != '7':
+            return raw
+    return mask_phone(re.sub('%2B', '', raw, flags=re.I))
 
 
 def _mask_ipv4_match(m):

@@ -198,3 +198,38 @@ class FixRound4Tests(SimpleTestCase):
             t = time.perf_counter()
             scrub_secrets(text, {})
             self.assertLess(time.perf_counter() - t, 0.5, text[:8])
+
+
+class FixRound5Tests(SimpleTestCase):
+    def test_safe_params_kept(self):
+        from ops.masking import SAFE_PARAMS
+        for name in SAFE_PARAMS:
+            text = f'x {name}=VAL1 y'
+            self.assertEqual(scrub_secrets(text, {}), text, name)
+        self.assertEqual(scrub_secrets('Response(status_code=500)', {}), 'Response(status_code=500)')
+
+    def test_params_redacted(self):
+        for name in ('csrfmiddlewaretoken', 'access_token', 'api_key', 'apiKey', 'key', 'private_key',
+                     'sessionid', 'code', 'auth_code', 'sig', 'signature', 'pin', 'otp', 'password',
+                     'pass', 'pwd', '_token', '-secret', 'x' * 39 + '_token'):
+            out = scrub_secrets(f'a=1&{name}=LEAKVAL9&b=2', {})
+            self.assertNotIn('LEAKVAL9', out, name)
+            self.assertIn('b=2', out, name)
+        self.assertEqual(scrub_secrets('f(token=abc)', {}), 'f(token=***)')
+
+    def test_phones(self):
+        for raw in ('+7 906 123 45 67', '+79061234567', '8 (906) 123-45-67', '87066440625',
+                    '77066440625', '%2B77066440625'):
+            out = scrub_secrets(f'tel {raw} end', {})
+            self.assertIn('***', out, raw)
+            self.assertNotIn('123', out.replace('***', ''), raw)
+        for text in ('78123456789', '89123456789', 'amount=87066440625.50', 'amount=87066440625',
+                     'ids 8 12 34 56 78 90', '12345678901', 'ab87066440625'):
+            self.assertEqual(scrub_secrets(text, {}), text, text)
+
+    def test_ipv4(self):
+        for text in ('Python 3.12.1.0', 'v1.2.3.4', 'build 10.0.19041.1'):
+            self.assertEqual(scrub_secrets(text, {}), text, text)
+        self.assertEqual(scrub_secrets('client 185.12.34.56', {}), 'client 185.12.*.*')
+        self.assertEqual(scrub_secrets('serv 10.1.2.3', {}), 'serv 10.1.*.*')
+        self.assertEqual(scrub_secrets('ip=185.12.34.56', {}), 'ip=185.12.*.*')
