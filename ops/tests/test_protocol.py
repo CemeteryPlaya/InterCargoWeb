@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 
 from django.conf import settings
 from django.test import SimpleTestCase
@@ -32,6 +33,18 @@ class ProtocolTests(SimpleTestCase):
         @tool('t_err', 'err', {'type': 'object', 'properties': {}})
         def t_err(ctx):
             raise ToolError('нет такого чека')
+
+        @tool('t_badkey', 'bad', {'type': 'object', 'properties': {}})
+        def t_badkey(ctx):
+            return {(1, 2): 'x'}
+
+        @tool('t_list', 'list', {'type': 'object', 'properties': {}})
+        def t_list(ctx):
+            return [1, 2]
+
+        @tool('t_empty', 'empty', {'type': 'object', 'properties': {}})
+        def t_empty(ctx):
+            raise ToolError('')
 
         @tool('t_boom', 'boom', {'type': 'object', 'properties': {}})
         def t_boom(ctx):
@@ -85,6 +98,27 @@ class ProtocolTests(SimpleTestCase):
         self.assertIn('Внутренняя ошибка инструмента', r['content'][0]['text'])
         self.assertNotIn('secret-detail', r['content'][0]['text'])
         self.assertNotIn('Traceback', r['content'][0]['text'])
+
+    def test_unserializable_result_is_tool_error(self):
+        with self.assertLogs('ops.mcp', level='ERROR'):
+            r = self.call('t_badkey')['result']
+        self.assertIs(r['isError'], True)
+        self.assertIn('Внутренняя ошибка инструмента', r['content'][0]['text'])
+
+    def test_non_dict_result_wrapped(self):
+        r = self.call('t_list')['result']
+        self.assertEqual(r['structuredContent'], {'result': [1, 2]})
+
+    def test_empty_tool_error_fallback(self):
+        r = self.call('t_empty')['result']
+        self.assertIs(r['isError'], True)
+        self.assertIn('Внутренняя ошибка инструмента', r['content'][0]['text'])
+
+    def test_action_refused_for_readonly_token(self):
+        ctx = ToolContext(token=SimpleNamespace(allow_actions=False), user=None)
+        r = handle_message(rpc('tools/call', {'name': 't_act', 'arguments': {}}), ctx)['result']
+        self.assertIs(r['isError'], True)
+        self.assertIn('ключ только для чтения', r['content'][0]['text'])
 
     def test_unknown_method(self):
         self.assertEqual(handle_message(rpc('nope'), CTX)['error']['code'], -32601)

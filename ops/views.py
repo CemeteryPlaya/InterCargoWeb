@@ -3,6 +3,7 @@ import time
 from urllib.parse import urlsplit
 
 from django.conf import settings
+from django.core.exceptions import RequestDataTooBig
 from django.http import HttpResponse, JsonResponse
 from django.http.request import validate_host
 from django.utils import timezone
@@ -13,11 +14,8 @@ from ops import ratelimit
 from ops.access import can_use_mcp
 from ops.masking import mask_arguments, scrub_secrets
 from ops.mcp.protocol import SUPPORTED_VERSIONS, handle_message
-from ops.mcp.registry import TOOLS, ToolContext
+from ops.mcp.registry import ToolContext
 from ops.models import McpCallLog, McpToken
-
-READ_ONLY_TEXT = "Этот ключ только для чтения: действия не разрешены"
-
 
 def _rpc_error(status, code, message, msg_id=None):
     return JsonResponse(
@@ -32,37 +30,37 @@ def _bearer(request):
     return value.strip()
 
 
-def _log(token, name, arguments, ok, error, duration_ms):
-    McpCallLog.objects.create(
-        token=token, tool=str(name)[:100], arguments=mask_arguments(arguments) if isinstance(arguments, dict) else {},
-        ok=ok, error=scrub_secrets(error)[:2000], duration_ms=duration_ms)
-
-
-def _result_error_text(response):
-    result = (response or {}).get('result')
-    if result is None:
-        return (response or {}).get('error', {}).get('message', '')
+def _outcome(response):
+    """(ok, текст ошибки) по ответу handle_message."""
+    if response is None:
+        return True, ''
+    if 'error' in response:
+        return False, response['error'].get('message', '')
+    result = response.get('result', {})
     if result.get('isError'):
-        return result['content'][0]['text']
-    return ''
+        return False, result['content'][0]['text']
+    return True, ''
 
 
-def _call_tool(token, user, request, message):
-    """tools/call: действия по ключу, вызов, журнал."""
+def _call_tool(token, request, message):
+    """tools/call: сначала строка журнала (она же счётчик лимита), затем вызов и итог."""
     params = message.get('params') if isinstance(message.get('params'), dict) else {}
     name = params.get('name')
-    arguments = params.get('arguments') or {}
-    spec = TOOLS.get(name) if isinstance(name, str) else None
+    arguments = params.get('arguments')
+    log = McpCallLog.objects.create(
+        token=token, tool=str(name)[:100] if isinstance(name, str) else '?',
+        arguments=mask_arguments(arguments) if isinstance(arguments, dict) else {}, ok=False)
+    # проверка после вставки закрывает гонку параллельных запросов
+    if not ratelimit.allow(token.pk, limit=ratelimit.LIMIT + 1):
+        log.delete()
+        return None
     started = time.monotonic()
-    if spec is not None and spec.action and not token.allow_actions:
-        response = {'jsonrpc': '2.0', 'id': message['id'], 'result': {
-            'content': [{'type': 'text', 'text': READ_ONLY_TEXT}], 'isError': True}}
-    else:
-        response = handle_message(message, ToolContext(token=token, user=user, request=request))
-    duration = int((time.monotonic() - started) * 1000)
-    error = _result_error_text(response)
-    if isinstance(name, str):
-        _log(token, name, arguments, ok=not error, error=error, duration_ms=duration)
+    response = handle_message(message, ToolContext(token=token, user=token.user, request=request))
+    ok, error = _outcome(response)
+    log.ok = ok
+    log.error = scrub_secrets(error)[:2000]
+    log.duration_ms = int((time.monotonic() - started) * 1000)
+    log.save(update_fields=['ok', 'error', 'duration_ms'])
     return response
 
 
@@ -93,7 +91,9 @@ def mcp_endpoint(request):
 
     try:
         message = json.loads(request.body.decode('utf-8'))
-    except (ValueError, UnicodeDecodeError):
+    except RequestDataTooBig:
+        return _rpc_error(413, -32600, "Request too large")
+    except (ValueError, RecursionError):  # UnicodeDecodeError — подкласс ValueError
         return _rpc_error(400, -32700, "Parse error")
     if not isinstance(message, dict):
         return _rpc_error(400, -32600, "Batch requests are not supported")
@@ -101,9 +101,9 @@ def mcp_endpoint(request):
     McpToken.objects.filter(pk=token.pk).update(last_used_at=timezone.now())
 
     if message.get('method') == 'tools/call' and 'id' in message and message.get('jsonrpc') == '2.0':
-        if not ratelimit.allow(token.pk):
+        response = _call_tool(token, request, message)
+        if response is None:
             return _rpc_error(429, -32000, "Rate limit exceeded", message.get('id'))
-        response = _call_tool(token, token.user, request, message)
     else:
         response = handle_message(message, ToolContext(token=token, user=token.user, request=request))
 

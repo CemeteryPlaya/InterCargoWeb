@@ -18,6 +18,8 @@ INSTRUCTIONS = (
 
 INTERNAL_ERROR_TEXT = "Внутренняя ошибка инструмента"
 
+READ_ONLY_TEXT = "Этот ключ только для чтения: действия не разрешены"
+
 _TYPES = {'string': str, 'integer': int, 'boolean': bool}
 
 
@@ -50,16 +52,14 @@ def _validate(schema, arguments):
 
 
 def _tool_result(payload, is_error=False):
+    """Собирает result tools/call; для успеха бросает TypeError/ValueError, если payload не сериализуется."""
     if is_error:
-        structured = None
-        text = payload
-    else:
-        structured = payload
-        text = json.dumps(payload, ensure_ascii=False, default=str)
-    result = {'content': [{'type': 'text', 'text': text}], 'isError': is_error}
-    if structured is not None:
-        result['structuredContent'] = json.loads(text)
-    return result
+        return {'content': [{'type': 'text', 'text': payload}], 'isError': True}
+    text = json.dumps(payload, ensure_ascii=False, default=str)
+    structured = json.loads(text)
+    if not isinstance(structured, dict):
+        structured = {'result': structured}
+    return {'content': [{'type': 'text', 'text': text}], 'structuredContent': structured, 'isError': False}
 
 
 def _tools_list():
@@ -85,14 +85,16 @@ def _tools_call(msg_id, params, ctx):
     problem = _validate(spec.input_schema, arguments)
     if problem:
         return _error(msg_id, -32602, problem)
+    if spec.action and ctx.token is not None and not ctx.token.allow_actions:
+        return _result(msg_id, _tool_result(READ_ONLY_TEXT, is_error=True))
     try:
-        payload = spec.func(ctx, **arguments)
+        result = _tool_result(spec.func(ctx, **arguments))
     except ToolError as exc:
-        return _result(msg_id, _tool_result(str(exc), is_error=True))
-    except Exception:
+        return _result(msg_id, _tool_result(str(exc) or INTERNAL_ERROR_TEXT, is_error=True))
+    except Exception:  # в т.ч. TypeError/ValueError сериализации результата
         logger.exception("MCP tool %s failed", spec.name)
         return _result(msg_id, _tool_result(INTERNAL_ERROR_TEXT, is_error=True))
-    return _result(msg_id, _tool_result(payload))
+    return _result(msg_id, result)
 
 
 def handle_message(message, ctx):

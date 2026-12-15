@@ -113,6 +113,7 @@ class ViewTests(TestCase):
 
     def test_batch_rejected(self):
         r = self.post([{'jsonrpc': '2.0', 'id': 1, 'method': 'ping'}])
+        self.assertEqual(r.status_code, 400)
         self.assertEqual(r.json()['error']['code'], -32600)
 
     def test_notification_202(self):
@@ -128,6 +129,45 @@ class ViewTests(TestCase):
         self.assertNotIn('77066440625', json.dumps(log.arguments))
         self.token.refresh_from_db()
         self.assertIsNotNone(self.token.last_used_at)
+
+    def test_unknown_tool_logged_and_counted(self):
+        r = self.post(self.call_msg('nope'))
+        self.assertEqual(r.json()['error']['code'], -32602)
+        log = McpCallLog.objects.get(tool='nope')
+        self.assertFalse(log.ok)
+
+    def test_unserializable_result_logged_not_ok(self):
+        @tool('t_badkey', 'bad', {'type': 'object', 'properties': {}})
+        def t_badkey(ctx):
+            return {(1, 2): 'x'}
+
+        with self.assertLogs('ops.mcp', level='ERROR'):
+            r = self.post(self.call_msg('t_badkey'))
+        self.assertEqual(r.status_code, 200)
+        self.assertIs(r.json()['result']['isError'], True)
+        self.assertFalse(McpCallLog.objects.get(tool='t_badkey').ok)
+
+    def test_non_utf8_body(self):
+        r = self.client.post(URL, data=b'\xff\xfe', content_type='application/json',
+                             HTTP_AUTHORIZATION=f'Bearer {self.raw}')
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.json()['error']['code'], -32700)
+
+    def test_deeply_nested_json(self):
+        r = self.post('[' * 100000)
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.json()['error']['code'], -32700)
+
+    def test_too_big_body_413(self):
+        with self.settings(DATA_UPLOAD_MAX_MEMORY_SIZE=10):
+            r = self.post(self.call_msg('t_read'))
+        self.assertEqual(r.status_code, 413)
+        self.assertEqual(r.json()['error']['code'], -32600)
+
+    def test_route_without_slash(self):
+        r = self.client.post('/mcp', data=json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'ping'}),
+                             content_type='application/json', HTTP_AUTHORIZATION=f'Bearer {self.raw}')
+        self.assertEqual(r.status_code, 200)
 
     def test_non_call_not_logged(self):
         self.post({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'})
