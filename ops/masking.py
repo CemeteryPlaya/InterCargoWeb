@@ -4,12 +4,22 @@ import re
 _SECRET_NAME = re.compile(r'KEY|SECRET|TOKEN|PASSWORD|PASS', re.I)
 _AUTH = re.compile(r'(Authorization[ \t]{0,20}:[ \t]{0,20})[^\r\n]*', re.I)
 _BEARER = re.compile(r'(Bearer[ \t]{1,20})[A-Za-z0-9._~+/=-]+', re.I)
-_QUOTED_KV = re.compile(
-    r'''((?<![\w-])["']?[\w-]{0,40}?(?:authorization|password)["']?\s{0,20}[:=]\s{0,20})'''
-    r'''(["'])(.{0,500}?)\2''', re.I)
+_KV_PREFIX = (
+    r'''(?<![\w-])["']?[\w-]{0,40}?(?:authorization|password)["']?\s{0,20}[:=]\s{0,20}''')
+_QUOTED_KV = re.compile(r'(' + _KV_PREFIX + r')(["\'])(.{0,500}?)\2', re.I)
+# Значение без закрывающей кавычки в пределах 500 символов — закрываем остаток строки.
+_UNCLOSED_KV = re.compile(r'(' + _KV_PREFIX + r')(["\'])(?!.{0,500}?\2)[^\r\n]*', re.I)
+_PARAM = re.compile(
+    r'(?<![\w.-])([\w.-]{0,40}?(?:token|key|secret|session|password|sig|signature|code)[\w.-]{0,20})'
+    r'=[^&\s\'"]+', re.I)
+_EMAIL = re.compile(
+    r'(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,255}\.[A-Za-z]{2,24}')
+_PHONE = re.compile(
+    r'(?<![\w+])(?:\+7|8|7)(?:[ \t\-()]{0,3}\d){10}(?!\d)')
+_IPV4 = re.compile(r'(?<![\d.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![\d]|\.\d)')
 _PASSWORD = re.compile(r'(password\s{0,20}=\s{0,20})[^\s&;,\'"]+', re.I)
 _SENSITIVE_WORDS = frozenset({'phone', 'email', 'ip', 'password', 'token', 'secret'})
-_CAMEL = re.compile(r'(?<=[a-z0-9])(?=[A-Z])')
+_CAMEL = re.compile(r'(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])')
 
 
 def _key_segments(key):
@@ -73,9 +83,21 @@ def scrub_secrets(text, environ=None):
     for val in secrets_:
         text = text.replace(val, '***')
     text = _QUOTED_KV.sub(lambda m: f"{m.group(1)}{m.group(2)}***{m.group(2)}", text)
+    text = _UNCLOSED_KV.sub(lambda m: f"{m.group(1)}{m.group(2)}***", text)
     text = _AUTH.sub(r'\1***', text)
     text = _BEARER.sub(r'\1***', text)
-    return _PASSWORD.sub(r'\1***', text)
+    text = _PASSWORD.sub(r'\1***', text)
+    text = _PARAM.sub(r'\1=***', text)
+    text = _EMAIL.sub(lambda m: mask_email(m.group(0)), text)
+    text = _PHONE.sub(lambda m: mask_phone(m.group(0)), text)
+    return _IPV4.sub(_mask_ipv4_match, text)
+
+
+def _mask_ipv4_match(m):
+    octets = [int(g) for g in m.groups()]
+    if max(octets) > 255 or m.group(0) in ('127.0.0.1', '0.0.0.0'):
+        return m.group(0)
+    return mask_ip(m.group(0))
 
 
 def _mask_by_key(key, value):

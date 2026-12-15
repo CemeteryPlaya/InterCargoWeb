@@ -106,3 +106,52 @@ class FixRound2Tests(SimpleTestCase):
         self.assertEqual(out['apiToken'], '***')
         keep = {'receipt_number': 'a', 'description': 'b', 'shipment': 'c', 'zip': 'd'}
         self.assertEqual(mask_arguments(keep), keep)
+
+
+class FixRound3Tests(SimpleTestCase):
+    def test_phones_in_text(self):
+        for raw in ('+7 706 644 06 25', '87066440625', '+7(706)644-06-25', '7 706 644 06 25'):
+            self.assertEqual(scrub_secrets(f'call {raw} now', {}), 'call +7 706 *** ** 25 now', raw)
+
+    def test_phone_negatives(self):
+        for text in ('id 123456789012', 'n 12345678', '2026-12-15 11:40:00', 'sum 870664406259',
+                     'x 2026-12-18 11:40:00'):
+            self.assertEqual(scrub_secrets(text, {}), text, text)
+
+    def test_email_in_text(self):
+        self.assertEqual(scrub_secrets('user sunrise@gmail.com failed', {}), 'user s***@gmail.com failed')
+        self.assertEqual(scrub_secrets('a @ b', {}), 'a @ b')
+
+    def test_ipv4_in_text(self):
+        self.assertEqual(scrub_secrets('from 185.12.34.56 ok', {}), 'from 185.12.*.* ok')
+        self.assertEqual(scrub_secrets('185.12.34.56:8080', {}), '185.12.*.*:8080')
+        self.assertEqual(scrub_secrets('127.0.0.1 and 0.0.0.0', {}), '127.0.0.1 and 0.0.0.0')
+        self.assertEqual(scrub_secrets('v 999.1.1.1', {}), 'v 999.1.1.1')
+
+    def test_params(self):
+        out = scrub_secrets('GET /p?id=5&access_token=abc123&sessionid=zz9&sig=Q1 HTTP', {})
+        for leak in ('abc123', 'zz9', 'Q1'):
+            self.assertNotIn(leak, out)
+        self.assertIn('id=5', out)
+        self.assertIn('access_token=***', out)
+        self.assertNotIn('xyz', scrub_secrets("form code=xyz'", {}))
+        self.assertEqual(scrub_secrets('page=2&sort=asc', {}), 'page=2&sort=asc')
+
+    def test_unclosed_quote_fail_closed(self):
+        out = scrub_secrets('{"password": "' + 'a' * 600 + ' tail\nnext line', {})
+        self.assertNotIn('aaaa', out)
+        self.assertNotIn('tail', out)
+        self.assertIn('next line', out)
+        self.assertEqual(scrub_secrets('{"password": "x"} ok', {}), '{"password": "***"} ok')
+
+    def test_acronym_key(self):
+        self.assertEqual(mask_arguments({'IPAddress': '185.12.34.56'})['IPAddress'], '185.12.*.*')
+        self.assertEqual(mask_arguments({'userIPAddress': '185.12.34.56'})['userIPAddress'], '185.12.*.*')
+
+    def test_timing(self):
+        import time
+        for text in ('1 ' * 100_000, '7' * 200_000, ('87 ' * 70_000), 'a.' * 100_000,
+                     ('a@' * 50_000), '1.' * 100_000, 'key=' * 50_000):
+            t = time.perf_counter()
+            scrub_secrets(text, {})
+            self.assertLess(time.perf_counter() - t, 0.5, text[:8])
