@@ -91,7 +91,7 @@ def _error_item(e):
         'level': e.level, 'exc_type': e.exc_type, 'location': e.location, 'count': e.count,
         'first_seen': _iso(e.first_seen), 'last_seen': _iso(e.last_seen),
         'resolved_at': _iso(e.resolved_at), 'last_alert_at': _iso(e.last_alert_at),
-        'untrusted': {'message': e.message, 'path': e.path},
+        'untrusted': {'message': scrub_secrets(e.message), 'path': scrub_secrets(e.path)},
     }
 
 
@@ -126,7 +126,7 @@ def get_error(ctx, id):
         raise ToolError("Ошибка не найдена")
     item = _error_item(e)
     item['count_at_last_alert'] = e.count_at_last_alert
-    item['untrusted']['traceback'] = e.traceback
+    item['untrusted']['traceback'] = scrub_secrets(e.traceback)
     return item
 
 

@@ -153,7 +153,7 @@ class ViewTests(TestCase):
         def t_badkey(ctx):
             return {(1, 2): 'x'}
 
-        with self.assertLogs('ops.mcp', level='ERROR'):
+        with self.assertLogs('mcp.tools', level='ERROR'):
             r = self.post(self.call_msg('t_badkey'))
         self.assertEqual(r.status_code, 200)
         self.assertIs(r.json()['result']['isError'], True)

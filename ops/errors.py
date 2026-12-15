@@ -128,6 +128,9 @@ def _normalize(message):
     return _DIGITS.sub('#', message)
 
 
+_DJANGO_Q_FAILED = re.compile(r"^Failed '([^']{1,200})'")
+
+
 def fingerprint(payload):
     if payload.get('exc_type'):
         key = f"{payload['logger']}|{payload['exc_type']}|{payload.get('location', '')}"
@@ -135,6 +138,10 @@ def fingerprint(payload):
         template = payload.get('template', payload.get('message', ''))
         loc = payload.get('location', '') if 'template' in payload else ''
         key = f"{payload['logger']}|{loc}|{_normalize(template)}"
+        if payload['logger'] == 'django-q':
+            m = _DJANGO_Q_FAILED.match(str(payload.get('message', '')))
+            if m:
+                key += f"|{m.group(1)}"
     return hashlib.sha1(key.encode('utf-8', 'replace')).hexdigest()
 
 
@@ -157,7 +164,8 @@ def record(payload, now=None):
 
     ErrorEvent.objects.filter(pk=event.pk).update(
         count=F('count') + 1, last_seen=now,
-        traceback=fields['traceback'], message=fields['message'])
+        traceback=fields['traceback'], message=fields['message'],
+        path=fields['path'], process=fields['process'])
     event.refresh_from_db()
     repeats = event.count - event.count_at_last_alert
     alerted = ErrorEvent.objects.filter(pk=event.pk).filter(

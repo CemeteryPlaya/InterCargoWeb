@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-15 17:15+0500\n"
+"POT-Creation-Date: 2026-12-15 17:31+0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -9607,37 +9607,36 @@ msgstr "Новость снята с публикации."
 msgid "Новость удалена."
 msgstr "Новость удалена."
 
-#: .\ops\admin.py:57
-#, python-format
-msgid "Скопируйте ключ сейчас — больше он не будет показан: %(key)s"
+#: .\ops\admin.py:67
+msgid "Ключ MCP создан"
 msgstr ""
 
-#: .\ops\admin.py:59
+#: .\ops\admin.py:75
 msgid "Отозвать выбранные ключи"
 msgstr ""
 
-#: .\ops\admin.py:62
+#: .\ops\admin.py:78
 #, python-format
 msgid "Отозвано ключей: %(n)d"
 msgstr ""
 
-#: .\ops\admin.py:80
+#: .\ops\admin.py:96
 msgid "Состояние"
 msgstr ""
 
-#: .\ops\admin.py:84
+#: .\ops\admin.py:100
 msgid "Открытые"
 msgstr ""
 
-#: .\ops\admin.py:84
+#: .\ops\admin.py:100
 msgid "Решённые"
 msgstr ""
 
-#: .\ops\admin.py:109
+#: .\ops\admin.py:125
 msgid "Пометить решёнными"
 msgstr ""
 
-#: .\ops\admin.py:112
+#: .\ops\admin.py:128
 #, python-format
 msgid "Помечено решёнными: %(n)d"
 msgstr ""
@@ -9799,6 +9798,19 @@ msgstr ""
 
 #: .\ops\models.py:105
 msgid "Последняя тревога"
+msgstr ""
+
+#: .\ops\templates\admin\ops\mcptoken\key_issued.html:8
+msgid "Скопируйте ключ сейчас — больше он не будет показан."
+msgstr ""
+
+#: .\ops\templates\admin\ops\mcptoken\key_issued.html:9
+#, python-format
+msgid "Ключ «%(name)s» создан."
+msgstr ""
+
+#: .\ops\templates\admin\ops\mcptoken\key_issued.html:11
+msgid "Вернуться к списку ключей"
 msgstr ""
 
 #: .\payments\admin.py:11 .\payments\admin.py:40

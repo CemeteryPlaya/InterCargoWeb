@@ -47,8 +47,8 @@ class FingerprintTests(SimpleTestCase):
         a = errors.fingerprint(base(exc_type='', message='чек 123 не найден'))
         b = errors.fingerprint(base(exc_type='', message='чек 456 не найден'))
         self.assertEqual(a, b)
-        q1 = base(logger='django-q', exc_type='', message="Failed 'alpha-bravo-charlie' (abc123) - boom")
-        q2 = base(logger='django-q', exc_type='', message="Failed 'delta-echo-fox' (def456) - boom")
+        q1 = base(logger='django-q', exc_type='', message="Failed 'app.tasks.job' (alpha-bravo-charlie) - boom")
+        q2 = base(logger='django-q', exc_type='', message="Failed 'app.tasks.job' (delta-echo-fox) - boom")
         self.assertEqual(errors.fingerprint(q1), errors.fingerprint(q2))
 
     def test_location_relative_to_base_dir(self):

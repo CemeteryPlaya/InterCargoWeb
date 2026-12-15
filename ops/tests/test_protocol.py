@@ -92,7 +92,7 @@ class ProtocolTests(SimpleTestCase):
         self.assertIn('нет такого чека', r['content'][0]['text'])
 
     def test_tools_call_unexpected_exception(self):
-        with self.assertLogs('ops.mcp', level='ERROR'):
+        with self.assertLogs('mcp.tools', level='ERROR'):
             r = self.call('t_boom')['result']
         self.assertIs(r['isError'], True)
         self.assertIn('Внутренняя ошибка инструмента', r['content'][0]['text'])
@@ -100,7 +100,7 @@ class ProtocolTests(SimpleTestCase):
         self.assertNotIn('Traceback', r['content'][0]['text'])
 
     def test_unserializable_result_is_tool_error(self):
-        with self.assertLogs('ops.mcp', level='ERROR'):
+        with self.assertLogs('mcp.tools', level='ERROR'):
             r = self.call('t_badkey')['result']
         self.assertIs(r['isError'], True)
         self.assertIn('Внутренняя ошибка инструмента', r['content'][0]['text'])

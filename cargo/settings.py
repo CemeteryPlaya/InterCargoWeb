@@ -314,7 +314,7 @@ LOGGING = {
 }
 
 # Перехват ошибок всех процессов в ops.ErrorEvent и тревоги в Telegram
-OPS_ERROR_EVENTS_ENABLED = True
+OPS_ERROR_EVENTS_ENABLED = os.getenv('OPS_ERROR_EVENTS_ENABLED', 'false' if DEBUG else 'true').lower() == 'true'
 OPS_ERROR_EVENTS_SYNC = False
 OPS_ALERT_CHAT_IDS = os.getenv('OPS_ALERT_CHAT_IDS', '')
 

@@ -1,5 +1,8 @@
-from django.contrib import admin, messages
+from django.contrib import admin
+from django.template.response import TemplateResponse
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.cache import add_never_cache_headers
 from django.utils.translation import gettext_lazy as _
 
 from .access import can_use_mcp
@@ -52,9 +55,22 @@ class McpTokenAdmin(McpOnlyAdmin):
             super().save_model(request, obj, form, change)
             return
         _token, raw = McpToken.issue(request.user, obj.name, obj.allow_actions, instance=obj)
-        messages.warning(
-            request,
-            _("Скопируйте ключ сейчас — больше он не будет показан: %(key)s") % {'key': raw})
+        # Ключ не должен ехать в cookie сообщений: показываем его в самом ответе add.
+        request._issued_mcp_key = raw
+
+    def response_add(self, request, obj, post_url_continue=None):
+        raw = getattr(request, '_issued_mcp_key', None)
+        if raw is None:
+            return super().response_add(request, obj, post_url_continue)
+        context = dict(
+            self.admin_site.each_context(request),
+            title=_("Ключ MCP создан"), token=obj, raw_key=raw, opts=self.model._meta,
+            changelist_url=reverse('admin:ops_mcptoken_changelist', current_app=self.admin_site.name))
+        response = TemplateResponse(request, 'admin/ops/mcptoken/key_issued.html', context)
+        add_never_cache_headers(response)
+        response['Cache-Control'] = 'no-store'
+        response.render()
+        return response
 
     @admin.action(description=_("Отозвать выбранные ключи"))
     def revoke_tokens(self, request, queryset):

@@ -311,6 +311,13 @@ def build_parser():
     return parser
 
 
+def _setup_streams():
+    """UTF-8 на выводе: консоли Windows (cp1251) иначе искажают русский текст."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, 'reconfigure'):
+            stream.reconfigure(encoding='utf-8', errors='replace')
+
+
 def main(argv=None):
     args = build_parser().parse_args(argv)
     try:
@@ -320,7 +327,5 @@ def main(argv=None):
 
 
 if __name__ == '__main__':
-    for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, 'reconfigure'):
-            stream.reconfigure(errors='replace')
+    _setup_streams()
     sys.exit(main())

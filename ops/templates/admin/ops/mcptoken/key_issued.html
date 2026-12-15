@@ -1,0 +1,13 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block breadcrumbs %}{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <p class="errornote">{% trans "Скопируйте ключ сейчас — больше он не будет показан." %}</p>
+  <p>{% blocktrans with name=token.name %}Ключ «{{ name }}» создан.{% endblocktrans %}</p>
+  <p><code style="font-size:1.1em;user-select:all;">{{ raw_key }}</code></p>
+  <p><a href="{{ changelist_url }}">{% trans "Вернуться к списку ключей" %}</a></p>
+</div>
+{% endblock %}

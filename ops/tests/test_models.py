@@ -95,13 +95,12 @@ class AdminTests(TestCase):
 
     def test_admin_add_shows_key_once(self):
         user = self._login('ma', UserProfile.ROLE_MAIN_ADMIN)
-        resp = self.client.post(
-            reverse('admin:ops_mcptoken_add'), {'name': 'laptop'}, follow=True)
+        resp = self.client.post(reverse('admin:ops_mcptoken_add'), {'name': 'laptop'})
         self.assertEqual(resp.status_code, 200)
         token = McpToken.objects.get()
         self.assertEqual(token.user, user)
-        texts = [str(m) for m in resp.context['messages']]
-        raw = next(t for t in texts if 'Скопируйте' in t).rsplit(': ', 1)[1].strip()
+        raw = resp.context['raw_key']
+        self.assertContains(resp, raw)
         self.assertEqual(McpToken.authenticate(raw), token)
         again = self.client.get(reverse('admin:ops_mcptoken_changelist'))
         self.assertNotContains(again, raw)

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-15 17:15+0500\n"
+"POT-Creation-Date: 2026-12-15 17:31+0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -9722,37 +9722,36 @@ msgstr "News post unpublished."
 msgid "Новость удалена."
 msgstr "News post deleted."
 
-#: .\ops\admin.py:57
-#, python-format
-msgid "Скопируйте ключ сейчас — больше он не будет показан: %(key)s"
-msgstr "Copy the key now — it will not be shown again: %(key)s"
+#: .\ops\admin.py:67
+msgid "Ключ MCP создан"
+msgstr "MCP key created"
 
-#: .\ops\admin.py:59
+#: .\ops\admin.py:75
 msgid "Отозвать выбранные ключи"
 msgstr "Revoke selected keys"
 
-#: .\ops\admin.py:62
+#: .\ops\admin.py:78
 #, python-format
 msgid "Отозвано ключей: %(n)d"
 msgstr "Keys revoked: %(n)d"
 
-#: .\ops\admin.py:80
+#: .\ops\admin.py:96
 msgid "Состояние"
 msgstr "Status"
 
-#: .\ops\admin.py:84
+#: .\ops\admin.py:100
 msgid "Открытые"
 msgstr "Open"
 
-#: .\ops\admin.py:84
+#: .\ops\admin.py:100
 msgid "Решённые"
 msgstr "Resolved"
 
-#: .\ops\admin.py:109
+#: .\ops\admin.py:125
 msgid "Пометить решёнными"
 msgstr "Mark as resolved"
 
-#: .\ops\admin.py:112
+#: .\ops\admin.py:128
 #, python-format
 msgid "Помечено решёнными: %(n)d"
 msgstr "Marked as resolved: %(n)d"
@@ -9915,6 +9914,19 @@ msgstr "Resolved"
 #: .\ops\models.py:105
 msgid "Последняя тревога"
 msgstr "Last alert"
+
+#: .\ops\templates\admin\ops\mcptoken\key_issued.html:8
+msgid "Скопируйте ключ сейчас — больше он не будет показан."
+msgstr "Copy the key now — it will not be shown again."
+
+#: .\ops\templates\admin\ops\mcptoken\key_issued.html:9
+#, python-format
+msgid "Ключ «%(name)s» создан."
+msgstr "Key “%(name)s” has been created."
+
+#: .\ops\templates\admin\ops\mcptoken\key_issued.html:11
+msgid "Вернуться к списку ключей"
+msgstr "Back to the key list"
 
 #: .\payments\admin.py:11 .\payments\admin.py:40
 msgid "Согласие с офертой"

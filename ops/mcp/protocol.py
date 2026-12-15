@@ -6,6 +6,8 @@ from django.conf import settings
 from ops.mcp.registry import TOOLS, ToolContext, ToolError  # noqa: F401
 
 logger = logging.getLogger('ops.mcp')
+# Сбои инструментов должны попадать в ErrorEvent, а обработчик пропускает логгеры ops.*
+tool_logger = logging.getLogger('mcp.tools')
 
 SUPPORTED_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05']
 
@@ -74,7 +76,8 @@ def _tools_list():
 def _tools_call(msg_id, params, ctx):
     if not isinstance(params, dict):
         return _error(msg_id, -32602, "params должен быть объектом")
-    spec = TOOLS.get(params.get('name'))
+    name = params.get('name')
+    spec = TOOLS.get(name) if isinstance(name, str) else None
     if spec is None:
         return _error(msg_id, -32602, "Неизвестный инструмент")
     arguments = params.get('arguments', {})
@@ -92,7 +95,7 @@ def _tools_call(msg_id, params, ctx):
     except ToolError as exc:
         return _result(msg_id, _tool_result(str(exc) or INTERNAL_ERROR_TEXT, is_error=True))
     except Exception:  # в т.ч. TypeError/ValueError сериализации результата
-        logger.exception("MCP tool %s failed", spec.name)
+        tool_logger.exception("MCP tool %s failed", spec.name)
         return _result(msg_id, _tool_result(INTERNAL_ERROR_TEXT, is_error=True))
     return _result(msg_id, result)
 
