@@ -1,0 +1,58 @@
+# Факты прода из Этапа 0 CI/CD (снимок 2026-12-15, collect.sh + досбор от cargouser).
+# Формат: KEY=VALUE, без кавычек (как /etc/cargointer-deploy.conf; читается grep "^KEY=").
+# Значений секретов здесь нет и быть не должно. Вход Задачи 16 (SETUP.txt,
+# cargointer-deploy.conf.example).
+
+# --- обязательные ключи (план, Задача 15) ---
+BASE=/srv/cargointer
+APP_USER=cargouser
+OLD_DIR=/var/www/cargointer/cargo
+# HOST: реальный адрес VPS хранит владелец (секрет DEPLOY_HOST), в git его нет.
+HOST=<HOST>
+PYTHON_BIN=/usr/bin/python3.14
+PYTHON_VERSION=3.14
+PG_MAJOR=14
+PG_AUTH=password
+MEMORY_HIGH=300M
+SHARED_LINKS=.env logs bot.log
+DEPLOY_HEALTH_ADDR=
+GUNICORN_BIND=unix:/var/www/cargointer/cargointer.sock
+NGINX_LISTEN_LOOPBACK=yes
+SYSTEMD_VERSION=249
+MEMORY_DELEGATED=yes
+CANONICAL_SITE_URL_SET=no
+# pending: crontab root и www-data без sudo не прочитаны (собрать при переходе);
+# /etc/crontab, /etc/cron.d, crontab cargouser и таймеры — записей проекта 0.
+CRON_ENTRIES=pending
+
+# --- дополнительные факты для Задачи 16 ---
+OS=Ubuntu 22.04.5
+APP_UID=114
+# cargouser: группы cargouser,sudo,www-data; Linger=no — пользовательские юниты
+# (systemd-run --user) требуют loginctl enable-linger при переходе.
+APP_USER_LINGER=no
+STATIC_LINK=/var/www/cargointer/static
+MEDIA_ROOT_DIR=/var/www/cargointer/media
+# Юнит веба сейчас User=www-data Group=www-data; при переходе → User=cargouser Group=www-data.
+WEB_UNIT=cargointer
+WEB_UNIT_USER_OLD=www-data
+WEB_UNIT_GROUP=www-data
+QCLUSTER_UNIT=cargointer-qcluster
+BOT_UNIT=cargointer-bot
+# Дублирующий юнит gunicorn (User=cargouser, тот же сокет) — остановить и отключить при переходе.
+LEGACY_UNIT=gunicorn
+# Два .env: внешний (EnvironmentFile у cargointer и cargointer-qcluster) и внутренний
+# (OLD_DIR/.env, load_dotenv у всех). shared/.env при переходе = внутренний, но
+# DJANGO_DEBUG и DJANGO_ALLOWED_HOSTS — из внешнего; EnvironmentFile из юнитов убрать.
+OUTER_ENV=/var/www/cargointer/.env
+INNER_ENV=/var/www/cargointer/cargo/.env
+OLD_VENV=/var/www/cargointer/venv
+# PostgreSQL: кластер 14/main, порт 5432; DB_HOST задан (вход по паролю).
+PG_CLUSTER=14/main
+PG_PORT=5432
+NGINX_VERSION=1.18.0
+# Имена переменных .env прода (только имена). CANONICAL_SITE_URL нет → выкат берёт cargointer.kz;
+# DEPLOY_NOTIFY_CHAT_ID нет → добавить при переходе.
+ENV_NAMES=DJANGO_SECRET_KEY DJANGO_DEBUG DJANGO_ALLOWED_HOSTS DB_NAME DB_USER DB_PASSWORD DB_HOST DB_PORT VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY VAPID_ADMIN_EMAIL EMAIL_BACKEND EMAIL_HOST_USER EMAIL_HOST_PASSWORD TELEGRAM_BOT_TOKEN TELEGRAM_BOT_USERNAME SITE_URL COMPANY_LEGAL_ADDRESS COMPANY_ACTUAL_ADDRESS
+# Миграции прода: 54 файла, все применены (showmigrations: 82 [X], 0 [ ]); в git с Задачи 15.
+MIGRATIONS_APPLIED_ALL=yes

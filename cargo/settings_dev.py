@@ -62,3 +62,6 @@ SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 # Локально банк не достучится до postLink (localhost) — статус оплаты сверяется
 # при возврате клиента на сайт (payments.views.payment_return).
 SILENCED_SYSTEM_CHECKS = ['mainview.W003']
+
+# Локально Rosetta можно править (на проде — только чтение).
+ROSETTA_WRITE_ENABLED = True

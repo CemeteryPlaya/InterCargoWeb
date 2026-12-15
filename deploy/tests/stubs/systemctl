@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# Стаб systemctl (bash-стенд выката). calls.log: «systemctl <argv>».
+#
+#   --user is-active <unit>...   состояние из $STUB_DIR/units/<unit> (нет файла — inactive);
+#   is-active <unit>...          системные юниты (cargointer, cargointer-bot, cargointer-qcluster) —
+#                                из $STUB_DIR/sys/<unit> (нет файла — active).
+#                                Печатает состояние каждого юнита (кроме --quiet); выход 0, если
+#                                хоть один active, иначе 3 (как настоящий).
+#   show -p A [-p B|--property=A,B] [--value] <unit>
+#                                NRestarts (по умолчанию 0), ActiveEnterTimestampMonotonic (мкс; по
+#                                умолчанию 1000000), ActiveState, MainPID, прочее — из файлов
+#                                $STUB_DIR/sys/<unit>.<Свойство> (для --user — units/<unit>.<Свойство>).
+#   restart|stop|start|reload|kill|reset-failed системного юнита без sudo — отказ: выход 1,
+#                                в calls.log ещё строка «DENIED systemctl <argv>» (права даёт только
+#                                стаб sudo, ровно шесть команд).
+#   --version                    «systemd 255 (stub)»; прочее — выход 0.
+#   --user при пустом XDG_RUNTIME_DIR — «Failed to connect to bus», выход 1 (как настоящий).
+set -Eeuo pipefail
+: "${STUB_DIR:?стаб вызывается только внутри стенда}"
+# shellcheck source=/dev/null  # копия deploy/tests/lib.sh, её кладёт world_new
+. "$STUB_DIR/lib.sh"
+stub_signal_hook systemctl "$@"
+
+user=0 quiet=0 value=0
+props=() args=()
+orig="$*"
+while (($#)); do
+    case $1 in
+        --user) user=1 ;;
+        --system | --no-pager | --plain | --no-legend | --no-block | --now | --full | -l) ;;
+        --quiet | -q) quiet=1 ;;
+        --value) value=1 ;;
+        --property=*) IFS=, read -r -a more <<<"${1#*=}"; props+=("${more[@]}") ;;
+        --property | -p) IFS=, read -r -a more <<<"$2"; props+=("${more[@]}"); shift ;;
+        -p*) IFS=, read -r -a more <<<"${1#-p}"; props+=("${more[@]}") ;;
+        --version)
+            echo "systemd 255 (stub)"
+            exit 0
+            ;;
+        *) args+=("$1") ;;
+    esac
+    shift
+done
+if ((user)) && [[ -z ${XDG_RUNTIME_DIR-} ]]; then
+    echo "Failed to connect to bus: \$DBUS_SESSION_BUS_ADDRESS and \$XDG_RUNTIME_DIR not defined (consider using --machine=<user>@.host --user to connect to bus of other user)" >&2
+    exit 1
+fi
+((${#args[@]})) || exit 0
+cmd=${args[0]}
+units=("${args[@]:1}")
+
+unit_dir() {
+    if ((user)); then printf '%s\n' "$STUB_DIR/units"; else printf '%s\n' "$STUB_DIR/sys"; fi
+}
+
+state_of() {
+    local f
+    f="$(unit_dir)/${1%.service}"
+    if [[ -f $f ]]; then
+        cat "$f"
+    elif ((user)); then
+        echo inactive
+    else
+        echo active
+    fi
+}
+
+prop_of() {
+    local u=${1%.service} p=$2 f
+    f="$(unit_dir)/$u.$p"
+    if [[ -f $f ]]; then
+        cat "$f"
+        return 0
+    fi
+    case $p in
+        ActiveState) state_of "$u" ;;
+        NRestarts) echo 0 ;;
+        ActiveEnterTimestampMonotonic) if ((user)); then echo 0; else echo 1000000; fi ;;
+        MainPID)
+            if ((user)) && [[ -f $STUB_DIR/units/$u.pid ]]; then cat "$STUB_DIR/units/$u.pid"; else echo 0; fi
+            ;;
+        *) echo "" ;;
+    esac
+}
+
+case $cmd in
+    is-active | is-failed)
+        rc=3
+        for u in "${units[@]}"; do
+            s=$(state_of "$u")
+            ((quiet)) || printf '%s\n' "$s"
+            if [[ $cmd == is-active && $s == active ]] || [[ $cmd == is-failed && $s == failed ]]; then
+                rc=0
+            fi
+        done
+        if [[ $cmd == is-failed && $rc != 0 ]]; then rc=1; fi
+        exit "$rc"
+        ;;
+    show)
+        for u in "${units[@]}"; do
+            for p in "${props[@]}"; do
+                v=$(prop_of "$u" "$p")
+                if ((value)); then printf '%s\n' "$v"; else printf '%s=%s\n' "$p" "$v"; fi
+            done
+        done
+        exit 0
+        ;;
+    restart | stop | start | reload | kill | reset-failed | try-restart | reload-or-restart)
+        if ((user)); then
+            exit 0
+        fi
+        stub_log_line "DENIED systemctl $orig"
+        echo "Failed to $cmd ${units[*]}: Interactive authentication required." >&2
+        exit 1
+        ;;
+    *)
+        exit 0
+        ;;
+esac

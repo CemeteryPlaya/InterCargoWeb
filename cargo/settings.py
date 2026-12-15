@@ -12,9 +12,10 @@ https://docs.djangoproject.com/en/4.2/ref/settings/
 
 from pathlib import Path
 import os
-import django
 from dotenv import load_dotenv
 from django.utils.translation import gettext_lazy as _
+
+from cargo.env_config import database_config, static_root
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -84,6 +85,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'cargo.middleware.RosettaReadOnlyMiddleware',
     'myprofile.middleware.RoleAccessMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
@@ -128,28 +130,7 @@ WSGI_APPLICATION = 'cargo.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/4.2/ref/settings/#databases
 
-#DATABASES = {
-#    'default': {
-#        'ENGINE': 'django.db.backends.sqlite3',
-#        'NAME': BASE_DIR / 'db.sqlite3',
-#        'OPTIONS': {
-#            'timeout': 30,
-#       },
-#    }
-#}
-
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': os.getenv('DB_NAME'),
-        'USER': os.getenv('DB_USER'),
-        'PASSWORD': os.getenv('DB_PASSWORD'),
-        'HOST': os.getenv('DB_HOST'),
-        'PORT': os.getenv('DB_PORT'),
-        "CONN_MAX_AGE": 60,
-        "CONN_HEALTH_CHECKS": True,
-    }
-}
+DATABASES = database_config(os.environ, BASE_DIR)
 
 # Password validation
 # https://docs.djangoproject.com/en/4.2/ref/settings/#auth-password-validators
@@ -195,6 +176,8 @@ USE_TZ = True
 
 ROSETTA_SHOW_AT_ADMIN_PANEL = True
 ROSETTA_REQUIRES_AUTH = True
+# На проде правка переводов через веб запрещена (см. cargo.middleware.RosettaReadOnlyMiddleware)
+ROSETTA_WRITE_ENABLED = os.getenv('ROSETTA_WRITE_ENABLED', 'false').lower() == 'true'
 
 
 # Static files (CSS, JavaScript, Images)
@@ -202,7 +185,7 @@ ROSETTA_REQUIRES_AUTH = True
 
 STATIC_URL = 'static/'
 
-STATIC_ROOT = '/var/www/cargointer/static'
+STATIC_ROOT = static_root(os.environ)
 
 MEDIA_URL = '/media/'
 
@@ -449,6 +432,7 @@ EXECUTION_VALIDATOR_STRICT = os.getenv('EXECUTION_VALIDATOR_STRICT', 'true').low
 Q_CLUSTER = {
     'name': 'intercargo',
     'workers': 2,
+    'queue_limit': 2,       # = workers: маркеры остановки не встают за взятыми задачами
     'timeout': 1800,        # максимум 30 минут на задачу
     'retry': 2100,          # должен быть > timeout
     'max_attempts': 2,

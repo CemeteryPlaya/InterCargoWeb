@@ -1,0 +1,295 @@
+#!/usr/bin/env bash
+# Стаб python из venv релиза (его копирует в <venv>/bin/python стаб python3 -m venv).
+# calls.log: «venv-python DSM=<$DJANGO_SETTINGS_MODULE> cwd=<каталог> [PGOPTIONS=<значение>]
+# [PGPASSWORD=set] <argv>» (поля PGOPTIONS/PGPASSWORD — только если переменная задана; значение
+# пароля не пишется).
+#
+#   -m pip install …          STUB_PIP_FAIL=1 → выход 1; прочее -m pip — выход 0.
+#   manage.py check …         STUB_CHECK_FAIL=1 → выход 1 (SystemCheckError).
+#   manage.py collectstatic   создаёт $STATIC_ROOT/admin/css/base.css с umask 077 (каталоги 700,
+#                             файл 600 — выкат обязан нормализовать права); нет STATIC_ROOT → 1.
+#   manage.py migrate --plan  «Planned operations:» и строки app.name: файлы */migrations/0*.py
+#                             релиза (cwd) и строки $STUB_DIR/thirdparty, минус $STUB_DIR/applied;
+#                             пусто → «  No planned migration operations.». STUB_PLAN_FAIL=1 —
+#                             ошибка БД в stderr и выход 1 (план не получен).
+#   manage.py migrate [--noinput]  дописывает план в $STUB_DIR/applied. STUB_MIGRATE_FAIL=1 —
+#                             выход 1 до применения; STUB_MIGRATE_FAIL_AFTER=N — применить первые N
+#                             строк плана и выйти с 1.
+#   manage.py setup_background_schedules — выход 0.
+#   manage.py shell -c CODE   n-й вызов (счётчик $STUB_DIR/.count.shell): код — в
+#                             $STUB_DIR/shell.<n>.code, ответ — содержимое $STUB_DIR/shell.<n>, иначе
+#                             $STUB_DIR/shell.default, иначе пусто; выход 0.
+#   …/deploy/check_migrations.py ARGS  CLI как у настоящего (--base/--head/--repo со значением,
+#                             взаимоисключающие --server|--migrate-to-base|--list-local-apps|
+#                             --check-packages, -h, сокращения): ошибка разбора — usage и выход 2;
+#                             нет --base/--head в проверке — «ошибка: нужны --base и --head», 2;
+#                             нет коммита — 2; --migrate-to-base без --base — 2. Проверка (CI и
+#                             --server): выход 1, если файл */migrations/[0-9]*.py, добавленный в
+#                             base..head (git --repo, по умолчанию — родитель каталога deploy/
+#                             скрипта), содержит «# STUB-DESTRUCTIVE», а в
+#                             deploy/migration_approvals.txt коммита head нет строки
+#                             «<app>.<name> destructive-ok …»; иначе 0. --list-local-apps —
+#                             каталоги с migrations/__init__.py; --check-packages — 0.
+#   Прочее — выход 0.
+# Крючок: STUB_PY_KILL_ON='<ERE по подкоманде>' (подкоманда — argv после manage.py, «pip …» для
+#   -m pip, «check_migrations.py …» для скрипта), STUB_PY_KILL_NTH=<N> (по умолчанию 1),
+#   STUB_PY_SIGNAL=KILL|TERM|HUP (по умолчанию KILL): сигнал pid из state/inprogress, затем
+#   обычная работа.
+set -Eeuo pipefail
+: "${STUB_DIR:?стаб вызывается только внутри стенда}"
+# shellcheck source=/dev/null  # копия deploy/tests/lib.sh, её кладёт world_new
+. "$STUB_DIR/lib.sh"
+STUB_LOG_EXTRA="DSM=${DJANGO_SETTINGS_MODULE-} cwd=$PWD${PGOPTIONS:+ PGOPTIONS=$PGOPTIONS}${PGPASSWORD:+ PGPASSWORD=set}" \
+    stub_signal_hook venv-python "$@"
+
+script=${1-}
+case $script in
+    -m) sub=$(_stub_join "${@:2}") ;;
+    *manage.py) sub=$(_stub_join "${@:2}") ;;
+    *.py) sub=$(_stub_join "${script##*/}" "${@:2}") ;;
+    *) sub=$(_stub_join "$@") ;;
+esac
+kill_on=$(stub_knob STUB_PY_KILL_ON)
+if [[ -n $kill_on && $sub =~ $kill_on ]]; then
+    stub_fire_nth py-kill "$(stub_knob STUB_PY_SIGNAL KILL)" "$(stub_knob STUB_PY_KILL_NTH 1)" "venv-python $sub" || true
+fi
+
+# План миграций относительно cwd (корень релиза).
+plan_lines() {
+    local f app name l
+    touch "$STUB_DIR/applied"
+    {
+        if [[ -f $STUB_DIR/thirdparty ]]; then
+            grep -E '^[A-Za-z_][A-Za-z0-9_]*\.[0-9]' "$STUB_DIR/thirdparty" || true
+        fi
+        for f in */migrations/0*.py; do
+            [[ -f $f ]] || continue
+            app=${f%%/*}
+            name=${f##*/}
+            printf '%s.%s\n' "$app" "${name%.py}"
+        done
+    } | while IFS= read -r l; do
+        grep -qxF "$l" "$STUB_DIR/applied" || printf '%s\n' "$l"
+    done
+}
+
+manage() {
+    local cmd=${1-} a code n plan=() after i
+    shift || true
+    case $cmd in
+        check)
+            if [[ $(stub_knob STUB_CHECK_FAIL) == 1 ]]; then
+                echo 'SystemCheckError: System check identified some issues (stub).' >&2
+                exit 1
+            fi
+            echo 'System check identified no issues (0 silenced).'
+            ;;
+        collectstatic)
+            [[ -n ${STATIC_ROOT-} ]] || { echo 'ImproperlyConfigured: STATIC_ROOT не задан (stub)' >&2; exit 1; }
+            (
+                umask 077
+                mkdir -p "$STATIC_ROOT/admin/css"
+                rm -f "$STATIC_ROOT/admin/css/base.css"
+                printf 'body { margin: 0; }\n' >"$STATIC_ROOT/admin/css/base.css"
+            )
+            echo '1 static file copied.'
+            ;;
+        migrate)
+            if [[ " $* " == *" --plan "* ]]; then
+                if [[ $(stub_knob STUB_PLAN_FAIL) == 1 ]]; then
+                    echo 'django.db.utils.OperationalError: stub migrate --plan failure' >&2
+                    exit 1
+                fi
+                echo 'Planned operations:'
+                mapfile -t plan < <(plan_lines)
+                if ((${#plan[@]} == 0)); then
+                    echo '  No planned migration operations.'
+                else
+                    for a in "${plan[@]}"; do
+                        printf '%s\n    Stub operation\n' "$a"
+                    done
+                fi
+                exit 0
+            fi
+            if [[ $(stub_knob STUB_MIGRATE_FAIL) == 1 ]]; then
+                echo 'django.db.utils.OperationalError: stub migrate failure' >&2
+                exit 1
+            fi
+            mapfile -t plan < <(plan_lines)
+            after=$(stub_knob STUB_MIGRATE_FAIL_AFTER)
+            echo 'Running migrations:'
+            i=0
+            for a in "${plan[@]}"; do
+                if [[ -n $after ]] && ((i >= after)); then
+                    break
+                fi
+                printf '%s\n' "$a" >>"$STUB_DIR/applied"
+                printf '  Applying %s... OK\n' "$a"
+                i=$((i + 1))
+            done
+            if [[ -n $after ]]; then
+                echo "django.db.utils.OperationalError: stub failure after $i migration(s)" >&2
+                exit 1
+            fi
+            ((${#plan[@]})) || echo '  No migrations to apply.'
+            ;;
+        shell)
+            code=''
+            while (($#)); do
+                case $1 in
+                    -c | --command) code=$2; shift ;;
+                    --command=*) code=${1#*=} ;;
+                esac
+                shift
+            done
+            n=$(stub_counter shell)
+            printf '%s\n' "$code" >"$STUB_DIR/shell.$n.code"
+            if [[ -f $STUB_DIR/shell.$n ]]; then
+                cat "$STUB_DIR/shell.$n"
+            elif [[ -f $STUB_DIR/shell.default ]]; then
+                cat "$STUB_DIR/shell.default"
+            fi
+            ;;
+        *) ;;
+    esac
+    exit 0
+}
+
+# Ошибка разбора как у argparse: usage + «check_migrations.py: error: …», выход 2.
+cm_usage_error() {
+    {
+        echo 'usage: check_migrations.py [-h] [--base BASE] [--head HEAD]'
+        echo '                           [--server | --migrate-to-base | --list-local-apps | --check-packages]'
+        echo '                           [--repo REPO]'
+        echo "check_migrations.py: error: $1"
+    } >&2
+    exit 2
+}
+
+# Повторяет CLI deploy/check_migrations.py (build_parser/main): --base, --head, --repo со
+# значением (и в форме --x=значение), взаимоисключающие --server | --migrate-to-base |
+# --list-local-apps | --check-packages, -h/--help, сокращения длинных опций (allow_abbrev).
+check_migrations() {
+    local script=$1
+    shift
+    local mode='' base='' head='' repo='' opt val m f app name mig errors=0 content approvals
+    local unknown=() matches=()
+    local longs=(--base --head --repo --server --migrate-to-base --list-local-apps --check-packages --help)
+    while (($#)); do
+        opt=$1 val=''
+        local has_val=0
+        if [[ $opt == --*=* ]]; then
+            val=${opt#*=}
+            opt=${opt%%=*}
+            has_val=1
+        fi
+        if [[ $opt == --* ]]; then
+            matches=()
+            for m in "${longs[@]}"; do
+                if [[ $m == "$opt" ]]; then
+                    matches=("$m")
+                    break
+                fi
+                [[ $m == "$opt"* ]] && matches+=("$m")
+            done
+            if ((${#matches[@]} > 1)); then
+                printf -v val '%s, ' "${matches[@]}"
+                cm_usage_error "ambiguous option: $opt could match ${val%, }"
+            elif ((${#matches[@]} == 1)); then
+                opt=${matches[0]}
+            fi
+        fi
+        case $opt in
+            -h | --help)
+                echo 'usage: check_migrations.py [-h] [--base BASE] [--head HEAD] [--server | --migrate-to-base | --list-local-apps | --check-packages] [--repo REPO]'
+                exit 0
+                ;;
+            --base | --head | --repo)
+                if ((!has_val)); then
+                    if (($# < 2)) || [[ $2 == -* ]]; then
+                        cm_usage_error "argument $opt: expected one argument"
+                    fi
+                    val=$2
+                    shift
+                fi
+                case $opt in
+                    --base) base=$val ;;
+                    --head) head=$val ;;
+                    --repo) repo=$val ;;
+                esac
+                ;;
+            --server | --migrate-to-base | --list-local-apps | --check-packages)
+                ((has_val)) && cm_usage_error "argument $opt: ignored explicit argument '$val'"
+                if [[ -n $mode && $mode != "$opt" ]]; then
+                    cm_usage_error "argument $opt: not allowed with argument $mode"
+                fi
+                mode=$opt
+                ;;
+            *)
+                if ((has_val)); then unknown+=("$1"); else unknown+=("$opt"); fi
+                ;;
+        esac
+        shift
+    done
+    ((${#unknown[@]} == 0)) || cm_usage_error "unrecognized arguments: ${unknown[*]}"
+
+    if [[ -z $repo ]]; then
+        repo=$(cd "$(dirname "$script")/.." && pwd)
+    fi
+    case $mode in
+        --migrate-to-base)
+            [[ -n $base ]] || { echo 'ошибка: нужен --base' >&2; exit 2; }
+            echo "check_migrations: БД в состоянии базы ${base:0:12} (stub)"
+            exit 0
+            ;;
+        --list-local-apps)
+            for f in "$repo"/*/migrations/__init__.py; do
+                [[ -f $f ]] || continue
+                app=${f%/migrations/__init__.py}
+                printf '%s\n' "${app##*/}"
+            done
+            exit 0
+            ;;
+        --check-packages) exit 0 ;;
+    esac
+
+    # run_check (CI-режим и --server): разрушающие — по маркеру «# STUB-DESTRUCTIVE».
+    [[ -n $base && -n $head ]] || { echo 'ошибка: нужны --base и --head' >&2; exit 2; }
+    for m in "$base" "$head"; do
+        git -C "$repo" rev-parse -q --verify "$m^{commit}" >/dev/null ||
+            { echo "ошибка: коммит $m не найден в $repo" >&2; exit 2; }
+    done
+    approvals=$(git -C "$repo" show "$head:deploy/migration_approvals.txt" 2>/dev/null || true)
+    while IFS= read -r f; do
+        [[ -n $f ]] || continue
+        content=$(git -C "$repo" show "$head:$f")
+        [[ $content == *'# STUB-DESTRUCTIVE'* ]] || continue
+        app=${f%/migrations/*}
+        app=${app##*/}
+        name=${f##*/}
+        mig="$app.${name%.py}"
+        if grep -Eq "^${mig//./\\.}[[:space:]]+destructive-ok([[:space:]]|$)" <<<"$approvals"; then
+            continue
+        fi
+        echo "$f: разрушающая операция без отметки «$mig destructive-ok <причина>» в deploy/migration_approvals.txt (stub)" >&2
+        errors=$((errors + 1))
+    done < <(git -C "$repo" diff --diff-filter=A --name-only "$base" "$head" -- '*/migrations/[0-9]*.py')
+    ((errors == 0)) || exit 1
+    exit 0
+}
+
+case $script in
+    -m)
+        if [[ ${2-} == pip ]]; then
+            if [[ ${3-} == install && $(stub_knob STUB_PIP_FAIL) == 1 ]]; then
+                echo 'ERROR: Could not install packages (stub failure).' >&2
+                exit 1
+            fi
+            [[ ${3-} == install ]] && echo 'Successfully installed (stub).'
+        fi
+        exit 0
+        ;;
+    *manage.py) manage "${@:2}" ;;
+    *check_migrations.py) check_migrations "$script" "${@:2}" ;;
+    *) exit 0 ;;
+esac

@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# Стаб systemd-run (bash-стенд выката).
+#
+# calls.log: «systemd-run XDG_RUNTIME_DIR=<значение окружения вызова> <argv>».
+# Без --on-active: юнит (--unit=, иначе run-<случайное>) запускается в фоне через setsid с
+#   ЧИСТЫМ окружением: env -i PATH HOME CARGOINTER_DEPLOY_CONF STUB_DIR + все STUB_*
+#   (тестовые ключи; на проде их нет) + переменные -E/--setenv. stdin — /dev/null, вывод —
+#   $STUB_DIR/units/<unit>.log (как журнал systemd, не в вывод вызывающего).
+#   $STUB_DIR/units/<unit> = active → после выхода главного процесса (и его группы)
+#   deactivating → выполняются все -p ExecStopPost= (с SERVICE_RESULT/EXIT_CODE/EXIT_STATUS)
+#   → inactive (с --collect или при коде 0), иначе failed.
+#   Все -p — в $STUB_DIR/units/<unit>.props; pid главного процесса — units/<unit>.pid;
+#   группы процессов — $STUB_DIR/pids (их убивает уборка мира).
+# С --on-active: только запись (units/<unit>.timer); STUB_RUN_TIMERS=1 — выполнить сразу,
+#   на переднем плане, с тем же чистым окружением (код команды не возвращается).
+# --user при пустом XDG_RUNTIME_DIR — «Failed to connect to bus», выход 1 (как настоящий:
+#   обёртка обязана выставить XDG_RUNTIME_DIR=/run/user/$(id -u)); юнит --user получает
+#   XDG_RUNTIME_DIR=/run/user/<uid> (его задаёт пользовательский менеджер).
+# Ключи: STUB_RUN_TIMERS=1; STUB_SYSTEMD_RUN_FAIL=1 — сбой запуска (выход 1, ничего не запущено).
+set -Eeuo pipefail
+: "${STUB_DIR:?стаб вызывается только внутри стенда}"
+# shellcheck source=/dev/null  # копия deploy/tests/lib.sh, её кладёт world_new
+. "$STUB_DIR/lib.sh"
+
+UDIR="$STUB_DIR/units"
+
+# Режим надзора за юнитом (сам себя запускает через setsid; в calls.log не пишется).
+supervise() {
+    local unit=$1 main rc i result code status prop word
+    local cmd=() envv=() props=() post=()
+    mapfile -d '' -t cmd <"$UDIR/$unit.cmd"
+    mapfile -d '' -t envv <"$UDIR/$unit.env"
+    mapfile -t props <"$UDIR/$unit.props"
+
+    setsid env -i "${envv[@]}" "${cmd[@]}" </dev/null >>"$UDIR/$unit.log" 2>&1 &
+    main=$!
+    printf '%s\n' "$main" >>"$STUB_DIR/pids"
+    printf '%s\n' "$main" >"$UDIR/$unit.pid"
+    rc=0
+    wait "$main" || rc=$?
+
+    # Как KillMode=mixed после выхода главного процесса: остаток группы (стабы, которые
+    # только что убили исполнитель, доделывают работу) — дождаться до 5 с, затем SIGKILL.
+    for ((i = 0; i < 50; i++)); do
+        kill -0 -- "-$main" 2>/dev/null || break
+        sleep 0.1
+    done
+    kill -KILL -- "-$main" 2>/dev/null || true
+    printf 'deactivating\n' >"$UDIR/$unit"
+
+    if ((rc == 0)); then
+        result=success code=exited status=0
+    elif ((rc > 128)); then
+        result=signal code=killed status=$(kill -l $((rc - 128)) 2>/dev/null || echo $((rc - 128)))
+    else
+        result=exit-code code=exited status=$rc
+    fi
+    for prop in "${props[@]}"; do
+        [[ $prop == ExecStopPost=* ]] || continue
+        prop=${prop#ExecStopPost=}
+        while [[ $prop == [-@+!:]* ]]; do prop=${prop:1}; done
+        read -r -a post <<<"$prop"
+        ((${#post[@]})) || continue
+        env -i "${envv[@]}" "SERVICE_RESULT=$result" "EXIT_CODE=$code" "EXIT_STATUS=$status" \
+            "${post[@]}" </dev/null >>"$UDIR/$unit.log" 2>&1 || true
+    done
+
+    word=failed
+    if ((rc == 0)) || [[ -f $UDIR/$unit.collect ]]; then
+        word=inactive
+    fi
+    printf '%s\n' "$word" >"$UDIR/$unit"
+}
+
+if [[ ${1-} == __supervise ]]; then
+    supervise "$2"
+    exit 0
+fi
+
+STUB_LOG_EXTRA="XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR-}" stub_signal_hook systemd-run "$@"
+
+unit='' on_active='' collect=0 user=0
+props=() setenv=()
+while (($#)); do
+    case $1 in
+        --user) user=1 ;;
+        --system | --no-block | --quiet | -q | --same-dir | --wait | --pty | --pipe | \
+            --scope | -G | -d | --no-ask-password | --send-sighup) ;;
+        --collect) collect=1 ;;
+        --unit=*) unit=${1#*=} ;;
+        --unit | -u) unit=$2; shift ;;
+        --on-active=*) on_active=${1#*=} ;;
+        --on-active) on_active=$2; shift ;;
+        --property=*) props+=("${1#*=}") ;;
+        --property | -p) props+=("$2"); shift ;;
+        -p*) props+=("${1#-p}") ;;
+        --setenv=*) setenv+=("${1#*=}") ;;
+        --setenv | -E) setenv+=("$2"); shift ;;
+        -E*) setenv+=("${1#-E}") ;;
+        --description=* | --slice=* | --working-directory=* | --nice=* | --timer-property=* | \
+            --on-boot=* | --on-startup=* | --on-unit-active=* | --on-calendar=* | --uid=* | --gid=*) ;;
+        --description | --slice | --working-directory | --nice | --timer-property | --on-calendar) shift ;;
+        --) shift; break ;;
+        -*)
+            echo "systemd-run (стаб): неизвестная опция $1" >&2
+            exit 1
+            ;;
+        *) break ;;
+    esac
+    shift
+done
+(($#)) || { echo "systemd-run (стаб): нет команды" >&2; exit 1; }
+if ((user)) && [[ -z ${XDG_RUNTIME_DIR-} ]]; then
+    echo "Failed to connect to bus: \$DBUS_SESSION_BUS_ADDRESS and \$XDG_RUNTIME_DIR not defined (consider using --machine=<user>@.host --user to connect to bus of other user)" >&2
+    exit 1
+fi
+unit=${unit%.service}
+[[ -n $unit ]] || unit="run-u$RANDOM$RANDOM"
+
+# Чистое окружение юнита (у --user — ещё XDG_RUNTIME_DIR, его задаёт пользовательский менеджер).
+envv=("PATH=$PATH" "HOME=${HOME-}" "CARGOINTER_DEPLOY_CONF=${CARGOINTER_DEPLOY_CONF-}" "STUB_DIR=$STUB_DIR")
+((user)) && envv+=("XDG_RUNTIME_DIR=/run/user/$(id -u)")
+while IFS= read -r v; do
+    if [[ $v == STUB_* && $v != STUB_DIR ]]; then envv+=("$v=${!v}"); fi
+done < <(compgen -e)
+for v in "${setenv[@]}"; do
+    if [[ $v == *=* ]]; then envv+=("$v"); else envv+=("$v=${!v-}"); fi
+done
+
+if [[ -n $on_active ]]; then
+    printf 'on_active=%s\n' "$on_active" >"$UDIR/$unit.timer"
+    printf '%s\n' "$@" >>"$UDIR/$unit.timer"
+    echo "Running timer as unit: $unit.timer" >&2
+    if [[ $(stub_knob STUB_RUN_TIMERS) == 1 ]]; then
+        env -i "${envv[@]}" "$@" </dev/null >>"$UDIR/$unit.log" 2>&1 || true
+    fi
+    exit 0
+fi
+
+if [[ $(stub_knob STUB_SYSTEMD_RUN_FAIL) == 1 ]]; then
+    echo "Failed to start transient service unit: stub failure" >&2
+    exit 1
+fi
+if [[ -f $UDIR/$unit && $(<"$UDIR/$unit") == active ]]; then
+    echo "Failed to start transient service unit: Unit $unit.service already exists." >&2
+    exit 1
+fi
+
+printf '%s\0' "$@" >"$UDIR/$unit.cmd"
+printf '%s\0' "${envv[@]}" >"$UDIR/$unit.env"
+if ((${#props[@]})); then printf '%s\n' "${props[@]}"; fi >"$UDIR/$unit.props"
+rm -f "$UDIR/$unit.collect" "$UDIR/$unit.pid"
+((collect)) && : >"$UDIR/$unit.collect"
+printf 'active\n' >"$UDIR/$unit"
+
+setsid bash "$0" __supervise "$unit" </dev/null >/dev/null 2>&1 &
+printf '%s\n' "$!" >>"$STUB_DIR/pids"
+echo "Running as unit: $unit.service" >&2
+exit 0

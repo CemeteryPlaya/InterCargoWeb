@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Стаб df (bash-стенд выката). calls.log: «df <argv>».
+# `df -Pk PATH...` → заголовок POSIX и по строке на путь; свободно (Available, КБ):
+#   STUB_DF_KB (по умолчанию 10485760 = 10 ГБ), для путей под backups/ — STUB_DF_BACKUP_KB
+#   (по умолчанию = STUB_DF_KB).
+set -Eeuo pipefail
+: "${STUB_DIR:?стаб вызывается только внутри стенда}"
+# shellcheck source=/dev/null  # копия deploy/tests/lib.sh, её кладёт world_new
+. "$STUB_DIR/lib.sh"
+stub_signal_hook df "$@"
+
+paths=()
+for a in "$@"; do
+    case $a in
+        -*) ;;
+        *) paths+=("$a") ;;
+    esac
+done
+((${#paths[@]})) || paths=(/)
+
+kb=$(stub_knob STUB_DF_KB 10485760)
+backup_kb=$(stub_knob STUB_DF_BACKUP_KB "$kb")
+printf '%-14s %11s %10s %10s %8s %s\n' Filesystem 1024-blocks Used Available Capacity 'Mounted on'
+for p in "${paths[@]}"; do
+    avail=$kb
+    case $p in
+        */backups | */backups/ | */backups/*) avail=$backup_kb ;;
+    esac
+    total=$((avail + 10485760))
+    used=$((total - avail))
+    printf '%-14s %11s %10s %10s %7s%% %s\n' /dev/stub "$total" "$used" "$avail" $((used * 100 / total)) /
+done

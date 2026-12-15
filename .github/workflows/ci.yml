@@ -1,0 +1,438 @@
+# CI и выкат InterCargo (спека docs/superpowers/specs/2026-12-14-ci-cd-design.md,
+# «CI: .github/workflows/ci.yml» и «Выкат: задача deploy»).
+#
+# Репозиторий публичный. Правила безопасности этого файла:
+#   - только pull_request (никогда pull_request_target); permissions: contents: read;
+#   - actions пинуются по SHA коммита (в комментарии — тег);
+#   - вводы workflow_dispatch (inputs.*) — только в блоках env:, никогда ${{ }} внутри run:;
+#     первая задача validate проверяет их (deploy/ci_validate.sh) до любых секретов, дальше
+#     используются только её выходы, тоже через env:;
+#   - секреты выката есть только в окружении production (только ветка main) и только у deploy.
+# Имена задач validate/tests/migrations/lint/deploy-test/deploy фиксированы — на них ссылается
+# защита ветки.
+
+name: ci
+
+on:
+  pull_request:
+    branches: [main, pre-production]
+  push:
+    branches: [main, pre-production]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'SHA коммита main (40 символов 0-9a-f); пусто — голова main'
+        type: string
+        required: false
+        default: ''
+      mode:
+        description: 'Режим выката'
+        type: choice
+        required: true
+        default: auto
+        options:
+          - auto
+          - prepare
+          - finish
+          - abort
+          - rollback
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: '3.14'  # версия Python прода (Этап 0: /usr/bin/python3.14, 3.14.0)
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.inputs.outputs.sha }}
+      mode: ${{ steps.inputs.outputs.mode }}
+      base: ${{ steps.inputs.outputs.base }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Проверка вводов (sha, mode, база сравнения)
+        id: inputs
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_SHA: ${{ inputs.sha }}
+          INPUT_MODE: ${{ inputs.mode }}
+          HEAD_SHA: ${{ github.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: bash deploy/ci_validate.sh
+
+  tests:
+    needs: validate
+    if: ${{ needs.validate.outputs.mode != 'abort' && needs.validate.outputs.mode != 'rollback' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.validate.outputs.sha }}
+          fetch-depth: 0  # тесты check_migrations берут корневой коммит (в shallow — граница клона)
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Системные пакеты
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libpq-dev gettext
+      - name: Зависимости
+        run: python -m pip install -r requirements.txt -c constraints.txt
+      - name: Тесты Django
+        run: python manage.py test --settings=cargo.settings_test
+
+  migrations:
+    needs: validate
+    if: ${{ needs.validate.outputs.mode != 'abort' && needs.validate.outputs.mode != 'rollback' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:14  # мажор PostgreSQL прода (Этап 0: 14.25); так же в deploy-test
+        env:
+          POSTGRES_DB: cargo
+          POSTGRES_USER: cargo
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cargo -d cargo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DJANGO_SETTINGS_MODULE: cargo.settings
+      DJANGO_SECRET_KEY: ci-only
+      DJANGO_ALLOWED_HOSTS: localhost
+      DB_ENGINE: postgresql
+      DB_NAME: cargo
+      DB_USER: cargo
+      DB_PASSWORD: ci-only
+      DB_HOST: localhost
+      DB_PORT: '5432'
+      SHA: ${{ needs.validate.outputs.sha }}
+      BASE: ${{ needs.validate.outputs.base }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.validate.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Системные пакеты
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libpq-dev
+      - name: Зависимости
+        run: python -m pip install -r requirements.txt -c constraints.txt
+      - name: Бэкенд — PostgreSQL, миграции в git
+        run: |
+          python manage.py shell -c "from django.db import connection; assert connection.vendor == 'postgresql'"
+          python manage.py showmigrations myprofile >"$RUNNER_TEMP/showmigrations.txt"
+          if ! grep -q 0001_initial "$RUNNER_TEMP/showmigrations.txt"; then
+            echo "::error::в showmigrations нет myprofile 0001_initial — миграции не в git?"
+            exit 1
+          fi
+      - name: Миграции диапазона base..head
+        if: ${{ needs.validate.outputs.base != '' }}
+        run: |
+          python deploy/check_migrations.py --migrate-to-base --base "$BASE"
+          python deploy/check_migrations.py --base "$BASE" --head "$SHA"
+      - name: migrate до конца
+        run: python manage.py migrate --noinput
+      - name: makemigrations --check (локальные приложения)
+        run: |
+          apps=$(python deploy/check_migrations.py --list-local-apps)
+          if [ -z "$apps" ]; then
+            echo "::error::check_migrations.py --list-local-apps вернул пустой список"
+            exit 1
+          fi
+          mapfile -t app_list <<<"$apps"
+          python manage.py makemigrations --check --dry-run "${app_list[@]}"
+      - name: migrations/__init__.py у приложений с моделями
+        run: python deploy/check_migrations.py --check-packages
+
+  lint:
+    needs: validate
+    if: ${{ needs.validate.outputs.mode != 'abort' && needs.validate.outputs.mode != 'rollback' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      LC_ALL: C.UTF-8  # shellcheck 0.9 падает на кириллице в иной локали
+      SHA: ${{ needs.validate.outputs.sha }}
+      BASE: ${{ needs.validate.outputs.base }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.validate.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Системные пакеты
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libpq-dev gettext shellcheck
+      - name: Зависимости
+        run: python -m pip install -r requirements.txt -c constraints.txt -r requirements-dev.txt
+      - name: Режим 100755 у исполняемых файлов выката
+        run: |
+          git ls-files -s deploy/cargointer-deploy deploy/deploy.sh deploy/stage0/collect.sh deploy/tests/stubs/ >"$RUNNER_TEMP/modes.txt"
+          bad=0
+          for need in deploy/cargointer-deploy deploy/deploy.sh deploy/stage0/collect.sh; do
+            if ! grep -qE "[[:space:]]${need}\$" "$RUNNER_TEMP/modes.txt"; then
+              echo "::error::${need} не в git"
+              bad=1
+            fi
+          done
+          while read -r mode _object _stage path; do
+            if [ "$mode" != 100755 ]; then
+              echo "::error::${path}: режим ${mode}, нужен 100755 — добавьте git add --chmod=+x ${path}"
+              bad=1
+            fi
+          done <"$RUNNER_TEMP/modes.txt"
+          exit "$bad"
+      - name: ruff (изменённые .py)
+        if: ${{ needs.validate.outputs.base != '' }}
+        run: |
+          git -c core.quotepath=off diff -z --name-only --diff-filter=AM "$BASE" "$SHA" -- '*.py' >"$RUNNER_TEMP/changed.z"
+          mapfile -d '' -t files <"$RUNNER_TEMP/changed.z"
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "изменённых .py нет — ruff пропущен"
+            exit 0
+          fi
+          ruff check --force-exclude "${files[@]}"
+      - name: shellcheck
+        run: shellcheck deploy/*.sh deploy/lib/*.sh deploy/cargointer-deploy deploy/stage0/*.sh deploy/tests/*.sh deploy/tests/stubs/*
+      - name: Свежесть .mo (msgunfmt закоммиченного = msgunfmt свежескомпилированного)
+        run: |
+          work="$RUNNER_TEMP/mo"
+          mkdir -p "$work"
+          shopt -s nullglob
+          mos=(locale/*/LC_MESSAGES/*.mo)
+          pos=(locale/*/LC_MESSAGES/*.po)
+          if [ "${#mos[@]}" -eq 0 ]; then
+            echo "::error::в locale/ нет ни одного .mo"
+            exit 1
+          fi
+          for mo in "${mos[@]}"; do
+            msgunfmt "$mo" -o "$work/${mo//\//_}.committed"
+          done
+          # compilemessages пропускает .po, если mtime .mo >= mtime .po, а после checkout они
+          # почти всегда равны — без удаления «свежий» .mo был бы закоммиченным.
+          rm -f "${mos[@]}"
+          python manage.py compilemessages --settings=cargo.settings_test
+          bad=0
+          for po in "${pos[@]}"; do
+            mo="${po%.po}.mo"
+            if [ ! -f "$work/${mo//\//_}.committed" ]; then
+              echo "::error::${mo} не закоммичен — выполните compilemessages и добавьте его"
+              bad=1
+              continue
+            fi
+            if [ ! -f "$mo" ]; then
+              echo "::error::${mo} не создан compilemessages из ${po}"
+              bad=1
+              continue
+            fi
+            msgunfmt "$mo" -o "$work/${mo//\//_}.fresh"
+            if ! diff -u "$work/${mo//\//_}.committed" "$work/${mo//\//_}.fresh"; then
+              echo "::error::${mo} устарел относительно ${po} — выполните compilemessages и закоммитьте .mo"
+              bad=1
+            fi
+          done
+          exit "$bad"
+
+  deploy-test:
+    needs: validate
+    if: ${{ needs.validate.outputs.mode != 'abort' && needs.validate.outputs.mode != 'rollback' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:14  # мажор PostgreSQL прода (Этап 0: 14.25); так же в migrations
+        env:
+          POSTGRES_DB: cargo
+          POSTGRES_USER: cargo
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cargo -d cargo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      LC_ALL: C.UTF-8  # стенд пишет и сравнивает кириллицу
+      DJANGO_SETTINGS_MODULE: cargo.settings
+      DJANGO_SECRET_KEY: ci-only
+      DJANGO_ALLOWED_HOSTS: localhost
+      DB_ENGINE: postgresql
+      DB_NAME: cargo
+      DB_USER: cargo
+      DB_PASSWORD: ci-only
+      DB_HOST: localhost
+      DB_PORT: '5432'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.validate.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Системные пакеты
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libpq-dev
+      - name: Зависимости
+        run: python -m pip install -r requirements.txt -c constraints.txt
+      - name: Bash-стенд выката
+        run: bash deploy/tests/test_deploy.sh
+      - name: Тесты check_migrations.py (PostgreSQL)
+        run: python manage.py test deploy.tests
+
+  deploy:
+    needs: [validate, tests, migrations, lint, deploy-test]
+    if: ${{ !cancelled() && needs.validate.result == 'success' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.DEPLOY_ENABLED == 'true' && (needs.validate.outputs.mode == 'abort' || needs.validate.outputs.mode == 'rollback' || (needs.tests.result == 'success' && needs.migrations.result == 'success' && needs.lint.result == 'success' && needs.deploy-test.result == 'success')) }}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    env:
+      SHA: ${{ needs.validate.outputs.sha }}
+      MODE: ${{ needs.validate.outputs.mode }}
+    steps:
+      - name: Пуш всё ещё голова main?
+        id: head
+        if: ${{ github.event_name == 'push' }}
+        run: |
+          remote=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)
+          if [ -z "$remote" ]; then
+            echo "::error::git ls-remote не вернул refs/heads/main"
+            exit 1
+          fi
+          if [ "$remote" != "$SHA" ]; then
+            echo "::notice::есть более новый пуш — выкатит его job"
+            echo "Выкат $SHA пропущен: есть более новый пуш в main — выкатит его job." >>"$GITHUB_STEP_SUMMARY"
+            echo "skip=1" >>"$GITHUB_OUTPUT"
+          fi
+      - name: Ключ SSH
+        if: ${{ steps.head.outputs.skip != '1' }}
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_SSH_KEY" >"$HOME/.ssh/deploy_key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" >"$HOME/.ssh/deploy_known_hosts"
+          chmod 600 "$HOME/.ssh/deploy_key" "$HOME/.ssh/deploy_known_hosts"
+      - name: Выкат по SSH
+        if: ${{ steps.head.outputs.skip != '1' }}
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          # Сервер (forced command) печатает только строки статуса; всё остальное (диагностика
+          # самого ssh) в лог не выводится, кроме случая 255 — обрыва/отказа соединения.
+          re='^(step=[a-z-]+ (ok|fail|skip)|result=[0-9] [a-z-]+)$'
+          status="$RUNNER_TEMP/deploy.status"
+          other="$RUNNER_TEMP/deploy.other"
+          : >"$status"
+          : >"$other"
+          set +e
+          ssh -i "$HOME/.ssh/deploy_key" -p "$DEPLOY_PORT" \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/deploy_known_hosts" \
+            -o ServerAliveInterval=30 -o LogLevel=ERROR \
+            "$DEPLOY_USER@$DEPLOY_HOST" "$SHA $MODE" </dev/null 2>&1 |
+            while IFS= read -r line || [ -n "$line" ]; do
+              line=${line%$'\r'}
+              if [[ $line =~ $re ]]; then
+                printf '%s\n' "$line" | tee -a "$status"
+              else
+                printf '%s\n' "$line" >>"$other"
+              fi
+            done
+          rc=${PIPESTATUS[0]}
+          set -e
+
+          word=$(sed -n 's/^result=[0-9] //p' "$status" | tail -n 1)
+          case $word in
+            deployed) text='выкачено' ;;
+            noop) text='этот релиз уже выкачен — ничего не сделано' ;;
+            rolled-back-to-target) text='откат на указанный релиз выполнен' ;;
+            aborted) text='прерванный выкат отменён, прод возвращён в прежнее состояние' ;;
+            nothing-to-abort) text='отменять нечего — незавершённого выката нет' ;;
+            finished) text='подготовленный релиз завершён и выкачен' ;;
+            bad-args) text='неверные аргументы (sha/mode)' ;;
+            busy) text='занято: идёт другой выкат' ;;
+            refused) text='отказ: SHA не из main, не поддерживается или переход запрещён' ;;
+            not-implemented) text='режим ещё не реализован на сервере' ;;
+            github-unreachable) text='сервер не достучался до GitHub — не выкачено, прод не менялся' ;;
+            not-deployed) text='не выкачено, прод не менялся' ;;
+            rolled-back) text='выкат не удался — автооткат на прежний релиз выполнен' ;;
+            launch-failed) text='не удалось запустить исполнитель — не выкачено' ;;
+            critical) text='КРИТИЧНО: прод может быть в смешанном состоянии — подробности в Telegram' ;;
+            interrupted) text='выкат прерван — выполните Run workflow с mode=abort' ;;
+            executor-died) text='исполнитель выката погиб — подробности в Telegram' ;;
+            no-result) text='исполнитель не сообщил итог — подробности в Telegram' ;;
+            held) text='задержан: релиз требует ручных шагов (deploy/manual/) — Run workflow mode=prepare, затем mode=finish; инструкция в Telegram' ;;
+            prepared) text='подготовлен: выполните ручные шаги и Run workflow с mode=finish' ;;
+            '') text='строки result= нет' ;;
+            *) text='неизвестное слово результата' ;;
+          esac
+
+          case $rc in
+            0 | 5 | 6) verdict='зелёный'; ok=1 ;;
+            2 | 3 | 4) verdict='красный'; ok=0 ;;
+            255)
+              verdict='красный'; ok=0
+              text='связь с сервером потеряна или не установлена; если выкат успел начаться, итог (в том числе гибель исполнителя) придёт в Telegram от сервера'
+              ;;
+            *) verdict='красный'; ok=0; text="неожиданный код выхода ssh; ${text}" ;;
+          esac
+
+          if [ "$rc" = 255 ] && [ -s "$other" ]; then
+            echo "Диагностика ssh:"
+            cat "$other"
+          elif [ -s "$other" ]; then
+            echo "::warning::скрыто строк вывода, не являющихся строками статуса: $(wc -l <"$other")"
+          fi
+
+          {
+            echo "### Выкат: mode=${MODE}, sha=${SHA}"
+            echo
+            echo "**Итог: ${verdict}** — код ${rc}${word:+, result: \`${word}\`}: ${text}"
+            if [ -s "$status" ]; then
+              echo
+              echo '```'
+              cat "$status"
+              echo '```'
+            fi
+          } >>"$GITHUB_STEP_SUMMARY"
+
+          if [ "$ok" != 1 ]; then
+            echo "::error::выкат: код ${rc} — ${text}"
+            exit 1
+          fi
+      - name: Удалить ключ SSH
+        if: ${{ always() }}
+        run: rm -f "$HOME/.ssh/deploy_key" "$HOME/.ssh/deploy_known_hosts"

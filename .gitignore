@@ -1,6 +1,8 @@
 # Environment
 .env
 .venv/
+# релиз выката: .venv — ссылка на venvs/<hash> (без завершающего «/» — иначе ссылка не игнорируется)
+/.venv
 venv/
 
 # Python cache
@@ -17,10 +19,13 @@ db.sqlite3
 db.sqlite3-journal
 db_dev.sqlite3
 db_dev.sqlite3-journal
-migrations/
+# Миграции — в git (источник истины — набор с прода, Этап 0 CI/CD)
 
 # Static files (collected)
 staticfiles/
+# выкат: статика релиза (collectstatic в releases/<sha>/static/) и файл ревизии
+/static/
+/REVISION
 
 # IDE
 .vscode/
@@ -46,9 +51,10 @@ PLAN.md
 .env
 /tests/
 
-bot.log
+# общие файлы релиза (SHARED_LINKS: .env logs bot.log) — ссылки на shared/, без «/» в конце
+/bot.log
 test_delivery_perf.py
-logs/
+/logs
 
 # Служебные файлы инструментов (не коммитить)
 .codebase-memory/
