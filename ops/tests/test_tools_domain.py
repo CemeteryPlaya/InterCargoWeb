@@ -181,6 +181,12 @@ class FindClientTests(DomainBase):
             self.assertNotIn(RAW_PHONE, text_of(res))
             self.assertNotIn('sanzhar@gmail.com', text_of(res))
 
+    def test_formatted_stored_phone(self):
+        UserProfile.objects.filter(pk=self.profile.pk).update(phone='+7 (706) 644-06-25')
+        clients = call('find_client', query='0625')['structuredContent']['clients']
+        self.assertEqual([c['username'] for c in clients], ['Client1'])
+        self.assertEqual(clients[0]['phone'], '+7 706 *** ** 25')
+
     def test_short_query_and_limit(self):
         self.assertTrue(call('find_client', query='ab')['isError'])
         for i in range(12):

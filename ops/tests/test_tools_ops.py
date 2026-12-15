@@ -136,6 +136,22 @@ class ReadLogTests(TestCase):
                 found = call('read_log', lines=10, contains='line 123 ')['structuredContent']['untrusted']['lines']
                 self.assertEqual(len(found), 1)
 
+    def test_scrub_before_truncate_and_contains_after_scrub_and_level_min(self):
+        with tempfile.TemporaryDirectory() as tmp, override_settings(LOG_DIR=Path(tmp)), \
+                mock.patch.dict(os.environ, {'MY_API_KEY': 'supersecretvalue123'}):
+            long_line = 'ERROR ' + 'x' * 1990 + ' supersecretvalue123'
+            Path(tmp, 'django.log').write_text(
+                long_line + '\n[t] CRITICAL  boom \n[t] WARNING w supersecretvalue123 \n', encoding='utf-8')
+            text = json.dumps(call('read_log')['structuredContent'])
+            self.assertNotIn('supersecretvalue', text)
+            self.assertNotIn('supersecretva', text)
+            found = call('read_log', contains='supersecretvalue123')['structuredContent']['untrusted']['lines']
+            self.assertEqual(found, [])
+            lines = call('read_log', level='ERROR')['structuredContent']['untrusted']['lines']
+            self.assertTrue(any('CRITICAL' in x for x in lines))
+            self.assertFalse(any('WARNING' in x for x in lines))
+            self.assertTrue(call('read_log', level='LOUD')['isError'])
+
     def test_secret_scrubbed(self):
         with tempfile.TemporaryDirectory() as tmp, override_settings(LOG_DIR=Path(tmp)), \
                 mock.patch.dict(os.environ, {'MY_API_KEY': 'supersecretvalue123'}):

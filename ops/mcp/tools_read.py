@@ -2,6 +2,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from django.conf import settings
+from django.core import checks
 from django.core.checks import run_checks
 from django.db.models import F
 from django.utils import timezone
@@ -17,6 +18,7 @@ MAX_LOG_LINES = 500
 LOG_BLOCK = 64 * 1024
 LOG_SCAN_LIMIT = 16 * 1024 * 1024
 LOG_LINE_LIMIT = 2000
+LOG_LEVELS = ('DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL')
 
 
 def _iso(value):
@@ -40,7 +42,7 @@ def _health_checks():
         found = run_checks()
     except Exception as exc:
         return f"Не удалось выполнить проверки: {type(exc).__name__}"
-    return [{'id': c.id, 'msg': c.msg} for c in found if c.level >= 30]
+    return [{'id': c.id, 'msg': c.msg} for c in found if c.level >= checks.WARNING]
 
 
 def _qcluster():
@@ -164,20 +166,25 @@ def _tail_lines(path, want, accept):
       }})
 def read_log(ctx, lines=100, level=None, contains=None):
     want = max(1, min(lines, MAX_LOG_LINES))
-    level_token = f" {level.upper()} " if level else None
+    min_rank = None
+    if level:
+        if level.upper() not in LOG_LEVELS:
+            raise ToolError("level: DEBUG, INFO, WARNING, ERROR или CRITICAL")
+        min_rank = LOG_LEVELS.index(level.upper())
     needle = contains.lower() if contains else None
 
     def accept(line):
-        if level_token and level_token not in line:
+        if min_rank is not None and not any(f" {name} " in line for name in LOG_LEVELS[min_rank:]):
             return False
-        return not needle or needle in line.lower()
+        # фильтр по подстроке — после вырезания секретов, иначе он подтвердит наличие секрета
+        return not needle or needle in scrub_secrets(line).lower()
 
     path = Path(settings.LOG_DIR) / 'django.log'
     try:
         found = _tail_lines(path, want, accept)
     except OSError:
         found = []
-    return {'untrusted': {'lines': [scrub_secrets(line[:LOG_LINE_LIMIT]) for line in found]}}
+    return {'untrusted': {'lines': [scrub_secrets(line)[:LOG_LINE_LIMIT] for line in found]}}
 
 
 @tool('background_tasks',
@@ -362,7 +369,7 @@ def find_client(ctx, query):
     cond = Q(username__iexact=q)
     digits = re.sub(r'\D', '', q)
     if len(digits) >= 4 and not re.search(r'[A-Za-zА-Яа-я]', q):
-        cond |= Q(userprofile__phone__endswith=digits[-4:])
+        cond |= Q(userprofile__phone__regex=r'\D*'.join(digits[-4:]) + r'\D*$')
     users = (get_user_model().objects.filter(cond).select_related('userprofile__pickup')
              .order_by('username')[:MAX_CLIENTS])
     clients = []
