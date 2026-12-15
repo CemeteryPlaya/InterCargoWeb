@@ -1,0 +1,12 @@
+# /etc/sudoers.d/cargointer-deploy — права выката InterCargo (спека «Пользователь выката и права»).
+# Ставится при переходе (deploy/SETUP.txt, шаг 8): <APP_USER> подставляется sed, файл проверяется
+# `visudo -cf`, права 440 root:root. Ровно шесть правил, без шаблонов: ровно те команды, что
+# вызывает исполнитель (deploy/lib/switch.sh). Блокирующего `restart cargointer-qcluster` нет —
+# qcluster перезапускается только с --no-block (иначе откат ждал бы старый процесс до 40 мин);
+# отдельного start нет — restart остановленного юнита его запускает; is-active sudo не требует.
+<APP_USER> ALL=(root) NOPASSWD: /usr/bin/systemctl restart cargointer
+<APP_USER> ALL=(root) NOPASSWD: /usr/bin/systemctl restart cargointer-bot
+<APP_USER> ALL=(root) NOPASSWD: /usr/bin/systemctl restart --no-block cargointer-qcluster
+<APP_USER> ALL=(root) NOPASSWD: /usr/bin/systemctl stop cargointer-qcluster
+<APP_USER> ALL=(root) NOPASSWD: /usr/bin/systemctl stop cargointer
+<APP_USER> ALL=(root) NOPASSWD: /usr/bin/systemctl stop cargointer-bot

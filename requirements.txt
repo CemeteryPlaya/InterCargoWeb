@@ -7,7 +7,8 @@ pillow
 python-dotenv
 gunicorn
 qrcode
-aiogram~=3.4.1
+aiogram>=3.26,<4
 django-rosetta
 django-q2>=1.7,<2
 nh3
+openpyxl>=3.1

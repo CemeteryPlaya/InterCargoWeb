@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Стаб sudo (bash-стенд выката) — как /etc/sudoers.d/cargointer-deploy: ровно шесть команд
+#   -n /usr/bin/systemctl restart cargointer
+#   -n /usr/bin/systemctl restart cargointer-bot
+#   -n /usr/bin/systemctl restart --no-block cargointer-qcluster
+#   -n /usr/bin/systemctl stop cargointer|cargointer-bot|cargointer-qcluster
+# Остальное (в том числе блокирующий restart cargointer-qcluster) — выход 1 и строка
+# «DENIED sudo <argv>» в calls.log.
+#
+# Состояние системных юнитов — $STUB_DIR/sys/<unit> (его читает стаб systemctl):
+#   restart: при существующем <BASE>/state/maintenance юнит → failed (эмуляция ExecStartPre;
+#            выход 1, у --no-block — 0); иначе active и ActiveEnterTimestampMonotonic = сейчас
+#            (мкс, /proc/uptime). NRestarts не меняется (считает только автоперезапуски).
+#   stop:    юнит → inactive.
+# Каждая разрешённая команда — ещё строка «maintenance=yes|no <argv>» в $STUB_DIR/sudo.log.
+#
+# Ключи:
+#   STUB_SUDO_KILL_ON='<ERE по argv>', STUB_SUDO_KILL_NTH=<N> (по умолчанию 1) — на N-м совпадении
+#     SIGKILL pid из state/inprogress (строка «SIGNAL KILL pid=…» в calls.log), затем стаб
+#     доделывает команду;
+#   STUB_SUDO_CHMOD_STATIC=<режим> — при первом разрешённом restart: chmod <режим>
+#     STATIC_LINK/admin/css/base.css (один раз за тест).
+set -Eeuo pipefail
+: "${STUB_DIR:?стаб вызывается только внутри стенда}"
+# shellcheck source=/dev/null  # копия deploy/tests/lib.sh, её кладёт world_new
+. "$STUB_DIR/lib.sh"
+stub_signal_hook sudo "$@"
+
+argv="$*"
+kill_on=$(stub_knob STUB_SUDO_KILL_ON)
+if [[ -n $kill_on && $argv =~ $kill_on ]]; then
+    stub_fire_nth sudo-kill KILL "$(stub_knob STUB_SUDO_KILL_NTH 1)" "sudo $argv" || true
+fi
+
+S=/usr/bin/systemctl
+case $argv in
+    "-n $S restart cargointer" | "-n $S restart cargointer-bot" | \
+        "-n $S restart --no-block cargointer-qcluster" | \
+        "-n $S stop cargointer" | "-n $S stop cargointer-bot" | "-n $S stop cargointer-qcluster") ;;
+    *)
+        stub_log_line "DENIED sudo $argv"
+        echo "sudo: a password is required" >&2
+        exit 1
+        ;;
+esac
+
+base=$(stub_base)
+unit=${*: -1}
+maint=no
+[[ -e $base/state/maintenance ]] && maint=yes
+printf 'maintenance=%s %s\n' "$maint" "$argv" >>"$STUB_DIR/sudo.log"
+
+case $argv in
+    *" stop "*)
+        printf 'inactive\n' >"$STUB_DIR/sys/$unit"
+        ;;
+    *)
+        if [[ $maint == yes ]]; then
+            printf 'failed\n' >"$STUB_DIR/sys/$unit"
+            if [[ $argv == *--no-block* ]]; then
+                exit 0
+            fi
+            echo "Job for $unit.service failed because the control process exited with error code." >&2
+            exit 1
+        fi
+        printf 'active\n' >"$STUB_DIR/sys/$unit"
+        stub_mono_us >"$STUB_DIR/sys/$unit.ActiveEnterTimestampMonotonic"
+        mode=$(stub_knob STUB_SUDO_CHMOD_STATIC)
+        if [[ -n $mode && ! -f $STUB_DIR/.chmod_static_done ]]; then
+            : >"$STUB_DIR/.chmod_static_done"
+            chmod "$mode" "$(conf_value STATIC_LINK)/admin/css/base.css" 2>/dev/null || true
+        fi
+        ;;
+esac
+exit 0

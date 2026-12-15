@@ -1,0 +1,1216 @@
+deploy/SETUP.txt — выкат InterCargo: переход на автовыкат и эксплуатация
+==========================================================================
+
+Источник истины — спека docs/superpowers/specs/2026-12-14-ci-cd-design.md (ред. 10.1),
+разделы «Раскладка на сервере», «Пользователь выката и права», «Переход на автовыкат»,
+«Исполнитель» (режимы, «Провал», «Сигналы») и «Ручные шаги релиза».
+Этот файл — точные команды для прода (cargointer.kz). Файл в git — без секретов: значения
+.env, ключи и токены здесь не пишутся и командами ниже на экран не выводятся.
+
+Обозначения
+-----------
+  $ команда        — на сервере от <APP_USER> (вход по SSH под ним; его HOME = /var/www/cargointer).
+  sudo команда     — на сервере от root: sudo у <APP_USER> спрашивает пароль, выполняет владелец.
+                     Сам выкат пользуется только шестью правилами NOPASSWD (шаг 8).
+  [Windows] …      — на машине владельца (Git Bash), где залогинен gh.
+  → …              — ожидаемый вывод / результат.
+  <BASE>, <APP_USER>, <OLD_DIR>, <HOST> — значения в разделе 1 («Факты прода»); подставить
+                     перед выполнением. <SHA> — базовый SHA перехода (шаг 2), <sha> — любой
+                     полный (40 символов) SHA коммита main. Там, где в команде sed метка
+                     <BASE>/<APP_USER> стоит слева от «|», — это буквальная метка файла, её
+                     не подставлять.
+  Локальные режимы обёртки (--bootstrap, --notify, аварийный запуск) работают только вне SSH
+  (обёртка смотрит SSH_CONNECTION): запуск — `sudo -iu <APP_USER> cargointer-deploy …`
+  (спека; sudo -i сбрасывает окружение SSH). Без пароля из своей SSH-сессии <APP_USER>
+  равносильно: `env -u SSH_CONNECTION /usr/local/bin/cargointer-deploy …`.
+  Никогда не запускать обёртку, deploy.sh или manage.py выката от root.
+
+
+== 1. Факты прода ==
+
+Снимок Этапа 0 от 2026-12-15 (deploy/stage0/facts.txt; сырые данные — у владельца).
+
+  КЛЮЧ                  | ЗНАЧЕНИЕ                                 | смысл
+  ----------------------+------------------------------------------+-------------------------------------------
+  BASE                  | /srv/cargointer                          | корень раскладки выката (новый каталог)
+  APP_USER              | cargouser                                | пользователь приложения и выката (uid 114)
+  OLD_DIR               | /var/www/cargointer/cargo                | старый каталог проекта (git checkout main)
+  HOST                  | <HOST>                                   | адрес VPS для SSH (секрет DEPLOY_HOST)
+  PYTHON_BIN            | /usr/bin/python3.14                      | Python для venv (системный python3 — 3.10)
+  PYTHON_VERSION        | 3.14                                     | версия Python прода и CI
+  PG_MAJOR              | 14                                       | PostgreSQL 14 (кластер 14/main, порт 5432)
+  PG_AUTH               | password                                 | вход по паролю (DB_HOST задан), pg_dump с PGPASSWORD
+  MEMORY_HIGH           | 300M                                     | -p MemoryHigh= исполнителя
+  MEMORY_DELEGATED      | yes                                      | контроллер памяти пользовательским юнитам делегирован
+  SHARED_LINKS          | .env logs bot.log                        | что в релизе — ссылки на <BASE>/shared/
+  STATIC_LINK           | /var/www/cargointer/static               | ссылка статики для Nginx (сейчас — каталог)
+  MEDIA_ROOT_DIR        | /var/www/cargointer/media                | media (www-data:www-data 775), не трогается выкатом
+  GUNICORN_BIND         | unix:/var/www/cargointer/cargointer.sock | сокет gunicorn — ВНЕ <OLD_DIR>: не переносится
+  NGINX_LISTEN_LOOPBACK | yes                                      | Nginx слушает 443 без адреса — проверка жизни через 127.0.0.1
+  DEPLOY_HEALTH_ADDR    |                                          | пусто (не нужен: loopback слушается)
+  CANONICAL_SITE_URL_SET| no                                       | хост проверки жизни — cargointer.kz (по умолчанию)
+  SYSTEMD_VERSION       | 249                                      | systemd-run --user -p ExecStopPost=, --on-active есть
+  CRON_ENTRIES          | pending                                  | crontab root и www-data не прочитаны (собрать на шаге 1)
+  APP_USER_LINGER       | no                                       | включить loginctl enable-linger (шаг 3)
+  WEB_UNIT_USER_OLD     | www-data                                 | веб cargointer сейчас User=www-data Group=www-data
+  LEGACY_UNIT           | gunicorn                                 | старый дубль веба (enabled) — отключить (шаг 6)
+  OUTER_ENV             | /var/www/cargointer/.env                 | EnvironmentFile веба и qcluster (8 имён)
+  INNER_ENV             | /var/www/cargointer/cargo/.env           | load_dotenv всех трёх (19 имён)
+  OLD_VENV              | /var/www/cargointer/venv                 | старый venv (Python 3.14.0)
+  OS                    | Ubuntu 22.04.5                           | 2 vCPU, RAM 2 ГБ, диск 40 ГБ (свободно 23 ГБ)
+  NGINX_VERSION         | 1.18.0                                   | server_name cargointer.kz www.cargointer.kz
+
+Что из этого следует для перехода:
+- Юниты: cargointer (gunicorn, сейчас от www-data), cargointer-qcluster и cargointer-bot (от
+  <APP_USER>), плюс лишний gunicorn.service (от <APP_USER>, 5 воркеров, тот же путь сокета,
+  enabled с 2026-08; его сокет давно перехвачен cargointer). Веб переводится на
+  User=<APP_USER>, Group=www-data (<APP_USER> в группе www-data — запись в media сохраняется),
+  gunicorn.service отключается.
+- Сокет: два слушателя на /var/www/cargointer/cargointer.sock (cargointer и gunicorn.service),
+  файл www-data, каталог /var/www/cargointer — <APP_USER>:www-data 755 (www-data писать в него
+  не может). Gunicorn при штатной остановке (TERM) удаляет путь своего сокета, а при старте
+  удаляет существующий и создаёт заново. Отсюда: gunicorn.service гасится только SIGKILL (шаг
+  6.1), веб в откате шага 10 работает от <APP_USER>. Уже сегодня простой `systemctl restart
+  cargointer` (от www-data) не поднял бы веб: удалить и создать сокет в этом каталоге
+  www-data не может (EACCES) — перезапускать старый веб до перехода нельзя.
+- Два .env: внешний (EnvironmentFile веба и qcluster) и внутренний (<OLD_DIR>/.env, его читает
+  load_dotenv у всех). DB_* и DJANGO_SECRET_KEY в них совпадают; DJANGO_DEBUG и
+  DJANGO_ALLOWED_HOSTS различаются (действующие у сайта — из внешнего: DEBUG=False).
+  shared/.env = внутренний, но DJANGO_DEBUG и DJANGO_ALLOWED_HOSTS — из внешнего; из юнитов
+  уходят EnvironmentFile и Environment=DJANGO_ALLOWED_HOSTS (load_dotenv не перекрывает
+  переменные окружения — иначе они затеняли бы .env). Бот после перехода работает с
+  DEBUG=False, как сайт (сейчас у него DEBUG=True из внутреннего .env) — намеренно.
+- Сокет /var/www/cargointer/cargointer.sock лежит не внутри <OLD_DIR> → остаётся;
+  RuntimeDirectory=cargointer не нужен. В Nginx путей в <OLD_DIR> нет (статика и media —
+  root /var/www/cargointer) → Nginx на шаге 6 только проверяется.
+- Файлы /var/www/cargointer/backup_20260226_2130.sql и env.backup.2026-10-12 — права 664
+  (читаются всеми) → на шаге 1 уходят в каталог бэкапов с правами 600. Внутренний
+  <OLD_DIR>/.env тоже 664 (все секреты) → на шаге 1 группа www-data и права 640 (старый веб
+  от www-data и бот/qcluster от владельца читают его по-прежнему); удаляется на шаге 9.
+
+
+== 2. Переход на автовыкат ==
+
+Разово, вручную, при владельце; шаги спеки 1–11 по порядку. Шаг 11 (репетиция) выполняется
+ДО шага 1. Заморозка Этапа 0 действует до конца перехода: не вливать изменения моделей в main,
+не выкатывать руками, не править переводы через Rosetta и .env на проде.
+
+Перед началом:
+- Ветка CI/CD влита в main (через pre-production), CI на main зелёный, задача deploy —
+  skipped: переменная DEPLOY_ENABLED НЕ задана (её включает последний шаг 8).
+- Раздел 3 (кроме секретов ключа и DEPLOY_ENABLED) можно выполнить заранее.
+- Время — окно низкой нагрузки; сайт прерывается на секунды на шаге 6.
+- Во всех командах ниже одна оболочка: переменная BK задаётся на шаге 1 и нужна до шага 10.
+
+--- Шаг 1. Бэкапы вне проекта
+
+  $ umask 077
+  $ BK=/var/backups/cargointer-transition
+  sudo install -d -m 700 -o <APP_USER> -g <APP_USER> "$BK"
+  $ mkdir -p "$BK/units" "$BK/nginx" "$BK/cron" "$BK/old" "$BK/mig-old"
+
+Миграции прода (архив и развёрнутая копия для сверки шага 5):
+  $ cd <OLD_DIR> && tar -czf "$BK/migrations.tar.gz" */migrations/*.py && cp --parents */migrations/*.py "$BK/mig-old/"; cd -
+  $ ls "$BK"/mig-old/*/migrations/*.py | wc -l
+    → 54
+
+Дамп всей БД (DB_* из .env; значения не печатаются):
+  $ cd <OLD_DIR> && /var/www/cargointer/venv/bin/python -c '
+import os, subprocess, sys
+from dotenv import dotenv_values
+e = dotenv_values(".env")
+env = dict(os.environ, PGPASSWORD=e.get("DB_PASSWORD") or "")
+sys.exit(subprocess.call(["pg_dump", "-Fc", "-h", e["DB_HOST"], "-p", e.get("DB_PORT") or "5432",
+                          "-U", e["DB_USER"], "-d", e["DB_NAME"], "-f", sys.argv[1]], env=env))
+' "$BK/db-before-transition.dump"; echo "exit=$?"; cd -
+    → exit=0
+  $ pg_restore -l "$BK/db-before-transition.dump" | grep -c 'TABLE DATA'
+    → число больше 0
+  $ ls -l "$BK/db-before-transition.dump"
+    → -rw------- … <APP_USER> …
+
+Юниты systemd (все четыре, включая лишний gunicorn.service — для отката перехода):
+  sudo cp -a /etc/systemd/system/cargointer.service /etc/systemd/system/cargointer-qcluster.service /etc/systemd/system/cargointer-bot.service /etc/systemd/system/gunicorn.service "$BK/units/"
+  $ systemctl list-unit-files 'gunicorn*' 'cargointer*' --no-pager
+    → cargointer.service, cargointer-bot.service, cargointer-qcluster.service, gunicorn.service
+      (enabled). Если есть gunicorn.socket — скопировать и его (шаг 6 отключает и его).
+  $ ls -d /etc/systemd/system/cargointer*.d /etc/systemd/system/gunicorn*.d 2>/dev/null
+    → пусто (drop-in нет; если есть — скопировать в "$BK/units/" и учесть на шаге 6)
+
+Конфиги Nginx сайта:
+  sudo cp -a /etc/nginx/sites-available /etc/nginx/sites-enabled "$BK/nginx/"
+  sudo nginx -T > "$BK/nginx/nginx-T.txt" 2>&1
+
+cron и таймеры. CRON_ENTRIES=pending: crontab root и www-data на Этапе 0 не прочитаны —
+собрать сейчас:
+  sudo crontab -l > "$BK/cron/root.crontab" 2>&1
+  sudo crontab -u www-data -l > "$BK/cron/www-data.crontab" 2>&1
+  $ crontab -l > "$BK/cron/<APP_USER>.crontab" 2>&1
+    → (в файле) no crontab for <APP_USER>
+  sudo cp -a /etc/crontab /etc/cron.d "$BK/cron/"
+  $ systemctl list-timers --all --no-pager > "$BK/cron/timers.txt"
+Записи, вызывающие код проекта (их переписывает шаг 6):
+  sudo grep -nE 'cargointer|manage\.py|python|<OLD_DIR>' "$BK"/cron/*.crontab /etc/crontab /etc/cron.d/*
+    → список записей проекта; пусто — на шаге 6 по cron делать нечего. (STRUCTURE.md §12/§15
+      упоминает cron cleanup_pageviews — в /etc/crontab, /etc/cron.d и crontab <APP_USER> его
+      нет; если найдётся у root или www-data — это он.)
+
+Права media — снимок до шага 6.5 (для справки и разбора; откат шага 10 права media не
+возвращает — веб и в откате работает от <APP_USER>). Сейчас веб пишет в media от www-data:
+  sudo find /var/www/cargointer/media -printf '%u:%g %m %p\n' > "$BK/media-perms.txt"
+  sudo find /var/www/cargointer/media ! -user www-data -printf '%u:%g %m %p\n' | head
+    → пусто (всё — www-data)
+
+Состояние старого каталога (для сверки шага 5):
+  $ git -C <OLD_DIR> rev-parse HEAD > "$BK/old-head.txt"
+  $ git -C <OLD_DIR> status --porcelain > "$BK/old-status.txt"; cat "$BK/old-status.txt"
+    → пусто
+
+Уборка (Этап 0): дамп и копия .env, читаемые всеми, — в бэкапы с правами 600:
+  $ mv /var/www/cargointer/backup_20260226_2130.sql /var/www/cargointer/env.backup.2026-10-12 "$BK/old/" && chmod 600 "$BK"/old/*
+Внутренний .env (664, все секреты) — закрыть от прочих; старый веб (www-data) и бот/qcluster
+(владелец <APP_USER>) читают его как раньше:
+  sudo chgrp www-data <OLD_DIR>/.env && sudo chmod 640 <OLD_DIR>/.env
+  $ ls -l <OLD_DIR>/.env
+    → -rw-r----- … <APP_USER> www-data …
+
+--- Шаг 2. Пользователь и раскладка
+
+Пользователь приложения — <APP_USER> (уже есть; от него работают бот и qcluster; веб
+переводится на него на шаге 6):
+  $ id <APP_USER>
+    → uid=114(<APP_USER>) … groups=…(<APP_USER>),27(sudo),33(www-data)
+  $ ls -ld /var/www/cargointer
+    → drwxr-xr-x … <APP_USER> www-data … (владелец — <APP_USER>: нужно для ссылки static)
+Права media меняются только на шаге 6: раньше работающий от www-data сайт потерял бы запись.
+
+Раскладка (<BASE> 755; state/ и backups/ 700; shared/ и shared/logs/ 750):
+  sudo install -d -m 755 -o <APP_USER> -g <APP_USER> <BASE>
+  $ install -d -m 755 <BASE>/releases <BASE>/venvs
+  $ install -d -m 700 <BASE>/state <BASE>/backups
+  $ install -d -m 750 <BASE>/shared <BASE>/shared/logs
+
+repo.git — bare-клон origin (репозиторий публичный, ключ для чтения не нужен); обновляется
+только `git fetch origin +refs/heads/main:refs/remotes/origin/main`:
+  $ git clone --bare https://github.com/CemeteryPlaya/InterCargoWeb.git <BASE>/repo.git
+  $ git -C <BASE>/repo.git fetch origin '+refs/heads/main:refs/remotes/origin/main'
+  $ git -C <BASE>/repo.git log -1 --format='%H %s' refs/remotes/origin/main
+    → <SHA> — базовый SHA перехода: голова main после слияния CI/CD (шаг 4). Запомнить.
+  $ for p in deploy/deploy.sh myprofile/migrations/0001_initial.py constraints.txt; do git -C <BASE>/repo.git cat-file -e "<SHA>:$p" && echo "ok $p"; done
+    → три строки ok (коммит поддерживается выкатом)
+
+shared/ — КОПИИ (оригиналы остаются на месте для отката перехода).
+.env: внутренний <OLD_DIR>/.env без DJANGO_DEBUG и DJANGO_ALLOWED_HOSTS + эти две строки из
+внешнего /var/www/cargointer/.env (действующие значения сайта). Значения на экран не выводятся:
+  $ umask 077
+  $ { grep -vE '^[[:space:]]*(export[[:space:]]+)?(DJANGO_DEBUG|DJANGO_ALLOWED_HOSTS)[[:space:]]*=' <OLD_DIR>/.env; echo; sudo grep -E '^[[:space:]]*(export[[:space:]]+)?(DJANGO_DEBUG|DJANGO_ALLOWED_HOSTS)[[:space:]]*=' /var/www/cargointer/.env; } > <BASE>/shared/.env
+  $ chmod 600 <BASE>/shared/.env
+  sudo grep -cE '^[[:space:]]*(export[[:space:]]+)?(DJANGO_DEBUG|DJANGO_ALLOWED_HOSTS)[[:space:]]*=' /var/www/cargointer/.env
+    → 2 (по одной строке каждой; иначе разобраться до продолжения)
+Проверка (значения не печатаются; shared/.env = действующее окружение сайта: внутренний .env,
+поверх него внешний; ключи DEPLOY_* — новые, не сравниваются):
+  sudo /var/www/cargointer/venv/bin/python -c '
+import sys
+from dotenv import dotenv_values as d
+s, i, o = d(sys.argv[1]), d(sys.argv[2]), d(sys.argv[3])
+want = dict(i); want.update(o)
+bad = sorted(k for k in set(want) | set(s) if not k.startswith("DEPLOY_") and s.get(k) != want.get(k))
+print("OK: shared/.env = окружение сайта" if not bad else "РАЗЛИЧАЮТСЯ: " + " ".join(bad))
+print("DJANGO_DEBUG=False:", (s.get("DJANGO_DEBUG") or "").strip().lower() == "false")
+' <BASE>/shared/.env <OLD_DIR>/.env /var/www/cargointer/.env
+    → OK: shared/.env = окружение сайта
+      DJANGO_DEBUG=False: True
+Ворота: хост проверки жизни (DEPLOY_HEALTH_HOST → хост из CANONICAL_SITE_URL → cargointer.kz,
+как deploy/lib/switch.sh) должен быть в DJANGO_ALLOWED_HOSTS, иначе /healthz/ ответит 400
+(список разбирается как в cargo/settings.py — split(',') без strip: пробел после запятой
+делает хост чужим):
+  $ /var/www/cargointer/venv/bin/python -c '
+import sys
+from dotenv import dotenv_values as d
+e = d(sys.argv[1])
+h = e.get("DEPLOY_HEALTH_HOST") or (e.get("CANONICAL_SITE_URL") or "").split("://")[-1].split("/")[0].split("@")[-1].split(":")[0] or "cargointer.kz"
+a = (e.get("DJANGO_ALLOWED_HOSTS") or "").split(",")
+ok = h in a or "*" in a or any(x.startswith(".") and (h == x[1:] or h.endswith(x)) for x in a)
+print("хост проверки жизни", h, "в DJANGO_ALLOWED_HOSTS:", "да" if ok else "НЕТ — добавить")
+' <BASE>/shared/.env
+    → хост проверки жизни cargointer.kz в DJANGO_ALLOWED_HOSTS: да
+
+logs/ и bot.log (копии; сайт сейчас пишет журнал от www-data — копируем от root и отдаём <APP_USER>):
+  sudo cp -a <OLD_DIR>/logs/. <BASE>/shared/logs/
+  sudo cp -a <OLD_DIR>/bot.log <BASE>/shared/bot.log
+  sudo chown -R <APP_USER>:<APP_USER> <BASE>/shared
+  $ chmod 750 <BASE>/shared <BASE>/shared/logs && chmod 600 <BASE>/shared/.env
+  $ ls -la <BASE>/shared
+    → .env (-rw-------), bot.log, logs/ (drwxr-x---), владелец <APP_USER>
+(Прочего изменяемого общего на Этапе 0 не найдено: <OLD_DIR>/db.sqlite3 — остаток 1.6.4, не
+используется PostgreSQL-продом, в shared/ не переносится.)
+
+--- Шаг 3. Инструменты выката
+
+Системные пакеты для venv (psycopg2 собирается из исходников):
+  $ dpkg -l python3.14-venv python3.14-dev libpq-dev build-essential | grep -c '^ii'
+    → 4 (иначе: sudo apt-get install python3.14-venv python3.14-dev libpq-dev build-essential)
+
+Файлы deploy/ базового SHA во временный каталог:
+  $ T=$(mktemp -d) && git -C <BASE>/repo.git archive <SHA> deploy/ | tar -x -C "$T" && cd "$T"
+
+Обёртка (стабильная; переустановка — раздел 9):
+  sudo install -m 755 deploy/cargointer-deploy /usr/local/bin/
+  $ ls -l /usr/local/bin/cargointer-deploy
+    → -rwxr-xr-x 1 root root …
+
+Конфиг /etc/cargointer-deploy.conf (644; значения прода уже в примере):
+  sudo install -m 644 deploy/cargointer-deploy.conf.example /etc/cargointer-deploy.conf
+  $ grep -E '^(BASE|STATIC_LINK|PYTHON_BIN|SHARED_LINKS|MEMORY_HIGH)=' /etc/cargointer-deploy.conf
+    → значения = таблица раздела 1 (иначе поправить: sudoedit /etc/cargointer-deploy.conf)
+
+logrotate для deploy.log (метки слева — буквальные):
+  $ sed "s|<BASE>|/srv/cargointer|g; s|<APP_USER>|cargouser|g" deploy/logrotate.conf | sudo tee /etc/logrotate.d/cargointer-deploy >/dev/null
+  sudo chmod 644 /etc/logrotate.d/cargointer-deploy
+  sudo logrotate -d /etc/logrotate.d/cargointer-deploy 2>&1 | grep -iE 'error|warn'
+    → пусто
+
+Пользовательские юниты (systemd-run --user) — переживают выход из SSH:
+  sudo loginctl enable-linger <APP_USER>
+  $ loginctl show-user <APP_USER> -p Linger
+    → Linger=yes
+  $ systemctl --user is-system-running
+    → running (или degraded — тоже годится: пользовательская шина есть)
+
+Проверка при загрузке — @reboot в crontab <APP_USER>:
+  $ (crontab -l 2>/dev/null; echo '@reboot /usr/local/bin/cargointer-deploy --boot-check') | crontab -
+  $ crontab -l | grep -c -- '--boot-check'
+    → 1
+
+DEPLOY_NOTIFY_CHAT_ID в shared/.env — числовой id личного чата владельца с ботом
+(TELEGRAM_BOT_TOKEN уже в .env; узнать id — например, у @userinfobot; владелец должен хоть раз
+написать боту /start):
+  $ printf 'DEPLOY_NOTIFY_CHAT_ID=%s\n' '<CHAT_ID>' >> <BASE>/shared/.env
+  $ echo 'InterCargo: проверка уведомлений выката' | sudo -iu <APP_USER> cargointer-deploy --notify; tail -n 2 <BASE>/shared/logs/deploy.log
+    → сообщение пришло в Telegram; в журнале «Telegram: отправлено»
+
+  $ cd ~ && rm -rf "$T"
+Ключ SSH и sudoers — на шаге 8 (до ворот шага 7 выкат по SSH невозможен).
+
+--- Шаг 4. Базовый SHA и первый релиз (bootstrap)
+
+<SHA> — голова main после слияния ветки CI/CD (шаг 2): в нём уже есть /healthz/, deploy/ и
+миграции в git. bootstrap — только сборка: worktree, venv, ссылки на shared/, check --deploy,
+collectstatic в релиз; без migrate и перезапуска; SHA записывается в state/deployed.
+  $ sudo -iu <APP_USER> cargointer-deploy --bootstrap <SHA>; echo "exit=$?"
+    → строки step=… ok, последняя result=0 deployed; exit=0 (pip и collectstatic — минуты)
+  $ cat <BASE>/state/deployed <BASE>/releases/<SHA>/REVISION
+    → <SHA> (дважды)
+  $ ls -l <BASE>/releases/<SHA>/.env <BASE>/releases/<SHA>/logs <BASE>/releases/<SHA>/bot.log <BASE>/releases/<SHA>/.venv
+    → ссылки ../../shared/.env, ../../shared/logs, ../../shared/bot.log, ../../venvs/<hash>
+  $ test -e <BASE>/current || echo 'current ещё нет'
+    → current ещё нет
+Сбой (result=3 not-deployed и т.п.) — причина в <BASE>/shared/logs/deploy.log; исправить и
+повторить bootstrap (повтор безопасен, пока нет current).
+Если bootstrap прервали (Ctrl-C) и повтор отвечает «4 interrupted» (остался state/inprogress),
+сначала разобрать прерванный выкат локальным abort (Run workflow с mode=abort на этом этапе
+ещё нет), затем повторить bootstrap:
+  $ sudo -iu <APP_USER> cargointer-deploy <SHA> abort; echo "exit=$?"
+    → строки step=… ok, последняя result=0 …; exit=0
+  $ sudo -iu <APP_USER> cargointer-deploy --bootstrap <SHA>; echo "exit=$?"
+    → result=0 deployed; exit=0
+
+--- Шаг 5. Сверка
+
+Миграции релиза = миграции прода из бэкапа шага 1:
+  $ mkdir -p "$BK/mig-release" && cd <BASE>/releases/<SHA> && cp --parents */migrations/*.py "$BK/mig-release/"; cd -
+  $ diff -r "$BK/mig-old" "$BK/mig-release" && echo 'миграции совпадают'
+    → миграции совпадают (diff пуст)
+showmigrations из релиза (с прод-настройками) — всё [X], ничего нового:
+  $ cd <BASE>/releases/<SHA> && env DJANGO_SETTINGS_MODULE=cargo.settings .venv/bin/python manage.py showmigrations > "$BK/showmigrations-release.txt"; grep -c '\[X\]' "$BK/showmigrations-release.txt"; grep -c '\[ \]' "$BK/showmigrations-release.txt"; cd -
+    → 82
+      0
+  $ cd <BASE>/releases/<SHA> && env DJANGO_SETTINGS_MODULE=cargo.settings .venv/bin/python manage.py migrate --plan; cd -
+    → No planned migration operations.
+Старый каталог не менялся с момента копирования (locale/ — правки через Rosetta; любой другой
+изменённый отслеживаемый файл — правка прямо на проде: стоп и разбор с владельцем — перенести в
+git и повторить с новым SHA или отказаться от правки; в shared/ такие файлы не переносятся):
+  $ git -C <OLD_DIR> status --porcelain | diff - "$BK/old-status.txt" && echo 'без изменений'
+    → без изменений
+  $ git -C <OLD_DIR> status --porcelain --untracked-files=no -- locale/
+    → пусто
+.env не менялся с момента копирования — повторить проверку shared/.env из шага 2:
+    → OK: shared/.env = окружение сайта
+  $ cat <BASE>/state/deployed
+    → <SHA>
+
+--- Шаг 6. Переключение
+
+6.1. Лишний gunicorn.service. Это старый дубль веба (User=<APP_USER>, 5 воркеров, тот же путь
+сокета, enabled): его сокет давно перехвачен cargointer, но после перезагрузки VPS он мог бы
+занять сокет и отдавать СТАРЫЙ код из <OLD_DIR>. Копия юнита — в "$BK/units/" (шаг 1); файл
+удаляется, иначе ворота шага 7 найдут в нём <OLD_DIR>.
+ВАЖНО: НЕ останавливать его штатно (stop / disable --now без kill): по TERM gunicorn удаляет
+путь своего сокета — а это живой сокет cargointer, Nginx получит 502 до шага 6.6. Сначала
+SIGKILL (без уборки), потом отключение:
+  $ systemctl show -p Restart gunicorn
+    → Restart=no (systemd не перезапустит его после kill; иначе — стоп и разбор)
+  $ ss -xl | grep -c cargointer.sock
+    → 2 (cargointer и gunicorn.service)
+  sudo systemctl kill -s SIGKILL gunicorn
+  sudo systemctl disable --now gunicorn
+  sudo systemctl disable --now gunicorn.socket      # только если шаг 1 нашёл gunicorn.socket
+  sudo rm /etc/systemd/system/gunicorn.service
+  sudo systemctl daemon-reload
+  sudo systemctl reset-failed gunicorn 2>/dev/null
+  $ systemctl is-enabled gunicorn
+    → not-found (или сообщение «No such file or directory»)
+  $ ss -xl | grep -c cargointer.sock
+    → 1 (остался слушатель cargointer)
+  $ curl -sS -o /dev/null -w '%{http_code}\n' --resolve cargointer.kz:443:127.0.0.1 https://cargointer.kz/
+    → 200 (сайт работает — его отдаёт cargointer)
+
+6.2. Юниты. Что меняется (один раз; дальше выкат юниты не трогает):
+  - WorkingDirectory=<BASE>/current; веб — ExecStart напрямую <BASE>/current/.venv/bin/gunicorn
+    (его shebang уже указывает на venvs/<hash>);
+  - qcluster и бот — через bash -c 'exec "$(readlink -f <BASE>/current/.venv)/bin/python" …':
+    путь venv раскрывается при старте, поэтому старый qcluster, доделывающий задачи до 40 мин
+    после переключения current, импортирует пакеты только из своего venvs/<hash>, а не из
+    нового. Благодаря exec python заменяет bash и сам становится главным процессом
+    (KillMode=mixed шлёт TERM именно ему; проверка — на шаге 7);
+  - у всех трёх ExecStartPre=/usr/bin/test ! -e <BASE>/state/maintenance — в окне остановки
+    ручного релиза юниты не поднимутся даже после перезагрузки;
+  - у всех трёх Environment=DJANGO_SETTINGS_MODULE=cargo.settings — при сломанной ссылке .env
+    процесс падает, а не уходит молча в cargo.settings_dev (SQLite);
+  - строки EnvironmentFile=/var/www/cargointer/.env и (у веба) Environment=DJANGO_ALLOWED_HOSTS
+    убираются: настройки читаются из .env релиза (ссылка на shared/.env, load_dotenv), а
+    переменные окружения load_dotenv не перекрывает — они затеняли бы .env;
+  - веб cargointer: User=<APP_USER>, Group=www-data (было www-data/www-data); флаги gunicorn,
+    сокет, MemoryHigh/MemoryMax — прежние;
+  - cargointer-qcluster: KillMode=mixed (TERM только главному процессу — django-q доделывает
+    задачи), TimeoutStopSec=2400 (запас над Q_CLUSTER.timeout = 1800);
+  - сокет gunicorn (bind unix:/var/www/cargointer/cargointer.sock) лежит вне <OLD_DIR> — не
+    переносится, RuntimeDirectory=cargointer не нужен (он нужен был бы только при bind внутри
+    <OLD_DIR>: перенос в /run/cargointer/gunicorn.sock и правка Nginx);
+  - cargointer-bot: опечатка After=posgresql.service исправлена.
+Сами файлы юнитов записываются на 6.6 — сразу после создания current и прямо перед
+daemon-reload (Restart=always у бота и qcluster не должен стартовать без current; до
+перезапуска работают прежние процессы с прежними настройками).
+
+6.3. Nginx — только проверка. Этап 0: путей в <OLD_DIR> нет (статика и media — root
+/var/www/cargointer; сокет — /var/www/cargointer/cargointer.sock). Шаблон отсекает
+совпадение-префикс «/var/www/cargointer/cargointer.sock»:
+  sudo nginx -T 2>/dev/null | grep -nE '<OLD_DIR>([^[:alnum:]_.-]|$)'
+    → пусто. Если не пусто — заменить найденные пути на <BASE>/current/… в
+      /etc/nginx/sites-available/…, затем `sudo nginx -t`.
+
+6.4. cron и таймеры. Каждая запись шага 1, вызывающая код проекта, переписывается в crontab
+<APP_USER> (из crontab root и www-data — удаляется: `sudo crontab -e`, `sudo crontab -u
+www-data -e`) в форме:
+  <расписание> cd <BASE>/current && DJANGO_SETTINGS_MODULE=cargo.settings <BASE>/current/.venv/bin/python <BASE>/current/manage.py <команда> >> <BASE>/shared/logs/cron.log 2>&1
+  $ crontab -e
+Если на шаге 1 записей проекта не нашлось — делать нечего. Таймеров проекта на Этапе 0 нет.
+
+6.5. Права media: веб теперь пишет в media от <APP_USER> (группа прежняя — www-data, Nginx
+читает как раньше). Именно сейчас — непосредственно перед перезапуском веба:
+  sudo chown -R <APP_USER>:www-data /var/www/cargointer/media
+
+6.6. Ссылки current и static, юниты, перезапуск.
+Необязательно — досинхронизировать журналы (что старый код дописал после копии шага 2;
+deploy.log в shared/logs не затрагивается — в <OLD_DIR>/logs его нет):
+  sudo cp -a <OLD_DIR>/logs/. <BASE>/shared/logs/
+  sudo cp -a <OLD_DIR>/bot.log <BASE>/shared/bot.log
+  sudo chown -R <APP_USER>:<APP_USER> <BASE>/shared/logs <BASE>/shared/bot.log
+  $ chmod 750 <BASE>/shared/logs
+    (cp -a переносит и права исходного каталога <OLD_DIR>/logs — вернуть 750, как на шаге 2)
+Ссылки:
+  $ ln -s releases/<SHA> <BASE>/current
+  $ readlink <BASE>/current
+    → releases/<SHA>
+  $ mv /var/www/cargointer/static /var/www/cargointer/static-old && ln -s <BASE>/releases/<SHA>/static /var/www/cargointer/static
+  $ readlink /var/www/cargointer/static
+    → <BASE>/releases/<SHA>/static
+Юниты (что меняется — 6.2). Метки <BASE> и <APP_USER> в тексте подставляет sed (метки слева в
+sed — буквальные, как для logrotate на шаге 3):
+
+  sed "s|<BASE>|/srv/cargointer|g; s|<APP_USER>|cargouser|g" <<'EOF' | sudo tee /etc/systemd/system/cargointer.service >/dev/null
+[Unit]
+Description=Gunicorn for cargointer Django project
+After=network.target postgresql.service
+
+[Service]
+User=<APP_USER>
+Group=www-data
+WorkingDirectory=<BASE>/current
+Environment=DJANGO_SETTINGS_MODULE=cargo.settings
+ExecStartPre=/usr/bin/test ! -e <BASE>/state/maintenance
+ExecStart=<BASE>/current/.venv/bin/gunicorn \
+    --workers 2 --timeout 60 --max-requests 500 --max-requests-jitter 50 \
+    --bind unix:/var/www/cargointer/cargointer.sock \
+    cargo.wsgi:application
+MemoryHigh=600M
+MemoryMax=750M
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+  sed "s|<BASE>|/srv/cargointer|g; s|<APP_USER>|cargouser|g" <<'EOF' | sudo tee /etc/systemd/system/cargointer-qcluster.service >/dev/null
+[Unit]
+Description=InterCargo django-q2 worker
+After=network.target postgresql.service
+
+[Service]
+User=<APP_USER>
+WorkingDirectory=<BASE>/current
+Environment=DJANGO_SETTINGS_MODULE=cargo.settings
+ExecStartPre=/usr/bin/test ! -e <BASE>/state/maintenance
+ExecStart=/bin/bash -c 'exec "$(readlink -f <BASE>/current/.venv)/bin/python" manage.py qcluster'
+Restart=always
+KillMode=mixed
+TimeoutStopSec=2400
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+  sed "s|<BASE>|/srv/cargointer|g; s|<APP_USER>|cargouser|g" <<'EOF' | sudo tee /etc/systemd/system/cargointer-bot.service >/dev/null
+[Unit]
+Description=Cargointer Telegram Bot + background workers
+After=network.target postgresql.service
+
+[Service]
+User=<APP_USER>
+WorkingDirectory=<BASE>/current
+Environment=DJANGO_SETTINGS_MODULE=cargo.settings
+ExecStartPre=/usr/bin/test ! -e <BASE>/state/maintenance
+ExecStart=/bin/bash -c 'exec "$(readlink -f <BASE>/current/.venv)/bin/python" manage.py run_bot'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+  $ grep -c '<' /etc/systemd/system/cargointer.service /etc/systemd/system/cargointer-qcluster.service /etc/systemd/system/cargointer-bot.service
+    → три строки, каждая оканчивается на :0 (меток не осталось)
+Проверка и перезапуск:
+  sudo systemd-analyze verify /etc/systemd/system/cargointer.service /etc/systemd/system/cargointer-qcluster.service /etc/systemd/system/cargointer-bot.service
+    → без ошибок
+  sudo systemctl daemon-reload
+  sudo systemctl restart cargointer cargointer-bot
+  sudo systemctl restart --no-block cargointer-qcluster
+  sudo nginx -t && sudo nginx -s reload
+    → … syntax is ok / … test is successful
+(qcluster — с --no-block: новые настройки уже действуют, старый процесс доделывает задачи до
+40 мин; ждать не нужно. В журнале cargointer при остановке старого веба (www-data) возможна
+ошибка PermissionError при удалении сокета — ожидаемо: новый веб от <APP_USER> сам заменяет
+файл сокета при старте.)
+
+6.7. Проверки:
+  $ systemctl is-active cargointer cargointer-bot
+    → active
+      active
+  $ curl -sS --resolve cargointer.kz:443:127.0.0.1 https://cargointer.kz/healthz/; echo
+    → {"status": "ok", "version": "…", "revision": "<SHA>"}
+  $ curl -sS -o /dev/null -w '%{http_code}\n' --resolve cargointer.kz:443:127.0.0.1 https://cargointer.kz/static/admin/css/base.css
+    → 200
+  $ ps -o user:16=,args= -p "$(systemctl show -p MainPID --value cargointer)"
+    → <APP_USER> <BASE>/venvs/<hash>/bin/python3 <BASE>/current/.venv/bin/gunicorn --workers 2 …
+      (python3 или python — как в shebang gunicorn; главное — venvs/<hash> и <APP_USER>)
+  $ systemctl is-active cargointer-qcluster
+    → active (deactivating — старый процесс ещё доделывает задачи; повторить позже)
+- Сайт в браузере: вход, личный кабинет, загрузка файла (фото/чек) — запись в media от
+  <APP_USER>:
+  sudo find /var/www/cargointer/media -newer <BASE>/current -printf '%u:%g %p\n' | head
+    → новые файлы <APP_USER>:www-data
+- Бот: написать боту /start → ответ;
+  sudo journalctl -u cargointer-bot -n 30 --no-pager | grep -c Traceback
+    → 0
+- Фоновые задачи: когда qcluster active, в течение ~10 мин (sync_pending_payments — раз в 10 мин):
+  $ cd <BASE>/current && env DJANGO_SETTINGS_MODULE=cargo.settings .venv/bin/python manage.py shell -c "from django_q.models import Task; t = Task.objects.order_by('-started').first(); print(t.started if t else None)"; cd -
+    → время позже перезапуска qcluster
+- cron (если на 6.4 что-то переносилось): ближайший запуск — запись в <BASE>/shared/logs/cron.log.
+Что-то не так — шаг 10 (откат перехода).
+
+--- Шаг 7. Ворота перед включением
+
+Каждая проверка — с ожидаемым выводом; любое расхождение — не включать (исправить или шаг 10).
+  $ systemctl show -p KillMode -p TimeoutStopUSec cargointer-qcluster
+    → KillMode=mixed
+      TimeoutStopUSec=40min
+  $ loginctl show-user <APP_USER> -p Linger
+    → Linger=yes
+  sudo grep -rnE '<OLD_DIR>([^[:alnum:]_.-]|$)' /etc/nginx /etc/systemd/system /etc/crontab /etc/cron.d /var/spool/cron/crontabs
+    → пусто (конфиги Nginx, юниты и таймеры, все crontab'ы и /etc/cron.d)
+  $ systemctl list-timers --all --no-pager | grep -iE 'cargo|django|manage'
+    → пусто
+  $ systemctl is-active cargointer-qcluster
+    → active (deactivating — старый процесс ещё доделывает задачи: дождаться active и только
+      тогда следующую проверку, иначе она покажет старый процесс)
+  $ tr '\0' ' ' < /proc/"$(systemctl show -p MainPID --value cargointer-qcluster)"/cmdline; echo
+    → <BASE>/venvs/<hash>/bin/python manage.py qcluster   (python, не bash: exec сработал;
+      путь — уже раскрытый venvs/<hash>, не current/.venv)
+  $ systemctl cat cargointer cargointer-qcluster cargointer-bot | grep -c '^ExecStartPre=/usr/bin/test ! -e <BASE>/state/maintenance$'
+    → 3
+  $ systemctl cat cargointer cargointer-qcluster cargointer-bot | grep -cE '^(EnvironmentFile|Environment=DJANGO_ALLOWED_HOSTS)'
+    → 0
+  $ systemctl is-enabled gunicorn
+    → not-found (или «… No such file or directory»)
+  Хост проверки жизни в DJANGO_ALLOWED_HOSTS — повторить проверку шага 2:
+    → хост проверки жизни cargointer.kz в DJANGO_ALLOWED_HOSTS: да
+  Аварийный запуск на сервере (проверяет пользовательскую шину, systemd-run и права):
+  $ sudo -iu <APP_USER> cargointer-deploy <SHA> auto; echo "exit=$?"
+    → последняя строка result=0 noop; exit=0
+
+--- Шаг 8. Включение
+
+8.1. Ключ выката — НОВЫЙ, только для GitHub (ed25519, без пароля; приватная часть — только в
+секрет GitHub):
+  [Windows] ssh-keygen -t ed25519 -N '' -C cargointer-deploy-github -f ~/.ssh/cargointer_deploy
+  [Windows] cat ~/.ssh/cargointer_deploy.pub
+    → ssh-ed25519 AAAA… cargointer-deploy-github
+
+8.2. Открытая часть — в authorized_keys <APP_USER> с принудительной командой (ключ не даёт ни
+оболочки, ни проброса портов):
+  $ install -d -m 700 ~/.ssh
+  $ echo 'restrict,command="/usr/local/bin/cargointer-deploy" ssh-ed25519 AAAA…(из .pub)… cargointer-deploy-github' >> ~/.ssh/authorized_keys
+  $ chmod 600 ~/.ssh/authorized_keys
+Проверка с машины владельца (IdentitiesOnly — чтобы ssh не взял ключ из агента):
+  [Windows] ssh -i ~/.ssh/cargointer_deploy -o IdentitiesOnly=yes <APP_USER>@<HOST> "<SHA> auto"; echo "exit=$?"
+    → последняя строка result=0 noop; exit=0
+  [Windows] ssh -i ~/.ssh/cargointer_deploy -o IdentitiesOnly=yes <APP_USER>@<HOST> id; echo "exit=$?"
+    → result=2 bad-args; exit=2 (оболочки нет)
+
+8.3. sudoers — ровно шесть правил NOPASSWD (метка <APP_USER> слева в sed — буквальная):
+  $ T=$(mktemp -d) && git -C <BASE>/repo.git archive <SHA> deploy/sudoers.cargointer-deploy | tar -x -C "$T"
+  $ sed 's|<APP_USER>|cargouser|g' "$T/deploy/sudoers.cargointer-deploy" > "$T/cargointer-deploy"
+  sudo visudo -cf "$T/cargointer-deploy"
+    → …: parsed OK
+  sudo install -m 440 -o root -g root "$T/cargointer-deploy" /etc/sudoers.d/cargointer-deploy
+  sudo visudo -c
+    → … parsed OK (все файлы sudoers)
+  $ rm -rf "$T"
+Проверки — только после сброса кэша пароля: visudo/install выше только что спрашивали пароль,
+и без sudo -k любая команда ниже прошла бы по кэшу, а не по NOPASSWD:
+  $ sudo -k
+  $ sudo -n -l | grep -oE 'NOPASSWD: /usr/bin/systemctl .*' | sort
+    → ровно шесть строк:
+      NOPASSWD: /usr/bin/systemctl restart --no-block cargointer-qcluster
+      NOPASSWD: /usr/bin/systemctl restart cargointer
+      NOPASSWD: /usr/bin/systemctl restart cargointer-bot
+      NOPASSWD: /usr/bin/systemctl stop cargointer
+      NOPASSWD: /usr/bin/systemctl stop cargointer-bot
+      NOPASSWD: /usr/bin/systemctl stop cargointer-qcluster
+    (строка «(ALL : ALL) ALL» в полном выводе `sudo -n -l` — прежнее право группы sudo, с паролем)
+  $ sudo -n -l | grep -cE 'NOPASSWD: .*restart cargointer-qcluster$'
+    → 0 (блокирующего перезапуска qcluster без пароля нет — только --no-block)
+  $ sudo -k; sudo -n /usr/bin/systemctl restart cargointer-bot; echo "exit=$?"
+    → exit=0 (без пароля; бот перезапущен)
+  $ sudo -k; sudo -n /usr/bin/systemctl status cargointer --no-pager >/dev/null; echo "exit=$?"
+    → sudo: a password is required; exit=1 (команда не из шести правил требует пароль; сама
+      команда безвредна, даже если бы выполнилась)
+  (Не проверять через `sudo -n -l <команда>`: правило группы sudo «(ALL : ALL) ALL» с паролем
+  тоже разрешает команду, и вывод был бы «разрешено». И не проверять запуском блокирующего
+  restart cargointer-qcluster: при ошибке в правилах он ждал бы до 40 мин.)
+
+8.4. GitHub (раздел 3): окружение production (только main) с секретами DEPLOY_SSH_KEY,
+DEPLOY_KNOWN_HOSTS, DEPLOY_HOST, DEPLOY_PORT, DEPLOY_USER; затем удалить приватный ключ с
+машины владельца:
+  [Windows] rm ~/.ssh/cargointer_deploy
+И ПОСЛЕДНИМ действием перехода — переменная репозитория DEPLOY_ENABLED=true (раздел 3).
+Дальше — «Порядок выката» спеки: первый автовыкат небольшим PR, затем ручной откат
+(раздел 4) и возврат.
+
+--- Шаг 9. Старое
+
+<OLD_DIR> и /var/www/cargointer/static-old не трогать до первого успешного автовыката. После
+него — переименовать:
+  $ mv <OLD_DIR> <OLD_DIR>-old
+(static-old уже переименован.) Через неделю и только если проверка шага 7 по-прежнему пуста
+(sudo grep -rnE '<OLD_DIR>([^[:alnum:]_.-]|$)' … → пусто) — удалить старое: каталог проекта
+(с внутренним .env, все секреты), статику, старый venv и внешний .env (больше не читается):
+  sudo rm -rf <OLD_DIR>-old /var/www/cargointer/static-old /var/www/cargointer/venv /var/www/cargointer/.env
+Бэкапы шага 1 ("$BK") хранить ещё месяц, затем удалить.
+
+--- Шаг 10. Откат перехода
+
+Если что-то не так на шагах 6–7. Старый каталог проекта со своим .env, venv и сокетом — на месте.
+(В новой сессии сначала: BK=/var/backups/cargointer-transition)
+  sudo cp -a "$BK/units/cargointer.service" "$BK/units/cargointer-qcluster.service" "$BK/units/cargointer-bot.service" /etc/systemd/system/
+  (gunicorn.service НЕ возвращать: это отключённый дубль веба.)
+Старый веб — от <APP_USER>, а не от www-data: сокет после 6.6 принадлежит <APP_USER>, каталог
+/var/www/cargointer — <APP_USER>:www-data 755, и от www-data gunicorn не удалит и не создаст
+сокет (EACCES, после 5 попыток выход, Restart= нет — сайт лежит). Группа остаётся www-data.
+Справа в sed — уже подставленное имя (cargouser = <APP_USER>, как в sed юнитов на шаге 6.6):
+  sudo sed -i 's/^User=www-data$/User=cargouser/' /etc/systemd/system/cargointer.service
+  $ grep -E '^(User|Group)=' /etc/systemd/system/cargointer.service
+    → User=cargouser
+      Group=www-data
+  sudo chown -R <APP_USER>:www-data <OLD_DIR>/logs
+    (журналы старого кода — теперь пишет <APP_USER>; media НЕ возвращать к www-data: веб
+    по-прежнему от <APP_USER>. Права каталога /var/www/cargointer НЕ менять — chmod 775
+    домашнего каталога <APP_USER> заставит sshd (StrictModes) отвергать его ключи.)
+  $ rm /var/www/cargointer/static && mv /var/www/cargointer/static-old /var/www/cargointer/static
+crontab'ы и /etc/cron.d — вернуть из бэкапа шага 1 то, что меняли на шаге 6.4, и crontab
+<APP_USER> (уберёт и @reboot --boot-check):
+  $ crontab -r   # у <APP_USER> до перехода crontab не было; был — crontab "$BK/cron/<APP_USER>.crontab"
+  sudo crontab "$BK/cron/root.crontab"          # только если правился и файл — не «no crontab»
+  sudo crontab -u www-data "$BK/cron/www-data.crontab"   # то же
+Nginx на шаге 6 не менялся; если менялся — sudo cp -a "$BK/nginx/sites-available/." /etc/nginx/sites-available/
+  sudo systemctl daemon-reload
+  sudo nginx -t && sudo nginx -s reload
+  sudo systemctl restart cargointer cargointer-bot cargointer-qcluster
+  $ systemctl is-active cargointer cargointer-bot cargointer-qcluster
+    → active ×3
+  $ ps -o user:16=,args= -p "$(systemctl show -p MainPID --value cargointer)"
+    → <APP_USER> /var/www/cargointer/venv/bin/python3 /var/www/cargointer/venv/bin/gunicorn …
+      (python3 или python — как в shebang)
+  $ ss -xl | grep -c cargointer.sock
+    → 1
+  $ curl -sS -o /dev/null -w '%{http_code}\n' --resolve cargointer.kz:443:127.0.0.1 https://cargointer.kz/
+    → 200 (у старого кода /healthz/ нет)
+Если шаг 8 уже выполнялся: убрать строку ключа выката из ~/.ssh/authorized_keys,
+sudo rm /etc/sudoers.d/cargointer-deploy, [Windows] gh variable delete DEPLOY_ENABLED.
+<BASE> можно оставить (ничего не запускает) и повторить переход позже.
+
+--- Шаг 11. Репетиция (ДО шага 1)
+
+Шаги 2–7 и один выкат/откат — в одноразовом контейнере с systemd, Nginx и PostgreSQL на машине
+владельца (Docker есть). Без Docker риск принимается: переход идёт при владельце с готовым
+откатом шага 10.
+Набросок:
+  1. Образ ubuntu:22.04 с systemd (systemd systemd-sysv dbus cron sudo nginx postgresql-14 git
+     curl, python3.14 python3.14-venv python3.14-dev из того же источника, что на проде
+     (deadsnakes), libpq-dev build-essential), CMD /sbin/init; запуск
+     `docker run -d --privileged --cgroupns=host --name ic-rehearsal <образ>`.
+  2. В контейнере — копия прода по разделу 1: пользователь cargouser (группы www-data, sudo,
+     пароль), /var/www/cargointer/{cargo (git checkout d0781a8 + миграции прода), venv, static,
+     media}, оба .env с фиктивными секретами, юниты как на проде (включая gunicorn.service),
+     Nginx с сертификатом cargointer.kz от своего тестового CA (CA — в
+     /usr/local/share/ca-certificates, update-ca-certificates: проверка жизни идёт curl без -k),
+     пустая БД, применённые миграции старым кодом.
+     Права и процессы — ТОЧНО как на проде, иначе ловушки шагов 6.1 и 10 не проявятся:
+     /var/www/cargointer — домашний каталог cargouser, cargouser:www-data 755; <OLD_DIR>/.env
+     664; <OLD_DIR>/logs и media — www-data. Сокет с двумя слушателями: запустить
+     gunicorn.service (cargouser), затем на время `chmod 775 /var/www/cargointer`, запустить
+     cargointer (www-data/www-data — перехватывает путь сокета), вернуть `chmod 755`; итог:
+     `ss -xl | grep -c cargointer.sock` → 2, файл сокета — www-data. Проверить: шаг 6.1 не даёт
+     502 (curl во время и после), шаг 10 поднимает веб от cargouser.
+  3. Шаги 1–7 этого файла дословно; DEPLOY_NOTIFY_CHAT_ID пустой (сообщения — только в журнал).
+  4. Выкат и откат: локальное зеркало origin (`git clone --bare` GitHub → /srv/mirror.git,
+     коммит поверх main во временном клоне, push в зеркало;
+     `git -C <BASE>/repo.git remote set-url origin /srv/mirror.git`), затем
+     `sudo -iu cargouser cargointer-deploy <новый sha> auto` → result=0 deployed и
+     `sudo -iu cargouser cargointer-deploy <SHA> rollback` → result=0 rolled-back-to-target;
+     `docker restart ic-rehearsal` — сайт поднимается, --boot-check молчит.
+  5. Шаг 10 (откат перехода) — сайт снова на старом каталоге.
+
+
+== 3. Настройки GitHub ==
+
+Репозиторий CemeteryPlaya/InterCargoWeb (публичный). Команды — [Windows], gh залогинен
+владельцем-админом. Значений секретов в этом файле нет: ключ читается из файла, остальное
+вводится в команде.
+
+3.1. Окружение production — только ветка main (секреты не выдаются pre-production и PR):
+  [Windows] gh api -X PUT repos/CemeteryPlaya/InterCargoWeb/environments/production -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true'
+  [Windows] gh api -X POST repos/CemeteryPlaya/InterCargoWeb/environments/production/deployment-branch-policies -f name=main -f type=branch
+  [Windows] gh api repos/CemeteryPlaya/InterCargoWeb/environments/production/deployment-branch-policies --jq '.branch_policies[].name'
+    → main
+Обязательных ревьюеров у окружения нет. (Веб: Settings → Environments → production →
+Deployment branches and tags → Selected branches and tags → main.)
+
+3.2. Секреты окружения production (не уровня репозитория; имена — как в .github/workflows/ci.yml):
+  DEPLOY_SSH_KEY     — приватный ключ шага 8.1:
+  [Windows] gh secret set DEPLOY_SSH_KEY --env production --repo CemeteryPlaya/InterCargoWeb < ~/.ssh/cargointer_deploy
+  DEPLOY_KNOWN_HOSTS — ключ хоста сервера. Снять и сверить отпечаток с сервером:
+  [Windows] ssh-keyscan -t ed25519 -p 22 <HOST> > /tmp/cargointer_known_hosts; ssh-keygen -lf /tmp/cargointer_known_hosts
+  $ ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+    → отпечатки SHA256:… совпадают (иначе — стоп: подмена)
+  [Windows] gh secret set DEPLOY_KNOWN_HOSTS --env production --repo CemeteryPlaya/InterCargoWeb < /tmp/cargointer_known_hosts; rm /tmp/cargointer_known_hosts
+    (если порт не 22 — строка known_hosts должна быть вида [<HOST>]:<порт>; ssh-keyscan -p так и пишет)
+  DEPLOY_HOST, DEPLOY_PORT (обязательно непустой: пустой даст ssh -p "" и ложный 255), DEPLOY_USER:
+  [Windows] gh secret set DEPLOY_HOST --env production --repo CemeteryPlaya/InterCargoWeb --body '<HOST>'
+  [Windows] gh secret set DEPLOY_PORT --env production --repo CemeteryPlaya/InterCargoWeb --body '22'
+  [Windows] gh secret set DEPLOY_USER --env production --repo CemeteryPlaya/InterCargoWeb --body '<APP_USER>'
+  [Windows] gh secret list --env production --repo CemeteryPlaya/InterCargoWeb
+    → DEPLOY_HOST, DEPLOY_KNOWN_HOSTS, DEPLOY_PORT, DEPLOY_SSH_KEY, DEPLOY_USER
+  [Windows] gh secret list --repo CemeteryPlaya/InterCargoWeb
+    → секретов DEPLOY_* на уровне репозитория нет
+
+3.3. Защита main: только через PR; обязательные проверки validate, tests, migrations, lint,
+deploy-test (имена задач ci.yml); запрет force-push и удаления; без обхода для
+администраторов («Do not allow bypassing the above settings» = enforce_admins). Задача deploy
+не обязательная (в PR она skipped):
+  [Windows] gh api -X PUT repos/CemeteryPlaya/InterCargoWeb/branches/main/protection --input - <<'EOF'
+{
+  "required_status_checks": {
+    "strict": false,
+    "checks": [
+      {"context": "validate"},
+      {"context": "tests"},
+      {"context": "migrations"},
+      {"context": "lint"},
+      {"context": "deploy-test"}
+    ]
+  },
+  "enforce_admins": true,
+  "required_pull_request_reviews": {"required_approving_review_count": 0},
+  "restrictions": null,
+  "allow_force_pushes": false,
+  "allow_deletions": false
+}
+EOF
+  [Windows] gh api repos/CemeteryPlaya/InterCargoWeb/branches/main/protection --jq '[.required_status_checks.checks[].context, .enforce_admins.enabled, .allow_force_pushes.enabled]'
+    → ["validate","tests","migrations","lint","deploy-test",true,false]
+(Проверки появятся в списке выбора, только когда хоть раз отработали в этом репозитории.)
+
+3.4. Методы слияния: merge-коммит и squash, rebase выключен (каждый коммит цепочки первых
+родителей main — проверенное состояние после слияния):
+  [Windows] gh api -X PATCH repos/CemeteryPlaya/InterCargoWeb -F allow_merge_commit=true -F allow_squash_merge=true -F allow_rebase_merge=false --jq '[.allow_merge_commit, .allow_squash_merge, .allow_rebase_merge]'
+    → [true,true,false]
+
+3.5. Workflow из форков (репозиторий публичный): «Require approval for all external
+contributors»; GITHUB_TOKEN по умолчанию — только чтение:
+  [Windows] gh api -X PUT repos/CemeteryPlaya/InterCargoWeb/actions/permissions/fork-pr-contributor-approval -f approval_policy=all_external_contributors
+  [Windows] gh api repos/CemeteryPlaya/InterCargoWeb/actions/permissions/fork-pr-contributor-approval --jq .approval_policy
+    → all_external_contributors
+  [Windows] gh api -X PUT repos/CemeteryPlaya/InterCargoWeb/actions/permissions/workflow -f default_workflow_permissions=read -F can_approve_pull_request_reviews=false
+(Веб: Settings → Actions → General → «Approval for running fork pull request workflows from
+contributors» и «Workflow permissions».)
+
+3.6. Переменная репозитория DEPLOY_ENABLED — уровня РЕПОЗИТОРИЯ, не окружения (условие задачи
+deploy вычисляется до входа в окружение). Ставится ПОСЛЕДНИМ действием перехода, после ворот
+шага 7 и проверок шага 8:
+  [Windows] gh variable set DEPLOY_ENABLED --body true --repo CemeteryPlaya/InterCargoWeb
+  [Windows] gh variable list --repo CemeteryPlaya/InterCargoWeb
+    → DEPLOY_ENABLED  true
+Аварийный тормоз (проверки идут, выкат — skipped):
+  [Windows] gh variable set DEPLOY_ENABLED --body false --repo CemeteryPlaya/InterCargoWeb
+
+
+== 4. Как выкатывать ==
+
+Автоматически. PR → pre-production (проверки), PR pre-production → main; слияние в main = пуш
+→ ci: validate, tests, migrations, lint, deploy-test → deploy (по SSH, режим auto). Итог — в
+summary задачи deploy и в Telegram от сервера (✅/⚠️/🛑, версия, SHA, список коммитов; при
+проблеме — шаг и хвост журнала). Если пока шли проверки в main пришёл более новый пуш, старый
+job пропускается — выкатит новый.
+  [Windows] gh run list --workflow ci.yml --branch main --limit 5
+  [Windows] gh run view <id> --log-failed
+
+Коды выхода (summary задачи deploy):
+  0 — выкачено / уже выкачено (noop) / откат выполнен / abort выполнен / нечего отменять;
+  2 — отказ до изменений: неверные аргументы, занято другим выкатом, SHA не из main или не
+      поддерживается, направление запрещено, изменённые файлы в current, миграция не прошла
+      серверную проверку (раздел 5);
+  3 — не выкачено (сайт не тронут) или выкат не удался и автооткат прошёл успешно;
+  4 — КРИТИЧНО / прервано / исполнитель погиб — смотреть Telegram, обычно затем abort;
+  5 — задержан: нужен ручной релиз (раздел 5) — job зелёный;
+  6 — подготовлен (ручной релиз) — job зелёный;
+  255 — связь с сервером потеряна или не установлена; если выкат успел начаться, итог придёт в
+      Telegram от сервера.
+
+Ручной откат — на SHA, который уже успешно выкатывался (есть в <BASE>/state/deployed; полные
+SHA — в сообщениях ✅ и в `git log --first-parent main`):
+  [Windows] gh workflow run ci.yml --ref main -f sha=<sha> -f mode=rollback
+  (или Actions → ci → Run workflow: ветка main, sha, mode=rollback). Проверки при откате
+  пропускаются — нужен только validate. Убедиться, что запуск действительно пошёл, а не отменён:
+  в группе concurrency deploy-prod ожидающий запуск вытесняется более новым ожидающим.
+  [Windows] gh run list --workflow ci.yml --event workflow_dispatch --limit 3
+    → статус queued/in_progress/completed; cancelled — запустить заново, когда текущий закончится.
+  Откат через релиз с остановкой (барьер, destructive-ok) запрещён — выход 2; тогда — 5а.4 и
+  раздел 8. Пока есть подготовленный ручной релиз, rollback (после своих проверок) сначала
+  отменяет его неявным abort (5а.2).
+
+abort — разбор прерванного выката (сообщения «прерванный выкат …; выполните abort», result=4
+interrupted / executor-died / no-result, сообщение после перезагрузки) и отмена
+подготовленного ручного релиза. SHA не важен (пусто = голова main):
+  [Windows] gh workflow run ci.yml --ref main -f mode=abort
+Пока есть state/inprogress прерванного запуска, любой другой режим отказывает (4 interrupted) —
+сначала abort. По режиму прерванного:
+  - auto — возврат к прежнему релизу (если переключение могло произойти — с перезапуском и
+    проверкой жизни), собранный новый релиз удаляется;
+  - rollback — доводится до своей цели; но rollback, убитый до конца своих проверок (шаги
+    fetch, preflight, direction), не доводится, а только отменяется (current не менялся) —
+    при необходимости повторить mode=rollback;
+  - prepare / finish — раздел 5а (5а.2, 5а.3).
+Прерван сам abort — повторить abort: он продолжает то же восстановление. Если abort не помог
+(4 КРИТИЧНО) — раздел 7 (для ручного релиза — сначала 5а.3).
+
+
+== 5. Задержанный релиз (выход 5) и одобрение миграции ==
+
+Задержан (job зелёный, «задержан», в Telegram — содержимое файлов/список миграций), если
+относительно выкаченного релиза:
+  - добавлены или изменены файлы deploy/manual/ (кроме TEMPLATE.txt) — ручные шаги;
+  - в диапазоне есть миграция с отметкой destructive-ok;
+  - migrate --plan релиза содержит миграции сторонних пакетов (обновление через constraints.txt).
+Такой релиз выкатывается только вручную — раздел 5а. Пока он не выкачен, следующие пуши в main
+тоже задерживаются (решение — по фактически выкаченному релизу); после ручного релиза
+задержанные пуши сами не выкатываются — запустить auto (голова main):
+  [Windows] gh workflow run ci.yml --ref main -f mode=auto
+
+Миграция остановлена серверной проверкой (выход 2 refused; в Telegram — «одобрить строкой в
+deploy/migration_approvals.txt через PR или исправить»): непомеченная разрушающая операция или
+изменённый файл уже влитой миграции.
+  1. Разобраться в миграции: разрушающая (удаление/переименование колонки или таблицы, NOT NULL
+     без db_default…) — нужен ручной релиз; файл влитой миграции менять нельзя — вернуть его.
+  2. PR в main (через pre-production), дописывающий в конец deploy/migration_approvals.txt
+     строку (файл только дописывается — правка или удаление строк ломает CI):
+       <app>.<имя_миграции> reviewed <причина>
+       <app>.<имя_миграции> destructive-ok <причина>   — и в том же PR файл deploy/manual/<APP_VERSION>.txt
+  3. После слияния пуш сам запускает auto; если нет (job пропущен) — Run workflow:
+  [Windows] gh workflow run ci.yml --ref main -f mode=auto
+     С destructive-ok релиз будет задержан (выход 5) — дальше раздел 5а.
+
+
+== 5а. Ручной релиз (prepare → finish) ==
+
+Задержанный релиз (раздел 5) выкатывается двумя запусками: prepare — сборка, дамп и (в обычном
+ручном релизе) миграции, current не меняется; finish — переключение на подготовленный релиз.
+Между ними и после — шаги из deploy/manual/<APP_VERSION>.txt релиза (форма — по
+deploy/manual/TEMPLATE.txt). Пока подготовленный релиз не завершён и не отменён (есть
+<BASE>/state/prepared), каждый auto — выход 5 «задержан: идёт ручной релиз <short>» (job
+зелёный, ничего не выкатывается), второй prepare — выход 2: подготовленный релиз надолго не
+оставлять.
+
+Два вида ручного релиза (stop= в state/prepared и в сообщении prepare):
+  stop=0 — обычный: задержан только из-за файлов deploy/manual/. prepare применяет миграции
+           (они расширяющие/reviewed — старый код с ними работает), finish только переключает,
+           как auto (провал после переключения — автооткат на прежний релиз).
+  stop=1 — релиз с остановкой: в диапазоне есть миграция с отметкой destructive-ok или в плане
+           миграции сторонних пакетов. prepare НЕ применяет ни одной миграции. finish: запись
+           state/maintenance → остановка cargointer-qcluster (ждёт свои задачи до 40 мин),
+           cargointer, cargointer-bot → дамп → migrate → SHA сразу дописывается в
+           state/barriers → переключение current/static → state/maintenance удаляется → запуск
+           → расписания → проверка жизни. Сайт недоступен от остановки cargointer до запуска;
+           после переключения автоотката нет (старый код несовместим с новой схемой), откат
+           назад через этот релиз потом запрещён (барьер). Окно — низкой нагрузки.
+
+--- 5а.1. Порядок
+
+1. Задержка. Telegram: ⏸ «задержан: ручной релиз <short> (относительно выкаченного …)» или
+   «задержан: миграции сторонних пакетов» (или «…destructive-ok…»), содержимое файлов
+   deploy/manual/, список миграций destructive-ok и/или сторонних пакетов;
+   summary задачи deploy — result=5 held. Полный SHA <sha> — коммит main с этим коротким SHA:
+     [Windows] git fetch origin && git log --first-parent --format='%H %s' -5 origin/main
+   (Если после задержки в main пришли ещё пуши, можно готовить и голову main — все пуши после
+   выкаченного релиза пойдут одним ручным релизом; тогда шаги п. 2 — по всему диапазону.)
+
+2. Ручные шаги — файлы deploy/manual/ диапазона (кроме TEMPLATE.txt), обычно один
+   deploy/manual/<APP_VERSION>.txt:
+     $ git -C <BASE>/repo.git diff --name-only --diff-filter=AM "$(basename "$(readlink <BASE>/current)")" <sha> -- deploy/manual/
+     $ git -C <BASE>/repo.git show <sha>:deploy/manual/<APP_VERSION>.txt
+   Разделы файла — «Между prepare и finish» и «После finish» (TEMPLATE.txt). Прочитать до
+   prepare; при stop=1 шаги над данными, которым нужна новая схема, должны стоять в «После
+   finish» (до finish миграции не применены) — иначе исправить файл PR'ом и начать заново.
+
+3. prepare — sha обязательно явный (пусто = голова main). Проверки CI идут как при пуше:
+     [Windows] gh workflow run ci.yml --ref main -f sha=<sha> -f mode=prepare
+     [Windows] gh run list --workflow ci.yml --event workflow_dispatch --limit 3
+       → queued/in_progress (cancelled — вытеснен в группе deploy-prod: запустить снова)
+   → summary задачи deploy: строки step=…, последняя result=6 prepared (job зелёный); Telegram:
+     📦 «подготовлен <short> (stop=0|1): выполните шаги из deploy/manual/… и Run workflow
+     mode=finish (или mode=abort)» и текст ручных шагов.
+   Проверка на сервере:
+     $ cat <BASE>/state/prepared
+       → sha=<sha>, previous=<выкаченный SHA>, stop=0 или stop=1, executor_sha=…
+     $ readlink <BASE>/current
+       → releases/<выкаченный SHA> (не изменился: сайт работает на старом коде)
+     $ test -x <BASE>/releases/<sha>/.venv/bin/python && echo 'релиз собран'
+       → релиз собран
+   Отказы prepare (выход 2, ничего не меняется): уже есть подготовленный релиз (сначала finish
+   или abort); sha не новее current или промежуточный коммит PR; изменённые файлы в current;
+   миграция не прошла серверную проверку (раздел 5). Провал сборки, дампа или migrate — выход 3
+   not-deployed: собранный релиз удалён, current не тронут, state/prepared не записан —
+   устранить причину (<BASE>/shared/logs/deploy.log) и повторить prepare.
+
+4. Шаги «Между prepare и finish» — на сервере, против ПОДГОТОВЛЕННОГО релиза (не current), с
+   прод-настройками, не от root:
+     $ env DJANGO_SETTINGS_MODULE=cargo.settings <BASE>/releases/<sha>/.venv/bin/python <BASE>/releases/<sha>/manage.py <команда>
+   В файле ручных шагов команды записаны с префиксом `sudo -u <APP_USER>` (TEMPLATE.txt) — в
+   сессии самого <APP_USER> он не нужен. При stop=1 миграции релиза ещё НЕ применены. migrate
+   и makemigrations руками не запускать. Передумали — abort (5а.2).
+
+5. finish — тем же <sha> (с пустым sha, если голова main ушла вперёд, finish откажет «finish …,
+   а подготовлен …»). stop=1 — в окно низкой нагрузки:
+     [Windows] gh workflow run ci.yml --ref main -f sha=<sha> -f mode=finish
+   → result=0 finished (job зелёный); Telegram: ✅ «ручной релиз <short> выкачен (finish)» и
+     напоминание о задержанных пушах.
+   Исполнитель finish — deploy/ того же коммита, что у prepare (executor_sha из state/prepared).
+   Отказы finish (выход 2, ничего не меняется): нет state/prepared; sha ≠ подготовленному;
+   current сменился после prepare, нет собранного релиза или state/prepared.plan — «abort и
+   prepare заново». Есть state/inprogress прерванного запуска — 4 interrupted: сначала abort
+   (5а.3).
+   stop=1: остановка qcluster ждёт его задачи до 40 мин — job deploy (таймаут 30 мин) может
+   покраснеть, но исполнитель отвязан от SSH и доводит finish; итог — в Telegram. Новый запуск
+   до итога — 2 busy. Ход окна на сервере:
+     $ tail -f <BASE>/shared/logs/deploy.log
+   Проверка после успеха:
+     $ readlink <BASE>/current
+       → releases/<sha>
+     $ curl -sS --resolve cargointer.kz:443:127.0.0.1 https://cargointer.kz/healthz/; echo
+       → {"status": "ok", "version": "…", "revision": "<sha>"}
+     $ for f in prepared prepared.plan maintenance inprogress; do test -e <BASE>/state/$f && echo "осталось $f"; done
+       → пусто
+     $ grep -cFx <sha> <BASE>/state/barriers 2>/dev/null
+       → 1 при stop=1 (барьер); при stop=0 — 0 или пусто (файла ещё нет)
+     $ systemctl is-active cargointer cargointer-bot cargointer-qcluster
+       → active ×3 (qcluster может быть deactivating — старый процесс доделывает задачи)
+
+6. Шаги «После finish» (current — новый релиз, все миграции применены, сервисы на новом коде) —
+   той же формой команд, что в п. 4 (<BASE>/releases/<sha> теперь = current).
+
+7. Пуши, задержанные во время ручного релиза, сами не выкатятся — auto (голова main):
+     [Windows] gh workflow run ci.yml --ref main -f mode=auto
+   → result=0 deployed (0 noop — голова и есть <sha>; снова 5 held — среди новых пушей свой
+     ручной релиз: 5а заново).
+
+SHA не записан в state/barriers (stop=1; Telegram после finish: «SHA не записан в
+state/barriers — допишите его вручную…» и «state/prepared оставлен (auto задержан): после
+записи SHA в state/barriers выполните mode=abort»). Релиз выкачен, но без барьера rollback
+назад через него не был бы отклонён. Когда выкат не идёт:
+  $ flock -n <BASE>/state/lock true && echo 'выкат не идёт'
+    → выкат не идёт
+  $ grep -qFx <sha> <BASE>/state/barriers 2>/dev/null || printf '%s\n' <sha> >> <BASE>/state/barriers
+  $ grep -cFx <sha> <BASE>/state/barriers
+    → 1
+  [Windows] gh workflow run ci.yml --ref main -f mode=abort
+    → result=0 aborted (state/prepared снят; релиз <sha> — current, не удаляется)
+
+--- 5а.2. Отмена: abort
+
+До finish или после неудачного finish — отменить подготовленный релиз (sha не важен):
+  [Windows] gh workflow run ci.yml --ref main -f mode=abort
+  → result=0 aborted; Telegram: ✅ «abort: подготовленный релиз <short> отменён; current не
+    менялся»
+abort удаляет каталог подготовленного релиза (если он не current), state/prepared и
+state/prepared.plan; current не меняется, ничего не перезапускается. Миграции, применённые
+prepare при stop=0, остаются — они расширяющие/reviewed, старый код с ними работает; при stop=1
+prepare миграций не применял. Если стоит state/maintenance (окно остановки после сбоя finish) —
+сначала разбор окна, как в 5а.3. Вернуться к релизу позже — снова с п. 3 (prepare).
+  $ test -e <BASE>/state/prepared || echo 'подготовленного релиза нет'
+    → подготовленного релиза нет
+Прерванный prepare (перезагрузка, гибель исполнителя: --boot-check или сообщение «прерванный
+выкат …») — тоже abort: собранный релиз и state/prepared (если успел записаться) удаляются,
+current не менялся (после перезагрузки поднимается старый код); затем prepare заново.
+Прерванный finish разбирается abort'ом иначе — state/prepared остаётся (5а.3): после такого
+abort повторить finish или ещё раз abort, чтобы отменить релиз.
+rollback при подготовленном релизе (после своих проверок направления и барьеров) сначала сам
+делает такой abort, затем откатывается; в окне остановки с уже применёнными миграциями — 4
+critical, отката нет.
+
+--- 5а.3. Сбой finish, перезагрузка и окно остановки
+
+stop=0 (как auto): сбой до переключения — 3 not-deployed, прод не тронут; после переключения —
+автооткат на прежний релиз: 3 rolled-back (не помог — 4 critical, раздел 7). state/prepared
+остаётся: устранить причину и повторить finish (п. 5) или abort (5а.2). Прерванный finish
+stop=0 (перезагрузка) — abort возвращает прежний релиз (если переключение могло произойти — с
+перезапуском и проверкой жизни), state/prepared остаётся.
+
+stop=1, сбой ДО переключения (остановка сервисов, дамп, migrate). Сервисы уже остановлены,
+стоит state/maintenance. Исполнитель сравнивает `migrate --plan` подготовленного релиза с
+state/prepared.plan (план на момент prepare):
+  - ни одна миграция релиза не применена → state/maintenance удаляется, юниты запускаются на
+    старом коде, проверка жизни прежнего релиза → result=3 not-deployed «не выкачено, сервисы
+    перезапущены на старом коде …; state/prepared остаётся». Дальше — повторить finish или abort;
+  - применена часть (или план не получен) → result=4 critical «КРИТИЧНО: схема частично
+    изменена, сервисы остановлены …»: юниты стоят, state/maintenance и state/prepared остаются
+    (старый код на изменённой схеме не работает — сайт недоступен). Выход — один из двух:
+      а) устранить причину (tail -n 50 <BASE>/shared/logs/deploy.log) и повторить finish тем же
+         <sha> (п. 5): migrate доприменит оставшиеся миграции, дальше — переключение;
+      б) восстановление из дампа (5а.5).
+    abort здесь не поможет: он делает тот же разбор и выходит с 4, ничего не меняя.
+
+stop=1, сбой ПОСЛЕ migrate (переключение, запуск, расписания, проверка жизни) — result=4
+critical без отката. SHA уже в state/barriers, state/prepared остаётся.
+  - разобраться: tail -n 50 <BASE>/shared/logs/deploy.log; sudo journalctl -u cargointer -n 50 --no-pager;
+  - сайт поднялся на новом релизе (healthz → revision <sha>) или починен — mode=abort снимает
+    state/prepared (релиз — current, не удаляется; current не меняется); исправления — обычным
+    PR и auto;
+  - иначе — раздел 7 «Ручное восстановление» с <R> = <sha> (схема уже новая: с ней совместим
+    только новый релиз; раздел 7 сам снимает state/maintenance и state/prepared) или
+    восстановление из дампа (5а.5).
+
+Перезагрузка VPS или гибель исполнителя в окне остановки (finish stop=1 после записи
+state/maintenance). У всех трёх юнитов ExecStartPre=/usr/bin/test ! -e <BASE>/state/maintenance
+(шаг 6.2): пока файл есть, cargointer, cargointer-bot и cargointer-qcluster не стартуют — и
+после перезагрузки (старый код на изменённой схеме не поднимется). После загрузки
+--boot-check (cron @reboot) пишет в Telegram: «выкат <sha> прерван перезагрузкой на шаге <шаг>;
+выполните Run workflow с mode=abort (sha не важен)» и «сервисы не запущены (окно остановки);
+abort разберёт, применены ли миграции». До abort finish/auto/prepare отказывают (4 interrupted).
+  $ cat <BASE>/state/inprogress <BASE>/state/maintenance
+  $ systemctl is-active cargointer cargointer-bot cargointer-qcluster
+    → не active ×3, пока стоит state/maintenance
+  [Windows] gh workflow run ci.yml --ref main -f mode=abort
+abort разбирает прерванный finish по шагу из state/inprogress; state/prepared остаётся:
+  - шаг до переключения (stop-services, backup, migrate): тот же разбор, что при сбое —
+    ничего не применено → state/maintenance удаляется, юниты запускаются на старом коде,
+    проверка жизни → result=0 aborted, затем повторить finish или ещё раз abort; применено
+    что-то (в том числе migrate успел завершиться целиком) → result=4 critical, ничего не
+    меняется → повторить finish (а) или восстановление из дампа (б), как выше;
+  - шаг переключения и позже → result=4 critical без отката: раздел 7 с <R> = <sha> или
+    восстановление из дампа.
+abort, закончившийся 4 critical, свой state/inprogress снимает — finish, который советует
+сообщение, после него запускается. Сам abort прерван (снова перезагрузка) — повторить abort:
+он продолжает то же восстановление, а убитый на запуске старого кода — заново запускает юниты и
+проверяет жизнь.
+Перезагрузка во время prepare окна остановки не создаёт: поднимается старый код, затем abort
+(5а.2).
+
+--- 5а.4. Откат после ручного релиза
+
+После finish stop=1 SHA релиза — в state/barriers: rollback на любой более старый релиз (и
+через диапазон с отметкой destructive-ok) — выход 2 refused «откат через релиз с остановкой
+невозможен (схема или пакеты несовместимы), восстановление из дампа вручную (барьер <short>)».
+Старый код с новой схемой не работает. Варианты: исправить вперёд (PR → main → auto; при
+необходимости — ещё один ручной релиз) — предпочтительно; или восстановление из дампа (5а.5) с
+потерей данных после дампа. Откат на релизы новее барьера — как обычно (раздел 4).
+  $ cat <BASE>/state/barriers
+После ручного релиза stop=0 откат — как после обычного выката.
+
+--- 5а.5. Восстановление из дампа после ручного релиза
+
+Когда: finish stop=1 закончился 4 critical и довести его нельзя, или нужно вернуться назад
+через барьер. Порядок — раздел 8 «Восстановление из дампа» с <R> = прежний релиз
+(previous= в state/prepared; если его уже нет — строка перед <sha> в state/deployed):
+  $ cat <BASE>/state/prepared 2>/dev/null; tail -n 5 <BASE>/state/deployed
+Дамп — <BASE>/backups/<UTC>-<short>.dump с коротким SHA этого релиза. Их несколько: от prepare
+и от каждой попытки finish. Годится дамп prepare или дамп ПЕРВОЙ попытки finish (оба сняты до
+первого migrate релиза; второй свежее — меньше потерь). Дамп попытки finish, сделанной после 4
+critical «схема частично изменена», снят с уже изменённой схемы — не годится.
+  $ ls -lt <BASE>/backups/ | grep -F -- '-<short>.dump'
+Данные, записанные после дампа, теряются. Раздел 8 снимает state/inprogress, state/prepared и
+state/maintenance; state/barriers и state/deployed не правятся: следующий auto снова задержит
+этот релиз (выход 5) — повторять ручной релиз только после исправления причины.
+
+--- 5а.6. Удаление/переименование колонки или таблицы — два релиза
+
+  N   — код перестаёт читать и писать поле: поле nullable или с db_default, из состояния модели
+        его убирает SeparateDatabaseAndState только с state_operations (колонка в БД
+        остаётся). Обычный автовыкат.
+  N+1 — RemoveField/DeleteModel с отметкой destructive-ok в deploy/migration_approvals.txt и
+        deploy/manual/<APP_VERSION>.txt в том же PR → задержка → ручной релиз stop=1 (5а.1).
+        Старый код (N) колонку уже не читает, поэтому сбой finish N+1 не ломает данные: finish
+        можно повторить. После finish — барьер: назад через N+1 только дампом (5а.5).
+
+
+== 6. Аварийный запуск без GitHub ==
+
+Когда GitHub/Actions недоступен. Те же режимы и проверки (SHA из origin/main,
+поддерживаемый, направление), что по SSH; если git fetch не удался — предупреждение в журнале
+и проверка по уже загруженным ссылкам repo.git (откат на ранее выкаченный коммит возможен и
+без GitHub). Владельцем на сервере, от пользователя приложения:
+  $ sudo -iu <APP_USER> cargointer-deploy <sha> <mode>
+    → строки step=…, затем result=<код> <слово>; код выхода — как в разделе 4
+<mode>: auto | rollback | abort | prepare | finish. Для abort <sha> — любой SHA main, например
+  $ git -C <BASE>/repo.git rev-parse refs/remotes/origin/main
+Не от root; не через ключ выката (по SSH локальные режимы недоступны).
+
+
+== 7. Ручное восстановление ==
+
+Выход из любого тупика (4 КРИТИЧНО, abort не помог). Сначала убедиться, что выкат не идёт:
+  $ flock -n <BASE>/state/lock true && echo 'выкат не идёт'
+    → выкат не идёт (иначе дождаться его итога)
+Состояние:
+  $ readlink <BASE>/current; readlink /var/www/cargointer/static
+  $ cat <BASE>/state/inprogress <BASE>/state/prepared <BASE>/state/maintenance 2>/dev/null
+  $ tail -n 50 <BASE>/shared/logs/deploy.log
+  $ tail -n 5 <BASE>/state/deployed; cat <BASE>/state/barriers 2>/dev/null
+Выбрать целевой релиз <R> (полный SHA): обычно последний из state/deployed, с которым совместима
+текущая схема БД (через барьер назад нельзя — тогда раздел 8). Каталог и venv должны быть:
+  $ test -x <BASE>/releases/<R>/.venv/bin/python && echo ok
+    → ok
+Ссылки атомарно (current — относительная, static — абсолютная, как у выката):
+  $ rm -f <BASE>/current.tmp && ln -s releases/<R> <BASE>/current.tmp && mv -T <BASE>/current.tmp <BASE>/current
+  $ rm -f /var/www/cargointer/static.tmp && ln -s <BASE>/releases/<R>/static /var/www/cargointer/static.tmp && mv -T /var/www/cargointer/static.tmp /var/www/cargointer/static
+Снять флаги (state/maintenance иначе не даст юнитам стартовать):
+  $ rm -f <BASE>/state/inprogress <BASE>/state/prepared <BASE>/state/maintenance
+Перезапуск и проверка жизни:
+  sudo systemctl restart cargointer cargointer-bot
+  sudo systemctl restart --no-block cargointer-qcluster
+  $ curl -sS --resolve cargointer.kz:443:127.0.0.1 https://cargointer.kz/healthz/; echo
+    → {"status": "ok", …, "revision": "<R>"}
+  $ systemctl is-active cargointer cargointer-bot cargointer-qcluster
+    → active ×3 (qcluster может быть deactivating — старый процесс доделывает задачи)
+Дальше обычные выкаты работают (current и state согласованы).
+
+
+== 8. Восстановление из дампа ==
+
+Когда схема БД несовместима с кодом, к которому можно вернуться (сбой после migrate в релизе с
+остановкой, откат через барьер). Данные, записанные после дампа, теряются.
+Дампы — <BASE>/backups/<UTC>-<short>.dump: снят ПЕРЕД миграциями выката <short>, то есть схема
+дампа = релиз, который был current до него (в state/deployed — строка перед этим SHA; это <R>).
+  $ ls -lt <BASE>/backups/
+  $ test -x <BASE>/releases/<R>/.venv/bin/python && echo ok
+    → ok (релиза нет — собирать вручную по образцу deploy/lib/build.sh; лучше разбор с владельцем)
+Остановить три юнита (qcluster ждёт свои задачи до 40 мин) и не дать им подняться:
+  $ printf 'sha=manual\n' > <BASE>/state/maintenance
+  sudo systemctl stop cargointer-qcluster cargointer cargointer-bot
+Восстановить (DB_* из shared/.env; значения не печатаются; --single-transaction — всё или ничего):
+  $ cd <BASE>/releases/<R> && .venv/bin/python -c '
+import os, subprocess, sys
+from dotenv import dotenv_values
+e = dotenv_values("<BASE>/shared/.env")
+env = dict(os.environ, PGPASSWORD=e.get("DB_PASSWORD") or "")
+sys.exit(subprocess.call(["pg_restore", "--clean", "--if-exists", "--single-transaction", "--no-owner",
+                          "-h", e["DB_HOST"], "-p", e.get("DB_PORT") or "5432", "-U", e["DB_USER"],
+                          "-d", e["DB_NAME"], sys.argv[1]], env=env))
+' <BASE>/backups/<дамп>.dump; echo "exit=$?"; cd -
+    → exit=0
+(То же коротко: pg_restore --clean --if-exists --single-transaction --no-owner -h … -U … -d … <дамп> с PGPASSWORD.)
+  $ cd <BASE>/releases/<R> && env DJANGO_SETTINGS_MODULE=cargo.settings .venv/bin/python manage.py migrate --plan; cd -
+    → No planned migration operations. (схема = релиз <R>)
+Переключить current/static на <R>, снять флаги и запустить — как в разделе 7 (ссылки, rm -f
+state/inprogress state/prepared state/maintenance, перезапуск, /healthz/ с revision <R>).
+state/barriers и state/deployed не править: следующий auto снова выкатит голову main
+(если она по-прежнему несовместима — исправить в коде новым релизом).
+
+
+== 9. Обёртка: переустановка ==
+
+Обёртка /usr/local/bin/cargointer-deploy стабильна и сама не обновляется. Если итоговое
+сообщение выката содержит «обёртка на сервере устарела — переустановите» (версия в коммите
+отличается от установленной) — переустановить из выкаченного релиза, когда выкат не идёт:
+  $ flock -n <BASE>/state/lock true && echo 'выкат не идёт'
+    → выкат не идёт
+  $ T=$(mktemp -d) && git -C <BASE>/repo.git archive "$(basename "$(readlink <BASE>/current)")" deploy/ | tar -x -C "$T" && cd "$T"
+  sudo install -m 755 deploy/cargointer-deploy /usr/local/bin/
+  $ cmp deploy/cargointer-deploy /usr/local/bin/cargointer-deploy && echo 'обёртка обновлена'
+    → обёртка обновлена
+  $ diff <(grep -oE '^[A-Z_]+=' deploy/cargointer-deploy.conf.example) <(grep -oE '^[A-Z_]+=' /etc/cargointer-deploy.conf)
+    → пусто (новые ключи — дописать в /etc/cargointer-deploy.conf: sudoedit)
+  $ cd ~ && rm -rf "$T"
+Путь обёртки не меняется — sudoers и authorized_keys не трогаются.
+
+
+== 10. Примечания ==
+
+- TimeoutStopSec=2400 у cargointer-qcluster: перезагрузка VPS может задержаться до 40 мин —
+  systemd ждёт, пока qcluster доделает задачи. Срочная перезагрузка:
+  sudo systemctl kill -s KILL cargointer-qcluster (задачи оборвутся), затем reboot.
+- MemoryHigh исполнителя (MEMORY_HIGH) действует, только если пользовательским юнитам
+  делегирован контроллер памяти (на проде — да). Проверка:
+  $ cat /sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers
+    → … memory …
+  Без него свойство молча игнорируется — остаются Nice=10 и IOSchedulingClass=idle.
+- Rosetta на проде только для чтения (ROSETTA_WRITE_ENABLED=false: POST под /rosetta/ → 403):
+  переводы правятся локально и едут через git (.po и .mo).
+- На проде makemigrations НЕ запускается никогда (миграции — только из git; runbook'и
+  STRUCTURE.md §13–§17 в части makemigrations на проде устарели). migrate руками тоже не
+  запускается — его делает выкат.
+- В <BASE>/current и releases/ ничего не править и не делать git pull/checkout: изменённые
+  файлы в current → auto отказывает (выход 2); правка — только через git.
+- Обёртку, deploy.sh и manage.py выката не запускать от root (испортит права shared/logs и state/).
+- qcluster и бот запускаются через bash -c 'exec "$(readlink -f <BASE>/current/.venv)/bin/python" …'
+  (шаг 6.2): если запустить их как <BASE>/current/.venv/bin/python, Python находит
+  site-packages по пути через ссылку current, и старый qcluster, доделывающий задачи до 40 мин
+  после переключения, лениво импортировал бы модули уже из нового venv. Не «упрощать» ExecStart
+  обратно. У gunicorn этой проблемы нет: его shebang указывает на venvs/<hash>.
+- Ожидающий ручной запуск в группе concurrency deploy-prod вытесняется более новым ожидающим —
+  после Run workflow убедиться, что запуск пошёл (раздел 4).
+- Журнал выката — <BASE>/shared/logs/deploy.log (logrotate: 10 МБ × 5, copytruncate);
+  в Telegram значения переменных .env с KEY|SECRET|TOKEN|PASSWORD|PASS в имени заменяются на ***.
+- Уборка раз в месяц (авто-уборки нет): репозиторий <BASE>/repo.git работает с gc.auto=0, а кэш pip
+  под ~/.cache растёт без предела:
+  $ sudo -iu <APP_USER> git -C <BASE>/repo.git gc
+  $ sudo -iu <APP_USER> pip cache purge

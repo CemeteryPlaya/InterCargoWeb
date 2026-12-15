@@ -1,0 +1,280 @@
+#!/usr/bin/env bash
+# Стаб curl (bash-стенд выката). calls.log: «curl <argv>» (конфиг со stdin туда не попадает).
+#
+# Telegram (--config - / -K -): конфиг читается со stdin (url = "…", data-urlencode = "…";
+#   кавычки и \" \\ \n \t раскрываются), так же понимаются --data-urlencode/--data*/--url в argv.
+#   Поля формы — как их увидит Telegram: --data-urlencode «имя=значение»/«имя@файл» — значение в
+#   точности (curl его кодирует); -d/--data, --data-raw, --data-binary уходят БЕЗ кодирования —
+#   части тела склеиваются через «&» и декодируются как форма (& делит поля, + → пробел,
+#   %xx → байт; -d @файл — содержимое без переводов строк); -F «имя=значение»/«имя=<файл» — как есть.
+#   Доставленное сообщение n (1, 2, …): $STUB_DIR/tg/<n>.txt — декодированный текст
+#   (text@<файл> — содержимое файла, text=<строка> — строка), $STUB_DIR/tg/<n>.meta —
+#   chat_id=, url= (токен заменён на <token>), token_matches_env=yes|no (сверка с
+#   TELEGRAM_BOT_TOKEN из <BASE>/shared/.env). Ответ {"ok":true}.
+#   STUB_TG_FAIL=1 — каждая отправка: выход 7, без tg/<n>.txt;
+#   STUB_TG_FAIL_FIRST=<N> — сбой первых N отправок (счётчик попыток — $STUB_DIR/.count.tg-attempt).
+# HTTP: хост URL должен быть в --resolve <хост>:<порт>:<адрес>, иначе выход 6 (сети нет).
+#   /healthz/ — 200 и JSON {"status": "ok", "version": "<APP_VERSION>", "revision": "<REVISION>"}
+#     из релиза $(readlink -f <BASE>/current); нет current — 502;
+#     STUB_HEALTH_DOWN=1|<SHA> — 502 (всегда | когда REVISION current начинается с SHA);
+#     STUB_HEALTH_STALE=1|<SHA> — revision «прежний»: последний отданный не устаревшим
+#       (нет такого — 40 нулей); иначе отданная revision запоминается ($STUB_DIR/served_rev).
+#   /static/<путь> — 200 только если STATIC_LINK/<путь> — файл 644, а каталоги пути от него до
+#     <BASE> — 755; нет файла — 404, иначе 403.
+#   Прочее — 404.
+#   Поддерживаются -o/--output, -w/--write-out (%{http_code}, %{response_code}, \n),
+#   -f/--fail (код ≥ 400 → выход 22), -i/--include; -s -S -m/--max-time и т.п. игнорируются.
+set -Eeuo pipefail
+: "${STUB_DIR:?стаб вызывается только внутри стенда}"
+# shellcheck source=/dev/null  # копия deploy/tests/lib.sh, её кладёт world_new
+. "$STUB_DIR/lib.sh"
+stub_signal_hook curl "$@"
+
+config_stdin=0 url='' out='' wfmt='' fail_http=0 include=0
+resolves=() datas=()
+while (($#)); do
+    case $1 in
+        --config | -K)
+            [[ $2 == - ]] && config_stdin=1
+            shift
+            ;;
+        --config=-) config_stdin=1 ;;
+        --resolve) resolves+=("$2"); shift ;;
+        --resolve=*) resolves+=("${1#*=}") ;;
+        --url) url=$2; shift ;;
+        -o | --output) out=$2; shift ;;
+        -w | --write-out) wfmt=$2; shift ;;
+        --data-urlencode) datas+=("U:$2"); shift ;;
+        -d | --data) datas+=("D:$2"); shift ;;
+        --data-raw) datas+=("R:$2"); shift ;;
+        --data-binary) datas+=("B:$2"); shift ;;
+        -F | --form) datas+=("F:$2"); shift ;;
+        -m | --max-time | --connect-timeout | -H | --header | -X | --request | -A | --user-agent | \
+            --retry | --retry-delay | --retry-max-time | --cacert | -u | --user) shift ;;
+        -f | --fail | --fail-with-body) fail_http=1 ;;
+        -i | --include) include=1 ;;
+        --silent | --show-error | --insecure | --location | --compressed | --http1.1 | -k | -L | -v | -q) ;;
+        -[a-zA-Z]*)
+            [[ $1 =~ ^-[a-zA-Z]+$ ]] || { echo "curl (стаб): неизвестная опция $1" >&2; exit 2; }
+            [[ $1 == *f* ]] && fail_http=1
+            [[ $1 == *i* ]] && include=1
+            ;;
+        --*) echo "curl (стаб): неизвестная опция $1" >&2; exit 2 ;;
+        *) url=$1 ;;
+    esac
+    shift
+done
+
+# Раскрыть значение строки конфига curl: снять кавычки, \\ \" \n \t.
+unquote() {
+    local v=$1
+    if [[ $v == \"*\" ]]; then
+        v=${v:1:${#v}-2}
+        v=${v//\\\\/$'\x01'}
+        v=${v//\\\"/\"}
+        v=${v//\\n/$'\n'}
+        v=${v//\\t/$'\t'}
+        v=${v//$'\x01'/\\}
+    fi
+    printf '%s' "$v"
+}
+
+if ((config_stdin)); then
+    while IFS= read -r line || [[ -n $line ]]; do
+        line=${line%$'\r'}
+        [[ $line =~ ^[[:space:]]*(#|$) ]] && continue
+        if [[ $line =~ ^[[:space:]]*-{0,2}([a-z-]+)[[:space:]]*[=:]?[[:space:]]*(.*)$ ]]; then
+            key=${BASH_REMATCH[1]}
+            val=$(unquote "${BASH_REMATCH[2]}")
+            case $key in
+                url) url=$val ;;
+                data-urlencode) datas+=("U:$val") ;;
+                data | d) datas+=("D:$val") ;;
+                data-raw) datas+=("R:$val") ;;
+                data-binary) datas+=("B:$val") ;;
+                form | F) datas+=("F:$val") ;;
+                output | o) out=$val ;;
+                write-out | w) wfmt=$val ;;
+                fail | f) fail_http=1 ;;
+            esac
+        fi
+    done
+fi
+
+# form_decode S → REPLY: декодирование поля формы: + → пробел, %xx → байт (неверное %… — как есть);
+# через REPLY, а не $(…), чтобы не терять завершающие %0A.
+form_decode() {
+    local s=${1//+/ } out='' pre ch
+    while [[ $s == *%* ]]; do
+        pre=${s%%\%*}
+        s=${s#*\%}
+        out+=$pre
+        if [[ $s =~ ^[0-9A-Fa-f]{2} ]]; then
+            printf -v ch '%b' "\\x${s:0:2}"
+            out+=$ch
+            s=${s:2}
+        else
+            out+=%
+        fi
+    done
+    REPLY=$out$s
+}
+
+respond() { # CODE BODY
+    local code=$1 body=$2 w
+    if ((fail_http)) && ((code >= 400)); then
+        echo "curl: (22) The requested URL returned error: $code" >&2
+        if [[ -n $wfmt ]]; then
+            w=${wfmt//'%{http_code}'/$code}
+            w=${w//'%{response_code}'/$code}
+            printf '%b' "$w"
+        fi
+        exit 22
+    fi
+    {
+        ((include)) && printf 'HTTP/1.1 %s Stub\r\n\r\n' "$code"
+        printf '%s' "$body"
+    } >"${out:-/dev/stdout}"
+    if [[ -n $wfmt ]]; then
+        w=${wfmt//'%{http_code}'/$code}
+        w=${w//'%{response_code}'/$code}
+        printf '%b' "$w"
+    fi
+    exit 0
+}
+
+# --- Telegram -----------------------------------------------------------------------
+if [[ $url == https://api.telegram.org/* ]]; then
+    n=$(stub_counter tg-attempt)
+    if [[ $(stub_knob STUB_TG_FAIL) == 1 ]] || ((n <= $(stub_knob STUB_TG_FAIL_FIRST 0))); then
+        echo "curl: (7) Failed to connect to api.telegram.org port 443: Connection refused" >&2
+        exit 7
+    fi
+    text='' chat='' body=''
+    set_field() { # NAME VALUE
+        case $1 in
+            text) text=$2 ;;
+            chat_id) chat=$2 ;;
+        esac
+    }
+    for d in "${datas[@]}"; do
+        kind=${d%%:*}
+        d=${d#*:}
+        case $kind in
+            U)
+                name=${d%%[=@]*}
+                rest=${d:${#name}}
+                if [[ $rest == @* ]]; then val=$(cat -- "${rest:1}"); else val=${rest#=}; fi
+                set_field "$name" "$val"
+                ;;
+            F)
+                name=${d%%=*}
+                val=${d#*=}
+                if [[ $val == [\<@]* ]]; then val=$(cat -- "${val:1}"); fi
+                set_field "$name" "$val"
+                ;;
+            D | R | B)
+                if [[ $kind != R && $d == @* ]]; then
+                    val=$(cat -- "${d:1}")
+                    [[ $kind == D ]] && val=$(printf '%s' "$val" | tr -d '\r\n')
+                else
+                    val=$d
+                fi
+                body+=${body:+&}$val
+                ;;
+        esac
+    done
+    # Тело без кодирования — как его разберёт Telegram (application/x-www-form-urlencoded).
+    if [[ -n $body ]]; then
+        IFS='&' read -r -a pairs <<<"$body"
+        for pair in "${pairs[@]}"; do
+            [[ -n $pair ]] || continue
+            if [[ $pair == *=* ]]; then
+                form_decode "${pair%%=*}"
+                name=$REPLY
+                form_decode "${pair#*=}"
+                set_field "$name" "$REPLY"
+            else
+                form_decode "$pair"
+                set_field "$REPLY" ''
+            fi
+        done
+    fi
+    token=${url#https://api.telegram.org/bot}
+    token=${token%%/*}
+    # Значение — как его прочтёт python-dotenv: отступ, export, пробелы вокруг «=», кавычки,
+    # комментарий « #…» после значения.
+    envtok=$(grep -E '^[[:space:]]*(export[[:space:]]+)?TELEGRAM_BOT_TOKEN[[:space:]]*=' \
+        "$(stub_base)/shared/.env" 2>/dev/null | tail -n 1 || true)
+    envtok=${envtok%$'\r'}
+    envtok=${envtok#*=}
+    envtok=${envtok#"${envtok%%[![:space:]]*}"}
+    if [[ $envtok == [\"\']* ]]; then
+        q=${envtok:0:1}
+        envtok=${envtok:1}
+        envtok=${envtok%%"$q"*}
+    else
+        [[ $envtok =~ [[:space:]]+# ]] && envtok=${envtok%%"${BASH_REMATCH[0]}"*}
+        envtok=${envtok%"${envtok##*[![:space:]]}"}
+    fi
+    match=no
+    [[ -n $token && $token == "$envtok" ]] && match=yes
+    m=$(stub_counter tg)
+    printf '%s\n' "$text" >"$STUB_DIR/tg/$m.txt"
+    printf 'chat_id=%s\nurl=%s\ntoken_matches_env=%s\n' \
+        "$chat" "${url/bot$token\//bot<token>/}" "$match" >"$STUB_DIR/tg/$m.meta"
+    respond 200 '{"ok":true,"result":{}}'
+fi
+
+# --- HTTP через --resolve -----------------------------------------------------------
+[[ $url =~ ^(https?)://([^/:]+)(:([0-9]+))?(/.*)?$ ]] || { echo "curl: (3) URL rejected: $url" >&2; exit 3; }
+scheme=${BASH_REMATCH[1]} host=${BASH_REMATCH[2]} port=${BASH_REMATCH[4]} path=${BASH_REMATCH[5]:-/}
+[[ -n $port ]] || { if [[ $scheme == https ]]; then port=443; else port=80; fi; }
+resolved=0
+for r in "${resolves[@]}"; do
+    [[ $r == "$host:$port:"* ]] && resolved=1
+done
+((resolved)) || { echo "curl: (6) Could not resolve host: $host" >&2; exit 6; }
+
+base=$(stub_base)
+
+knob_hits() { # VALUE REV — ключ 1 или префикс REV
+    [[ -n $1 ]] || return 1
+    [[ $1 == 1 ]] && return 0
+    [[ -n $2 && ${#1} -ge 7 && $2 == "$1"* ]]
+}
+
+case $path in
+    /healthz | /healthz/)
+        cur=$(readlink -f "$base/current" 2>/dev/null || true)
+        [[ -n $cur && -d $cur ]] || respond 502 '<html>502 Bad Gateway</html>'
+        rev=$(head -n 1 "$cur/REVISION" 2>/dev/null || true)
+        knob_hits "$(stub_knob STUB_HEALTH_DOWN)" "$rev" && respond 502 '<html>502 Bad Gateway</html>'
+        if knob_hits "$(stub_knob STUB_HEALTH_STALE)" "$rev"; then
+            rev=$(cat "$STUB_DIR/served_rev" 2>/dev/null || echo 0000000000000000000000000000000000000000)
+        else
+            printf '%s\n' "$rev" >"$STUB_DIR/served_rev"
+        fi
+        ver=$(sed -n "s/^APP_VERSION = '\(.*\)'.*/\1/p" "$cur/cargo/settings.py" 2>/dev/null | head -n 1 || true)
+        respond 200 "{\"status\": \"ok\", \"version\": \"$ver\", \"revision\": \"$rev\"}"
+        ;;
+    /static/*)
+        link=$(conf_value STATIC_LINK)
+        file="$link/${path#/static/}"
+        [[ -f $file ]] || respond 404 'Not Found'
+        [[ $(stat -L -c %a "$file") == 644 ]] || respond 403 'Forbidden'
+        real=$(readlink -f "$file")
+        stop=$(readlink -f "$base")
+        [[ $real == "$stop"/* ]] || stop=$(readlink -f "$link")
+        dir=$(dirname "$real")
+        while :; do
+            [[ $(stat -c %a "$dir") == 755 ]] || respond 403 'Forbidden'
+            [[ $dir == "$stop" || $dir == / ]] && break
+            dir=$(dirname "$dir")
+        done
+        respond 200 "$(cat "$file")"
+        ;;
+    *)
+        respond 404 'Not Found'
+        ;;
+esac

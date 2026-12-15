@@ -1,0 +1,42 @@
+# /etc/cargointer-deploy.conf — параметры сервера для выката InterCargo.
+# Ставится при переходе (deploy/SETUP.txt, шаг 3): sudo install -m 644 … /etc/cargointer-deploy.conf
+#
+# Формат: строки KEY=VALUE без кавычек и пробелов вокруг «=»; файл НЕ исполняется — каждый
+# ключ читается `grep "^KEY="` (conf_get в deploy/cargointer-deploy и deploy/lib/common.sh),
+# главная — последняя строка ключа. Нет ключа — значение по умолчанию из кода (кроме BASE).
+# Секретов здесь нет: токен Telegram, DEPLOY_NOTIFY_CHAT_ID и DB_* — только в <BASE>/shared/.env.
+# Значения прода — из deploy/stage0/facts.txt (Этап 0, снимок 2026-12-15).
+
+# Корень раскладки: repo.git, releases/, venvs/, shared/, current, backups/, state/ (обязателен).
+BASE=/srv/cargointer
+# Ссылка статики для Nginx (переключается вместе с current на <BASE>/releases/<sha>/static).
+STATIC_LINK=/var/www/cargointer/static
+# Системный Python для venv релизов (прод: 3.14; системный python3 там — 3.10).
+PYTHON_BIN=/usr/bin/python3.14
+# Что в релизе — ссылки на <BASE>/shared/<имя> (через пробел; изменяемое во время работы).
+SHARED_LINKS=.env logs bot.log
+# -p MemoryHigh= для юнита исполнителя (≈ треть свободной памяти; контроллер памяти
+# пользовательским юнитам на проде делегирован). Пусто — свойство не передаётся.
+MEMORY_HIGH=300M
+# Путь обёртки (ExecStopPost исполнителя, --notify, отложенная проверка qcluster).
+WRAPPER=/usr/local/bin/cargointer-deploy
+# Опрос status-файла обёрткой, с.
+POLL_INTERVAL=2
+# Сколько auto ждёт занятую блокировку state/lock, с (20 мин; job ещё жив).
+LOCK_WAIT_SECONDS=1200
+# Проверка жизни: предел ожидания /healthz/, с; пауза перед повторной проверкой is-active, с.
+HEALTH_TIMEOUT=40
+HEALTH_SETTLE=5
+# --boot-check (cron @reboot): попыток отправки в Telegram и пауза между ними, с.
+BOOT_RETRY_COUNT=10
+BOOT_RETRY_SLEEP=30
+# Отложенная проверка qcluster после выката (systemd-run --on-active=…).
+QCHECK_DELAY=55m
+# Хранение: столько последних релизов и venv (+ текущий и предыдущий всегда).
+KEEP_RELEASES=3
+# Свободное место, КБ: перед сборкой (1,5 ГБ) и перед дампом (1 ГБ; и не меньше 2× последнего дампа).
+MIN_FREE_KB_BUILD=1572864
+MIN_FREE_KB_BACKUP=1048576
+# Ротация дампов backups/: дампы старше DUMP_MAX_AGE_DAYS удаляются сверх DUMP_KEEP последних.
+DUMP_KEEP=5
+DUMP_MAX_AGE_DAYS=30

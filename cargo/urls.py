@@ -23,7 +23,11 @@ from django.contrib.sitemaps.views import sitemap
 from mainview import views as mainview_views
 from mainview import seo as mainview_seo
 
+from cargo.healthz import healthz
+
 urlpatterns = [
+    # Проверка жизни для выката (CI/CD)
+    path('healthz/', healthz, name='healthz'),
     # SEO: robots.txt и sitemap.xml в корне домена
     path('robots.txt', mainview_seo.robots_txt, name='robots_txt'),
     path('sitemap.xml', sitemap, {'sitemaps': mainview_seo.SITEMAPS}, name='django.contrib.sitemaps.views.sitemap'),

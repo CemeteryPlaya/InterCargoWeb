@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 23:05+0500\n"
+"POT-Creation-Date: 2026-12-15 03:12+0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -45,12 +45,12 @@ msgstr "Tablet"
 msgid "Не определено"
 msgstr "Unknown"
 
-#: .\analytics\audience.py:24 .\cargo\settings.py:179
+#: .\analytics\audience.py:24 .\cargo\settings.py:161
 #: .\myprofile\templates\desktop\settings.html:186
 msgid "Русский"
 msgstr "Russian"
 
-#: .\analytics\audience.py:24 .\cargo\settings.py:180
+#: .\analytics\audience.py:24 .\cargo\settings.py:162
 #: .\myprofile\templates\desktop\settings.html:194
 msgid "Қазақша"
 msgstr "Kazakh"
@@ -861,7 +861,13 @@ msgstr "Ad links (UTM)"
 msgid "Внутренние переходы"
 msgstr "Internal navigation"
 
-#: .\cargo\settings.py:181
+#: .\cargo\middleware.py:45
+msgid ""
+"Редактирование переводов на этом сервере отключено: переводы правятся "
+"локально и выкатываются через git."
+msgstr "Editing translations is disabled on this server: translations are edited locally and shipped via git."
+
+#: .\cargo\settings.py:163
 msgid "English"
 msgstr "English"
 
@@ -9812,7 +9818,9 @@ msgstr "Consent to the offer and refund terms"
 msgid ""
 "Когда клиент подтвердил согласие с публичной офертой и условиями возврата "
 "денежных средств перед оплатой."
-msgstr "When the customer confirmed agreement with the public offer and the refund terms before paying."
+msgstr ""
+"When the customer confirmed agreement with the public offer and the refund "
+"terms before paying."
 
 #: .\payments\models.py:75
 msgid "Последний postLink"

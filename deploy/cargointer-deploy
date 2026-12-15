@@ -1,0 +1,823 @@
+#!/usr/bin/env bash
+# cargointer-deploy — стабильная обёртка выката InterCargo (спека «Обёртка»).
+# Ставится при переходе в /usr/local/bin/cargointer-deploy; forced command SSH-ключа выката
+# (`restrict,command="/usr/local/bin/cargointer-deploy" ssh-ed25519 …`).
+#
+# По SSH (задан SSH_CONNECTION) команда берётся только из SSH_ORIGINAL_COMMAND, строго
+#   «<sha 40 hex> <auto|prepare|finish|abort|rollback>»; аргументы командной строки игнорируются.
+# Локально (нет SSH_CONNECTION — владелец на сервере от пользователя приложения или cron):
+#   <sha> <mode>           аварийный запуск: те же проверки; GitHub недоступен — по кешу repo.git
+#   --post-check <runid>   из ExecStopPost юнита исполнителя: нет result → result=4 executor-died
+#   --notify               текст со stdin → Telegram (фильтр секретов, обрезка); выход всегда 0
+#   --boot-check           из cron @reboot: сообщает о прерванном перезагрузкой выкате; выход всегда 0
+#   --qcluster-check <runid>  отложенная проверка фоновых задач после выката; выход всегда 0
+#   --bootstrap <sha>      переход: сборка базового релиза (без миграций и переключения), SHA в
+#                          state/deployed; исполнитель — на переднем плане, без systemd-run
+#
+# stdout — только строки статуса (^step=[a-z-]+ (ok|fail|skip)$, ^result=[0-9] [a-z-]+$),
+# stderr пуст; всё прочее — в <BASE>/shared/logs/deploy.log. Коды выхода — только 0/2/3/4/5/6.
+# Конфиг — /etc/cargointer-deploy.conf (KEY=VALUE, читается grep, не исполняется); путь
+# переопределяет CARGOINTER_DEPLOY_CONF.
+set -Eeuo pipefail
+
+readonly SHA_MODE_RE='^[0-9a-f]{40} (auto|prepare|finish|abort|rollback)$'
+readonly SHA_RE='^[0-9a-f]{40}$'
+readonly RUNID_RE='^[0-9]{14}-[0-9a-f]{6}$'
+readonly STEP_LINE_RE='^step=[a-z-]+ (ok|fail|skip)$'
+readonly RESULT_LINE_RE='^result=([0-9]) ([a-z-]+)$'
+readonly SECRET_NAME_RE='KEY|SECRET|TOKEN|PASSWORD|PASS'
+readonly SUPPORTED_PATHS=(deploy/deploy.sh myprofile/migrations/0001_initial.py constraints.txt)
+readonly NO_RESULT_SECONDS=30
+readonly FETCH_TIMEOUT=300
+readonly TG_MAX_CHARS=4000
+readonly TG_TAIL='…(обрезано, полный текст в deploy.log)'
+
+# KIND: deploy — запуск выката (итог — строка result= и код из набора);
+#       service — --post-check/--notify/--boot-check/--qcluster-check (вывода нет, выход всегда 0).
+KIND=deploy
+RESULT_DONE=0
+LAUNCHED=0
+if [[ -z ${SSH_CONNECTION-} && (${1-} == --post-check || ${1-} == --notify || ${1-} == --boot-check || ${1-} == --qcluster-check) ]]; then
+    KIND=service
+fi
+
+# Строки статуса — в исходный stdout (fd 3); до открытия журнала прочий вывод — никуда.
+exec 3>&1 >/dev/null 2>&1
+
+CONF=${CARGOINTER_DEPLOY_CONF:-/etc/cargointer-deploy.conf}
+BASE='' STATE='' REPO='' ENV_FILE='' LOG=/dev/null
+
+# --------------------------------------------------------------------------------------
+# Общее
+# --------------------------------------------------------------------------------------
+
+# conf_get KEY DEFAULT — последняя строка KEY= конфига, иначе DEFAULT.
+conf_get() {
+    local line=''
+    if [[ -r $CONF ]]; then
+        line=$(grep -E "^$1=" "$CONF" | tail -n 1) || true
+    fi
+    line=${line%$'\r'}
+    if [[ -n $line ]]; then
+        printf '%s\n' "${line#*=}"
+    else
+        printf '%s\n' "${2-}"
+    fi
+}
+
+# conf_num KEY DEFAULT — числовой ключ (целое или десятичное); мусор → DEFAULT.
+conf_num() {
+    local v
+    v=$(conf_get "$1" "$2")
+    if [[ $v =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+        printf '%s\n' "$v"
+    else
+        printf '%s\n' "$2"
+    fi
+}
+
+log() {
+    printf '%s cargointer-deploy[%s]: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$$" "$*" >&2
+}
+
+emit() {
+    printf '%s\n' "$1" >&3 || true
+}
+
+# finish CODE WORD [MSG] — итог запуска: строка статуса, журнал, выход с CODE.
+finish() {
+    if [[ -n ${3-} ]]; then
+        log "$3"
+    fi
+    log "итог: result=$1 $2"
+    RESULT_DONE=1
+    emit "result=$1 $2"
+    exit "$1"
+}
+
+# on_exit — итог есть всегда: непредвиденный выход до запуска исполнителя — 3 launch-failed
+# (ничего не начато), после — 4 no-result (состояние неизвестно). --post-check/--notify — 0.
+# shellcheck disable=SC2317  # вызывается только из trap EXIT; shellcheck 0.9 считает тело недостижимым
+on_exit() {
+    local rc=$? code=3 word=launch-failed
+    [[ $KIND != service ]] || rc=0
+    if [[ $KIND == deploy && $RESULT_DONE == 0 ]]; then
+        if [[ $LAUNCHED == 1 ]]; then
+            code=4 word=no-result
+        fi
+        RESULT_DONE=1
+        log "непредвиденный выход обёртки (код $rc): result=$code $word"
+        emit "result=$code $word"
+        rc=$code
+    fi
+    exit "$rc"
+}
+trap on_exit EXIT
+
+# state_get FILE KEY — значение key= файла состояния (нечитаемый/нет — пусто).
+state_get() {
+    local v=''
+    if [[ -r $1 ]]; then
+        v=$(sed -n "s/^$2=//p" "$1" 2>/dev/null | tail -n 1) || true
+    fi
+    printf '%s\n' "$v"
+}
+
+# unescape_dq S → REPLY: экранирование в "…" как у python-dotenv: \\ \' \" \a \b \f \n \r \t \v;
+# прочие «\x» остаются как есть.
+unescape_dq() {
+    local s=$1 out='' i c
+    for ((i = 0; i < ${#s}; i++)); do
+        c=${s:i:1}
+        if [[ $c == \\ ]] && ((i + 1 < ${#s})); then
+            case ${s:i+1:1} in
+                \\) c=\\ ;;
+                \') c=\' ;;
+                \") c=\" ;;
+                a) c=$'\a' ;;
+                b) c=$'\b' ;;
+                f) c=$'\f' ;;
+                n) c=$'\n' ;;
+                r) c=$'\r' ;;
+                t) c=$'\t' ;;
+                v) c=$'\v' ;;
+                *) c=\\${s:i+1:1} ;;
+            esac
+            i=$((i + 1))
+        fi
+        out+=$c
+    done
+    REPLY=$out
+}
+
+# unescape_sq S → REPLY: в '…' python-dotenv раскрывает только \\ и \'.
+unescape_sq() {
+    local s=$1 out='' i c
+    for ((i = 0; i < ${#s}; i++)); do
+        c=${s:i:1}
+        if [[ $c == \\ ]] && [[ ${s:i+1:1} == [\\\'] ]]; then
+            c=${s:i+1:1}
+            i=$((i + 1))
+        fi
+        out+=$c
+    done
+    REPLY=$out
+}
+
+# env_parse_line LINE → EP_NAME, EP_VALUE, EP_RAW; 1 — строка не присваивание.
+# Правила python-dotenv (так .env читает Django, cargo/settings.py): отступ, «export» с
+# пробелами, пробелы вокруг «=»; "…"/'…' — до парной кавычки (хвост строки, в том числе
+# комментарий, отбрасывается), с экранированием dotenv; без кавычек — срезается « #…» и
+# хвостовые пробелы. EP_RAW — всё после «=» (без \r и крайних пробелов) для защитной маски.
+# Не поддерживаются: многострочные значения в кавычках (незакрытая кавычка — значение до конца
+# строки) и подстановка ${VAR}.
+readonly ENV_ASSIGN_RE='^[[:space:]]*(export[[:space:]]+)?([^=#[:space:]]+)[[:space:]]*=[[:space:]]*(.*)$'
+readonly ENV_DQ_RE='^"((\\"|[^"])*)"'
+readonly ENV_SQ_RE="^'((\\\\'|[^'])*)'"
+env_parse_line() {
+    local line=${1%$'\r'} rest
+    [[ $line =~ $ENV_ASSIGN_RE ]] || return 1
+    EP_NAME=${BASH_REMATCH[2]}
+    rest=${BASH_REMATCH[3]}
+    rest=${rest%"${rest##*[![:space:]]}"}
+    EP_RAW=$rest
+    if [[ $rest =~ $ENV_DQ_RE ]]; then
+        unescape_dq "${BASH_REMATCH[1]}"
+        EP_VALUE=$REPLY
+    elif [[ $rest =~ $ENV_SQ_RE ]]; then
+        unescape_sq "${BASH_REMATCH[1]}"
+        EP_VALUE=$REPLY
+    elif [[ $rest == [\"\']* ]]; then
+        EP_VALUE=${rest:1}
+    else
+        if [[ $rest =~ [[:space:]]+# ]]; then
+            rest=${rest%%"${BASH_REMATCH[0]}"*}
+        fi
+        EP_VALUE=${rest%"${rest##*[![:space:]]}"}
+    fi
+    return 0
+}
+
+# env_get NAME — значение из shared/.env по правилам python-dotenv; последняя строка NAME — главная.
+env_get() {
+    local line value=''
+    if [[ -r $ENV_FILE ]]; then
+        while IFS= read -r line || [[ -n $line ]]; do
+            if env_parse_line "$line" && [[ $EP_NAME == "$1" ]]; then
+                value=$EP_VALUE
+            fi
+        done <"$ENV_FILE"
+    fi
+    printf '%s\n' "$value"
+}
+
+# secret_values — строками «длина<TAB>значение» значения (≥ 6 символов) переменных .env с
+# именами по SECRET_NAME_RE: разобранное значение каждой их строки и, на случай расхождения
+# разбора с dotenv, «сырое» (всё после «=»), если оно другое.
+secret_values() {
+    local line v
+    [[ -r $ENV_FILE ]] || return 0
+    while IFS= read -r line || [[ -n $line ]]; do
+        env_parse_line "$line" || continue
+        [[ ${EP_NAME^^} =~ $SECRET_NAME_RE ]] || continue
+        for v in "$EP_VALUE" "$EP_RAW"; do
+            if ((${#v} >= 6)) && [[ $v != *$'\n'* ]]; then
+                printf '%s\t%s\n' "${#v}" "$v"
+            fi
+        done
+    done <"$ENV_FILE"
+    return 0
+}
+
+# filter_secrets TEXT → REPLY: значения секретов .env заменены на *** (сначала длинные).
+filter_secrets() {
+    local text=$1 v stars='***'
+    while IFS=$'\t' read -r _ v; do
+        [[ -n $v ]] || continue
+        text=${text//"$v"/"$stars"}
+    done < <(secret_values | sort -t $'\t' -k1,1nr)
+    REPLY=$text
+}
+
+# cfg_quote S — строка в кавычках для конфига curl (\ и " экранируются).
+cfg_quote() {
+    local s=$1
+    s=${s//\\/\\\\}
+    s=${s//\"/\\\"}
+    printf '"%s"' "$s"
+}
+
+# tg_send TEXT — сообщение в Telegram (фильтр секретов, обрезка); полный текст — в журнал.
+# 0 — отправлено или Telegram не настроен (только журнал), 1 — сбой отправки.
+tg_send() {
+    local text token chat tmp resp rc=0
+    filter_secrets "$1"
+    text=$REPLY
+    log "Telegram: ${text//$'\n'/$'\n'    }"
+    if [[ -z ${text//[[:space:]]/} ]]; then
+        log 'Telegram: пустой текст — не отправляется'
+        return 0
+    fi
+    chat=$(env_get DEPLOY_NOTIFY_CHAT_ID)
+    token=$(env_get TELEGRAM_BOT_TOKEN)
+    if [[ -z $chat ]]; then
+        log 'Telegram: DEPLOY_NOTIFY_CHAT_ID пуст — сообщение только в журнале'
+        return 0
+    fi
+    if [[ -z $token ]]; then
+        log 'Telegram: TELEGRAM_BOT_TOKEN пуст — сообщение только в журнале'
+        return 0
+    fi
+    if ((${#text} > TG_MAX_CHARS)); then
+        text="${text:0:TG_MAX_CHARS-${#TG_TAIL}-1}"$'\n'"$TG_TAIL"
+    fi
+    tmp=$(mktemp "${STATE:-/tmp}/.notify.XXXXXX") || {
+        log 'Telegram: не создан временный файл'
+        return 1
+    }
+    printf '%s' "$text" >"$tmp"
+    # Токен — только в stdin curl (printf — встроенная команда, в argv его нет).
+    resp=$(printf 'url = %s\ndata-urlencode = %s\ndata-urlencode = %s\n' \
+        "$(cfg_quote "https://api.telegram.org/bot$token/sendMessage")" \
+        "$(cfg_quote "chat_id=$chat")" "$(cfg_quote "text@$tmp")" |
+        curl --max-time 10 -sS --config - 3>&- 9>&-) || rc=$?
+    rm -f "$tmp"
+    if ((rc != 0)); then
+        log "Telegram: отправка не удалась (curl, код $rc)"
+        return 1
+    fi
+    if [[ $resp != *'"ok":true'* ]]; then
+        log "Telegram: отправка не удалась (ответ: ${resp:0:300})"
+        return 1
+    fi
+    log 'Telegram: отправлено'
+    return 0
+}
+
+# notify TEXT — tg_send, сбой только в журнал.
+notify() {
+    tg_send "$1" || true
+}
+
+# sane VALUE RE — VALUE, если совпадает с RE, иначе «?» (данные из файлов состояния — в текст).
+sane() {
+    if [[ $1 =~ $2 ]]; then printf '%s\n' "$1"; else printf '?\n'; fi
+}
+
+open_log() {
+    BASE=$(conf_get BASE '')
+    BASE=${BASE%/}
+    if [[ -n $BASE ]]; then
+        STATE=$BASE/state
+        REPO=$BASE/repo.git
+        ENV_FILE=$BASE/shared/.env
+        if [[ -d $BASE/shared/logs ]] && { : >>"$BASE/shared/logs/deploy.log"; } 2>/dev/null; then
+            LOG=$BASE/shared/logs/deploy.log
+        fi
+    fi
+    exec >>"$LOG" 2>&1
+    # Обрезка текста Telegram — по символам UTF-8 при любой локали вызывающего.
+    export LC_ALL=C.UTF-8
+}
+
+git_repo() {
+    git -C "$REPO" "$@"
+}
+
+# --------------------------------------------------------------------------------------
+# --post-check <runid> (ExecStopPost юнита исполнителя)
+# --------------------------------------------------------------------------------------
+
+post_check() {
+    local runid=${1-} sf sha='' step=''
+    if ! [[ $runid =~ $RUNID_RE ]]; then
+        log "--post-check: неверный runid $(printf '%q' "$runid")"
+        return 0
+    fi
+    [[ -n $STATE && -d $STATE ]] || {
+        log "--post-check $runid: нет каталога state"
+        return 0
+    }
+    sf=$STATE/status.$runid
+    log "--post-check $runid: SERVICE_RESULT=${SERVICE_RESULT-} EXIT_CODE=${EXIT_CODE-} EXIT_STATUS=${EXIT_STATUS-}"
+    if [[ -f $sf ]] && grep -Eq "$RESULT_LINE_RE" "$sf"; then
+        log "--post-check $runid: итог уже записан"
+        return 0
+    fi
+    printf 'result=4 executor-died\n' >>"$sf"
+    log "--post-check $runid: исполнитель завершился без итога — result=4 executor-died"
+    if [[ -e $STATE/inprogress ]]; then
+        sha=$(state_get "$STATE/inprogress" sha)
+        step=$(state_get "$STATE/inprogress" step)
+    fi
+    if [[ -z $sha ]]; then
+        sha=$(state_get "$STATE/run/$runid/args" sha)
+    fi
+    sha=$(sane "$sha" "$SHA_RE")
+    step=$(sane "$step" '^[a-z-]+$')
+    notify "🛑 выкат $sha прерван на шаге $step; выполните abort"$'\n'"(причина: ${SERVICE_RESULT:-?} ${EXIT_STATUS-})"
+    return 0
+}
+
+# --------------------------------------------------------------------------------------
+# --boot-check (cron @reboot) и --qcluster-check <runid> (таймер после выката)
+# --------------------------------------------------------------------------------------
+
+# boot_check — только сообщает (БД не трогает, ничего не останавливает). Блокировка занята —
+# выкат идёт, молчим. Отправка повторяется BOOT_RETRY_COUNT раз через BOOT_RETRY_SLEEP с:
+# сеть после загрузки может ещё не подняться.
+boot_check() {
+    local isha istep text='' tries sleep_s i
+    [[ -n $STATE && -d $STATE ]] || {
+        log '--boot-check: нет каталога state'
+        return 0
+    }
+    exec 9>>"$STATE/lock"
+    if ! flock -n 9; then
+        log '--boot-check: блокировка занята — идёт выкат, не сообщаем'
+        exec 9>&-
+        return 0
+    fi
+    exec 9>&-
+    if [[ -e $STATE/inprogress || -L $STATE/inprogress ]]; then
+        isha=$(sane "$(state_get "$STATE/inprogress" sha)" "$SHA_RE")
+        istep=$(sane "$(state_get "$STATE/inprogress" step)" '^[a-z-]+$')
+        text="выкат $isha прерван перезагрузкой на шаге $istep; выполните Run workflow с mode=abort (sha не важен)"
+    fi
+    if [[ -e $STATE/maintenance || -L $STATE/maintenance ]]; then
+        text+="${text:+$'\n'}сервисы не запущены (окно остановки); abort разберёт, применены ли миграции"
+    fi
+    if [[ -z $text ]]; then
+        log '--boot-check: прерванного выката нет'
+        return 0
+    fi
+    tries=$(conf_num BOOT_RETRY_COUNT 10)
+    tries=${tries%%.*}
+    sleep_s=$(conf_num BOOT_RETRY_SLEEP 30)
+    for ((i = 1; i <= tries; i++)); do
+        if tg_send "$text"; then
+            return 0
+        fi
+        log "--boot-check: попытка $i из $tries не удалась"
+        if ((i < tries)); then
+            sleep "$sleep_s"
+        fi
+    done
+    log '--boot-check: сообщение не отправлено'
+    return 0
+}
+
+# mono_us_now — CLOCK_MONOTONIC в мкс: первое поле /proc/uptime × 10⁶ (файл — ключ PROC_UPTIME
+# конфига, для тестов).
+mono_us_now() {
+    local f up frac
+    f=$(conf_get PROC_UPTIME /proc/uptime)
+    read -r up _ <"$f" || return 1
+    [[ $up =~ ^[0-9]+([.][0-9]+)?$ ]] || return 1
+    frac=0
+    [[ $up == *.* ]] && frac=${up#*.}
+    frac=${frac}000000
+    printf '%s\n' "$((${up%%.*} * 1000000 + 10#${frac:0:6}))"
+}
+
+# qcluster_check RUNID — qcluster поднят новым процессом и обрабатывает задачи.
+qcluster_check() {
+    local runid=${1-} qf sha switched nrest_saved active nrest enter now_us now_epoch thr py out code
+    local problems=()
+    if ! [[ $runid =~ $RUNID_RE ]]; then
+        log "--qcluster-check: неверный runid $(printf '%q' "$runid")"
+        return 0
+    fi
+    qf=$STATE/qcheck.$runid
+    if [[ -z $STATE || ! -f $qf ]]; then
+        log "--qcluster-check $runid: нет файла qcheck.$runid"
+        return 0
+    fi
+    sha=$(sane "$(state_get "$qf" sha)" "$SHA_RE")
+    switched=$(state_get "$qf" switched_mono_us)
+    nrest_saved=$(state_get "$qf" nrestarts)
+
+    active=$(systemctl is-active cargointer-qcluster 2>/dev/null) || true
+    if [[ $active != active ]]; then
+        problems+=("юнит cargointer-qcluster не active (${active:-?})")
+    fi
+    nrest=$(systemctl show -p NRestarts --value cargointer-qcluster 2>/dev/null) || nrest=''
+    if [[ $nrest =~ ^[0-9]+$ && $nrest_saved =~ ^[0-9]+$ ]]; then
+        if ((nrest > nrest_saved)); then
+            problems+=("NRestarts вырос: было $nrest_saved, стало $nrest")
+        fi
+    else
+        problems+=("NRestarts не определён ($nrest / $nrest_saved)")
+    fi
+    enter=$(systemctl show -p ActiveEnterTimestampMonotonic --value cargointer-qcluster 2>/dev/null) || enter=''
+    if [[ $enter =~ ^[0-9]+$ && $switched =~ ^[0-9]+$ ]]; then
+        if ((enter <= switched)); then
+            problems+=('новый процесс qcluster не стартовал после переключения')
+        fi
+    else
+        problems+=("ActiveEnterTimestampMonotonic не определён ($enter / $switched)")
+    fi
+
+    # Задачи — только начатые после запуска ТЕКУЩЕГО процесса (порог — по монотонным часам).
+    if [[ $enter =~ ^[0-9]+$ && $enter -gt 0 ]] && now_us=$(mono_us_now); then
+        now_epoch=$(date +%s)
+        thr=$((now_epoch - (now_us - enter) / 1000000))
+        py=$BASE/current/.venv/bin/python
+        code="import datetime; from django_q.models import Task; t = datetime.datetime.fromtimestamp($thr, tz=datetime.timezone.utc); print('yes' if Task.objects.filter(started__gte=t).exists() else 'no')"
+        out=$(cd "$BASE/current" && DJANGO_SETTINGS_MODULE=cargo.settings timeout 120 "$py" manage.py shell -c "$code" 2>>"$LOG") || out=''
+        out=${out//[[:space:]]/}
+        if [[ $out != *yes ]]; then
+            problems+=('нет задач django-q, начатых после запуска процесса qcluster')
+        fi
+    elif [[ $active == active ]]; then
+        problems+=('порог задач не вычислен (нет данных ActiveEnterTimestampMonotonic или /proc/uptime)')
+    fi
+
+    rm -f "$qf"
+    if ((${#problems[@]} == 0)); then
+        log "--qcluster-check $runid: qcluster работает после выката $sha"
+        return 0
+    fi
+    local msg="⚠️ фоновые задачи не работают после выката $sha"
+    for out in "${problems[@]}"; do
+        msg+=$'\n'"• $out"
+    done
+    notify "$msg"
+    return 0
+}
+
+# --------------------------------------------------------------------------------------
+# Запуск выката: <sha> <mode>
+# --------------------------------------------------------------------------------------
+
+# take_lock SHA MODE — держит state/lock (fd 9) до запуска исполнителя. Занято: auto ждёт
+# LOCK_WAIT_SECONDS, затем busy + Telegram; прочие режимы — сразу busy.
+take_lock() {
+    local sha=$1 mode=$2 wait_s
+    exec 9>>"$STATE/lock"
+    if flock -n 9; then
+        return 0
+    fi
+    if [[ $mode == auto ]]; then
+        wait_s=$(conf_num LOCK_WAIT_SECONDS 1200)
+        log "блокировка занята — auto ждёт до $wait_s с"
+        if flock -w "$wait_s" 9; then
+            log 'блокировка получена после ожидания'
+            return 0
+        fi
+        notify "выкат ${sha:0:7} не начат: идёт другой выкат"
+    fi
+    finish 2 busy 'блокировка state/lock занята другим выкатом'
+}
+
+# check_interrupted MODE — блокировка свободна, а inprogress есть (в том числе нечитаемый
+# или обрезанный): прежний выкат прерван. Разбирает его только abort.
+check_interrupted() {
+    local isha istep
+    [[ $1 != abort ]] || return 0
+    if [[ -e $STATE/inprogress || -L $STATE/inprogress ]]; then
+        isha=$(sane "$(state_get "$STATE/inprogress" sha)" "$SHA_RE")
+        istep=$(sane "$(state_get "$STATE/inprogress" step)" '^[a-z-]+$')
+        notify "прерванный выкат $isha на шаге $istep; выполните Run workflow с mode=abort (sha не важен)"
+        finish 4 interrupted "есть state/inprogress при свободной блокировке: выкат $isha прерван на шаге $istep"
+    fi
+    return 0
+}
+
+# fetch_origin VIA — обновить refs/remotes/origin/main. Сбой: ssh → 3, локально — по кешу.
+fetch_origin() {
+    if GIT_TERMINAL_PROMPT=0 timeout "$FETCH_TIMEOUT" git -C "$REPO" -c gc.auto=0 -c maintenance.auto=false \
+        fetch origin '+refs/heads/main:refs/remotes/origin/main' 3>&- 9>&-; then
+        return 0
+    fi
+    if [[ $1 == ssh ]]; then
+        finish 3 github-unreachable 'git fetch не удался — GitHub недоступен'
+    fi
+    log 'предупреждение: git fetch не удался — проверяем по кешу repo.git'
+}
+
+# validate_sha SHA — объект есть, предок origin/main, коммит поддерживаемый; иначе отказ.
+validate_sha() {
+    local sha=$1 p
+    git_repo cat-file -e "$sha^{commit}" ||
+        finish 2 refused "отказ: коммита $sha нет в repo.git"
+    git_repo merge-base --is-ancestor "$sha" refs/remotes/origin/main ||
+        finish 2 refused "отказ: $sha не входит в origin/main"
+    for p in "${SUPPORTED_PATHS[@]}"; do
+        git_repo cat-file -e "$sha:$p" ||
+            finish 2 refused "отказ: коммит $sha не поддерживается (нет $p)"
+    done
+    return 0
+}
+
+# usable_executor SHA — в SHA есть deploy/deploy.sh.
+usable_executor() {
+    [[ $1 =~ $SHA_RE ]] && git_repo cat-file -e "$1:deploy/deploy.sh" 2>/dev/null
+}
+
+current_sha() {
+    local t
+    if [[ -L $BASE/current ]]; then
+        t=$(readlink "$BASE/current") || t=''
+        t=${t%/}
+        t=${t##*/}
+        if [[ $t =~ $SHA_RE ]]; then
+            printf '%s\n' "$t"
+        fi
+    fi
+    return 0
+}
+
+# choose_executor SHA MODE → EXECUTOR (коммит, из которого берётся deploy/).
+choose_executor() {
+    local sha=$1 mode=$2 c cur
+    cur=$(current_sha)
+    EXECUTOR=''
+    case $mode in
+        abort)
+            for c in "$(state_get "$STATE/inprogress" executor_sha)" \
+                "$(state_get "$STATE/prepared" executor_sha)" "$cur" "$sha"; do
+                if [[ -n $c ]] && usable_executor "$c"; then
+                    EXECUTOR=$c
+                    break
+                fi
+            done
+            ;;
+        finish)
+            if [[ ! -e $STATE/prepared ]]; then
+                finish 2 refused 'отказ: finish без state/prepared — сначала prepare'
+            fi
+            c=$(state_get "$STATE/prepared" executor_sha)
+            if [[ -n $c ]] && usable_executor "$c"; then
+                EXECUTOR=$c
+            else
+                finish 2 refused 'отказ: в state/prepared нет пригодного executor_sha'
+            fi
+            ;;
+        *)
+            EXECUTOR=$sha
+            # Откат назад (sha — предок current): исполнитель новее — из current.
+            if [[ -n $cur && $cur != "$sha" ]] && usable_executor "$cur" &&
+                git_repo merge-base --is-ancestor "$sha" "$cur" 2>/dev/null; then
+                EXECUTOR=$cur
+            fi
+            ;;
+    esac
+    [[ -n $EXECUTOR ]] || EXECUTOR=$sha
+    log "исполнитель: deploy/ из $EXECUTOR"
+}
+
+new_runid() {
+    local r
+    while :; do
+        r="$(date +%Y%m%d%H%M%S)-$(od -An -N3 -tx1 /dev/urandom | tr -d ' \n')"
+        if [[ $r =~ $RUNID_RE && ! -e $STATE/run/$r && ! -e $STATE/status.$r ]]; then
+            printf '%s\n' "$r"
+            return 0
+        fi
+        sleep 1
+    done
+}
+
+# prepare_run SHA MODE → RUNID, RUN_DIR: deploy/ из EXECUTOR в state/run/<runid>/ и args.
+prepare_run() {
+    local sha=$1 mode=$2 rd
+    RUNID=$(new_runid)
+    rd=$STATE/run/$RUNID
+    RUN_DIR=$rd
+    mkdir -p "$rd" || finish 3 launch-failed "не создан $rd"
+    if ! git_repo archive "$EXECUTOR" deploy/ | tar -x -C "$rd"; then
+        finish 3 launch-failed "git archive $EXECUTOR deploy/ не удался"
+    fi
+    [[ -f $rd/deploy/deploy.sh ]] || finish 3 launch-failed "в $rd нет deploy/deploy.sh"
+    printf 'sha=%s\nmode=%s\nexecutor_sha=%s\nrunid=%s\n' "$sha" "$mode" "$EXECUTOR" "$RUNID" >"$rd/args.tmp"
+    mv -f "$rd/args.tmp" "$rd/args"
+}
+
+# launch SHA MODE → RUNID: prepare_run, затем исполнитель через systemd-run.
+launch() {
+    local sha=$1 mode=$2 rd conf wrapper mem
+    local cmd=()
+    prepare_run "$sha" "$mode"
+    rd=$RUN_DIR
+
+    conf=$(readlink -f "$CONF") || conf=$CONF
+    wrapper=$(conf_get WRAPPER /usr/local/bin/cargointer-deploy)
+    mem=$(conf_get MEMORY_HIGH '')
+    cmd=(systemd-run --user --collect "--unit=cargointer-deploy-$RUNID"
+        -p Nice=10 -p IOSchedulingClass=idle -p KillMode=mixed)
+    if [[ -n $mem ]]; then
+        cmd+=(-p "MemoryHigh=$mem")
+    fi
+    cmd+=(-p "ExecStopPost=/bin/bash $wrapper --post-check $RUNID"
+        "--setenv=CARGOINTER_DEPLOY_CONF=$conf"
+        /bin/bash "$rd/deploy/deploy.sh" "$RUNID" "$sha" "$mode")
+
+    # Блокировку берёт исполнитель (flock -n первым действием); обёртка отпускает её здесь.
+    exec 9>&-
+    log "запуск исполнителя: runid=$RUNID sha=$sha mode=$mode executor_sha=$EXECUTOR"
+    if ! "${cmd[@]}" 3>&-; then
+        finish 3 launch-failed 'systemd-run не запустил исполнитель'
+    fi
+    LAUNCHED=1
+}
+
+# status_drain — напечатать новые строки step= из state/status.<runid> (до итога); первая
+# строка result= — в STATUS_RESULT. Прочитано строк — STATUS_SEEN.
+STATUS_SEEN=0
+STATUS_RESULT=''
+status_drain() {
+    local sf=$STATE/status.$RUNID i=0 line
+    [[ -f $sf ]] || return 0
+    # Только завершённые строки (без перевода строки — ещё пишется).
+    while IFS= read -r line; do
+        i=$((i + 1))
+        if ((i <= STATUS_SEEN)); then
+            continue
+        fi
+        STATUS_SEEN=$i
+        if [[ $line =~ $RESULT_LINE_RE ]]; then
+            if [[ -z $STATUS_RESULT ]]; then
+                STATUS_RESULT=$line
+            fi
+        elif [[ -z $STATUS_RESULT && $line =~ $STEP_LINE_RE ]]; then
+            emit "$line"
+        fi
+    done <"$sf"
+    return 0
+}
+
+# finish_status — выход с кодом и словом STATUS_RESULT (код вне набора — 4 critical).
+finish_status() {
+    [[ $STATUS_RESULT =~ $RESULT_LINE_RE ]] || finish 4 no-result 'итога исполнителя нет'
+    case ${BASH_REMATCH[1]} in
+        0 | 2 | 3 | 4 | 5 | 6) finish "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" ;;
+        *) finish 4 critical "исполнитель вернул недопустимый итог «$STATUS_RESULT»" ;;
+    esac
+}
+
+# poll — печатать новые строки статуса state/status.<runid>; выйти с кодом result=, когда
+# юнит не active/activating и итог есть; юнит неактивен без итога NO_RESULT_SECONDS → 4.
+poll() {
+    local unit=cargointer-deploy-$RUNID interval st since=-1
+    interval=$(conf_num POLL_INTERVAL 2)
+    while :; do
+        st=$(systemctl --user is-active "$unit" 2>/dev/null) || true
+        status_drain
+        if [[ $st == active || $st == activating ]]; then
+            since=-1
+        elif [[ -n $STATUS_RESULT ]]; then
+            break
+        elif ((since < 0)); then
+            since=$SECONDS
+        elif ((SECONDS - since >= NO_RESULT_SECONDS)); then
+            finish 4 no-result "юнит $unit неактивен ($st), итога нет $NO_RESULT_SECONDS с"
+        fi
+        sleep "$interval"
+    done
+    finish_status
+}
+
+require_layout() {
+    if [[ -z $BASE || ! -d $STATE || ! -d $REPO ]]; then
+        finish 2 refused "нет раскладки выката (BASE=${BASE:-?}, конфиг $CONF)"
+    fi
+}
+
+deploy_run() {
+    local via=$1 sha=$2 mode=$3
+    require_layout
+    log "запрос ($via): $mode $sha"
+    take_lock "$sha" "$mode"
+    check_interrupted "$mode"
+    fetch_origin "$via"
+    validate_sha "$sha"
+    choose_executor "$sha" "$mode"
+    launch "$sha" "$mode"
+    poll
+}
+
+# bootstrap_run SHA — переход (только локально): те же блокировка и проверки SHA, что у auto
+# (fetch — по кешу при недоступном GitHub), deploy/ — из коммита, затем исполнитель режима
+# bootstrap на ПЕРЕДНЕМ плане (владелец у терминала; без systemd-run). Итог — по
+# state/status.<runid>; исполнитель погиб без итога — как ExecStopPost (post_check): 4 executor-died.
+bootstrap_run() {
+    local sha=$1 conf rc=0
+    require_layout
+    log "запрос (local): bootstrap $sha"
+    take_lock "$sha" bootstrap
+    check_interrupted bootstrap
+    # Только для перехода (то же проверяет исполнитель): после него bootstrap засорил бы
+    # state/deployed и мог бы задеть работающий релиз.
+    if [[ -e $BASE/current || -L $BASE/current ]]; then
+        notify "⛔ отказ: bootstrap только для перехода: current уже есть — используйте auto/rollback"
+        finish 2 refused 'отказ: bootstrap только для перехода: current уже есть — используйте auto/rollback'
+    fi
+    fetch_origin local
+    validate_sha "$sha"
+    choose_executor "$sha" bootstrap
+    prepare_run "$sha" bootstrap
+    conf=$(readlink -f "$CONF") || conf=$CONF
+
+    # Блокировку берёт исполнитель (flock -n первым действием); обёртка отпускает её здесь.
+    exec 9>&-
+    log "запуск исполнителя на переднем плане: runid=$RUNID sha=$sha mode=bootstrap executor_sha=$EXECUTOR"
+    LAUNCHED=1
+    CARGOINTER_DEPLOY_CONF=$conf /bin/bash "$RUN_DIR/deploy/deploy.sh" "$RUNID" "$sha" bootstrap \
+        </dev/null 3>&- || rc=$?
+    log "исполнитель завершился с кодом $rc"
+    post_check "$RUNID"
+    status_drain
+    finish_status
+}
+
+# --------------------------------------------------------------------------------------
+
+main() {
+    local cmd text
+    if [[ -z ${XDG_RUNTIME_DIR-} ]]; then
+        XDG_RUNTIME_DIR="/run/user/$(id -u)"
+        export XDG_RUNTIME_DIR
+    fi
+    open_log
+
+    if [[ -n ${SSH_CONNECTION-} ]]; then
+        cmd=${SSH_ORIGINAL_COMMAND-}
+        if ! [[ $cmd =~ $SHA_MODE_RE ]]; then
+            finish 2 bad-args "SSH: отклонена команда $(printf '%q' "$cmd")"
+        fi
+        deploy_run ssh "${cmd%% *}" "${cmd#* }"
+    fi
+
+    case ${1-} in
+        --post-check)
+            post_check "${2-}"
+            exit 0
+            ;;
+        --notify)
+            text=$(cat) || text=''
+            notify "$text"
+            exit 0
+            ;;
+        --boot-check)
+            boot_check
+            exit 0
+            ;;
+        --qcluster-check)
+            qcluster_check "${2-}"
+            exit 0
+            ;;
+        --bootstrap)
+            if (($# == 2)) && [[ $2 =~ $SHA_RE ]]; then
+                bootstrap_run "$2"
+            fi
+            finish 2 bad-args "--bootstrap: нужен ровно один полный SHA, получено $(printf '%q ' "${@:2}")"
+            ;;
+    esac
+    if (($# == 2)) && [[ "$1 $2" =~ $SHA_MODE_RE ]]; then
+        deploy_run local "$1" "$2"
+    fi
+    finish 2 bad-args "локально: неверные аргументы $(printf '%q ' "$@")"
+}
+
+main "$@"
