@@ -1,0 +1,36 @@
+{% load i18n static %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE|default:"ru" }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>{% trans "Inter Cargo - Остановка исправления" %}</title>
+    <link rel="icon" type="image/x-icon" href="{% static 'images/favicon.ico' %}">
+    <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+    <script src="{% static 'scripts/tailwindConfig.js' %}?v={{ APP_VERSION }}"></script>
+    <link rel="stylesheet" href="{% static 'styles/css2.css' %}?v={{ APP_VERSION }}" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Pacifico&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'styles/styles.css' %}?v={{ APP_VERSION }}" />
+</head>
+<body class="bg-gray-50 min-h-screen">
+<div class="max-w-xl mx-auto px-4 py-8">
+    <div class="bg-white rounded-lg shadow p-6">
+        <h1 class="text-xl font-semibold mb-4">{% trans "Запрос на исправление" %} #{{ fix.pk }}</h1>
+        {% if result %}<p class="mb-4 p-3 rounded bg-blue-50 text-blue-800">{{ result }}</p>{% endif %}
+        <dl class="mb-4 space-y-2 text-sm">
+            <div><dt class="font-medium">{% trans "Статус" %}</dt><dd>{{ fix.get_status_display }}</dd></div>
+            <div><dt class="font-medium">{% trans "Суть" %}</dt><dd class="whitespace-pre-wrap">{{ fix.summary }}</dd></div>
+            <div><dt class="font-medium">{% trans "План" %}</dt><dd class="whitespace-pre-wrap">{{ fix.plan }}</dd></div>
+            {% if fix.deadline_at %}<div><dt class="font-medium">{% trans "Срок окна «Стоп»" %}</dt><dd>{{ fix.deadline_at }}</dd></div>{% endif %}
+        </dl>
+        {% if fix.status == "pending" or fix.status == "go" %}
+        {% if not fix.informational %}
+        <form method="post">{% csrf_token %}
+            <button type="submit" class="px-4 py-2 rounded bg-red-600 text-white">{% trans "Стоп" %}</button>
+        </form>
+        {% endif %}
+        {% endif %}
+    </div>
+</div>
+</body>
+</html>

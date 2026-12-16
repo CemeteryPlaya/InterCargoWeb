@@ -45,6 +45,7 @@ urlpatterns = [
     path('support/', include('support.urls')),
     path('news/', include('news.urls')),
     path('payments/', include('payments.urls')),
+    path('ops/', include('ops.urls')),
     # Покупателям: реквизиты, оферта, оплата, доставка, возврат (требование банка-эквайера)
     path('info/<slug:slug>/', mainview_views.info_page, name='info_page'),
     re_path(r'^mcp/?$', ops_views.mcp_endpoint, name='mcp'),
