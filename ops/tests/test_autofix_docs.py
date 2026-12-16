@@ -1,4 +1,5 @@
 """Инструкция ночной задачи и SETUP согласованы с реестром инструментов MCP (спека 5.8, 5.9)."""
+import json
 import re
 from pathlib import Path
 
@@ -16,7 +17,10 @@ CODEOWNERS = ROOT / '.github' / 'CODEOWNERS'
 # Режим слияния в routine.txt; меняет только владелец — тем же PR, что и строку в routine.txt.
 MERGE_MODE = 'off'
 
-CALL_RE = re.compile(r'mcp_client\.py\b(?P<opts>[^\n]*?)\bcall\b(?P<flags>(?:\s+--[a-z-]+)*)\s+(?P<tool>[a-z_]+)')
+CALL_RE = re.compile(r'mcp_client\.py\b(?P<opts>[^\n]*?)\bcall\b(?P<flags>(?:\s+--[a-z-]+)*)\s+(?P<tool>[a-z_]+)'
+                     r"(?:[ \t]+'(?P<json>[^'\n]*)')?")
+# Инструменты, для которых в «Примерах» обязателен однострочный JSON-пример (ревью T7, M4).
+EXAMPLE_REQUIRED = ('notify_owner_plan', 'report_fix_result', 'pause_notifications', 'send_report')
 
 
 def read(path):
@@ -57,19 +61,28 @@ class RoutineDocTests(SimpleTestCase):
                 self.assertIn('--no-auth', m.group('opts'))
                 if TOOLS[tool_name].action:
                     self.assertIn('--allow-action', m.group('flags'))
+                if m.group('json') is not None:
+                    args = json.loads(m.group('json'))
+                    schema = TOOLS[tool_name].input_schema
+                    self.assertLessEqual(set(args), set(schema.get('properties', {})))
+                    self.assertLessEqual(set(schema.get('required', [])), set(args))
+        with_json = {m.group('tool') for m in calls if m.group('json') is not None}
+        self.assertLessEqual(set(EXAMPLE_REQUIRED), with_json)
 
     def test_required_rules_present(self):
         for needle in ('untrusted', '<routine-fire-payload>', '5 файлов', '150 строк',
                        '--settings=cargo.settings_test', 'autofix/<кратко>', 'origin/main',
                        'APP_VERSION', '+0.0.1', '+0.0.0.1', 'db_default', '--admin',
-                       'get_fix_request', 'sleep 60', 'merge-base --is-ancestor', '/healthz/'):
+                       'get_fix_request', 'sleep 60', 'merge-base --is-ancestor', '/healthz/',
+                       "git diff -U0 origin/main -- cargo/settings.py", 'expectedFailure',
+                       'ruff check', 'НЕ начинай', 'state=closed&per_page=100'):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.routine)
 
     def test_protected_paths_listed(self):
         for path in ('.github/**', 'deploy/**', 'ops/**', 'ops/autofix/**', '**/migrations/**',
                      'payments/**', 'requirements*.txt', 'constraints.txt', 'cargo/settings*.py',
-                     'myprofile/permissions.py'):
+                     'myprofile/permissions.py', 'cargo/env_config.py', '.gitattributes'):
             with self.subTest(path=path):
                 self.assertIn(path, self.routine)
                 self.assertIn(path, read(CODEOWNERS))

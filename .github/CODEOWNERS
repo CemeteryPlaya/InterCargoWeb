@@ -2,13 +2,15 @@
 # Требование ревью владельцев кода включается только набором правил (ruleset) на main —
 # команды в ops/autofix/SETUP.txt §8. Последнее совпадение в файле побеждает.
 
-/.github/**                  @CemeteryPlaya
-/deploy/**                   @CemeteryPlaya
-/ops/**                      @CemeteryPlaya
-/ops/autofix/**              @CemeteryPlaya
+/.github/**                 @CemeteryPlaya
+/deploy/**                  @CemeteryPlaya
+/ops/**                     @CemeteryPlaya
+/ops/autofix/**             @CemeteryPlaya
 **/migrations/**            @CemeteryPlaya
-/payments/**                 @CemeteryPlaya
+/payments/**                @CemeteryPlaya
 /requirements*.txt          @CemeteryPlaya
 /constraints.txt            @CemeteryPlaya
 /cargo/settings*.py         @CemeteryPlaya
 /myprofile/permissions.py   @CemeteryPlaya
+/cargo/env_config.py        @CemeteryPlaya
+/.gitattributes             @CemeteryPlaya
