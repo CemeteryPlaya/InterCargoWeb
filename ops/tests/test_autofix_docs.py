@@ -74,10 +74,35 @@ class RoutineDocTests(SimpleTestCase):
                        '--settings=cargo.settings_test', 'autofix/<кратко>', 'origin/main',
                        'APP_VERSION', '+0.0.1', '+0.0.0.1', 'db_default', '--admin',
                        'get_fix_request', 'sleep 60', 'merge-base --is-ancestor', '/healthz/',
-                       "git diff -U0 origin/main -- cargo/settings.py", 'expectedFailure',
-                       'ruff check', 'НЕ начинай', 'state=closed&per_page=100'):
+                       "git diff -U0 origin/main...HEAD -- cargo/settings.py", 'expectedFailure',
+                       'ruff check', 'НЕ начинай', 'state=closed&per_page=100',
+                       "grep -vE '^(\\+\\+\\+|---) '", 'skipped для них', 'skipped допустим только у deploy',
+                       'def test_* с именами, которых', 'last_seen не позже merged_at',
+                       'PR закрыт владельцем', 'не считаются'):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.routine)
+
+    def test_pr_lists_own_repo_without_text(self):
+        """Ревью FINAL I1: списки PR — только из этого репозитория, без заголовков и тел."""
+        lists = [ln for ln in self.routine.splitlines() if 'gh api "$R/pulls?state=' in ln]
+        self.assertEqual(len(lists), 2)
+        for ln in lists:
+            with self.subTest(line=ln[:40]):
+                self.assertIn('select(.head.repo.full_name == "CemeteryPlaya/InterCargoWeb" and', ln)
+                self.assertIn('groups: [', ln)
+                jq = ln.split("--jq '", 1)[1]
+                self.assertNotRegex(jq, r'\btitle\b')
+                self.assertNotRegex(jq.replace('.body // ""', ''), r'\bbody\b')
+        self.assertIn('head.repo.full_name не\n     "CemeteryPlaya/InterCargoWeb"', self.routine)
+
+    def test_step2_handles_merged_fixes(self):
+        """Ревью FINAL I2: слитые fix_request прошлых ночей снимаются после выката, иначе — в работе."""
+        step2 = self.routine.split('\n2. Обзор.', 1)[1].split('\n3. Шум.', 1)[0]
+        for needle in ('merged или closed, PR слит', 'resolve_error по правилу снятия',
+                       'report_fix_result не вызывать (статус', '«ждёт выката»',
+                       'группы слитого, но ещё не выкаченного PR', 'pr_only, merged или closed'):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, step2)
 
     def test_protected_paths_listed(self):
         for path in ('.github/**', 'deploy/**', 'ops/**', 'ops/autofix/**', '**/migrations/**',

@@ -306,6 +306,49 @@ class DecideTests(Base):
         self.in_push.refresh_from_db()
         self.assertEqual(self.in_push.push_status, Notification.PUSH_SKIPPED)
 
+    def test_held_expiry_drop_reason_text(self):
+        """Ревью FINAL M7: удаление по сроку не подписано «отменено владельцем»."""
+        NotificationPause.objects.filter(pk=self.p.pk).update(decision_deadline=self.now - MIN)
+        with mock.patch('ops.alerts.send_owner', return_value=[]), \
+                mock.patch('ops.alerts.edit_owner_messages'):
+            np.tick()
+        self.in_tg.refresh_from_db()
+        self.assertEqual(self.in_tg.last_error,
+                         f'PERMANENT: отменено по сроку решения (пауза {self.p.pk})')
+
+    def test_held_expiry_without_owner_message_sends(self):
+        """Ревью FINAL M6: владелец не получил вопрос — по сроку окно отправляется, не удаляется."""
+        NotificationPause.objects.filter(pk=self.p.pk).update(
+            decision_deadline=self.now - MIN, messages=[])
+        with mock.patch('ops.alerts.send_owner', return_value=[]), \
+                mock.patch('ops.alerts.edit_owner_messages'):
+            np.tick()
+        self.p.refresh_from_db()
+        self.assertEqual(self.p.outcome, O.AUTO_SENT)
+        self.in_tg.refresh_from_db()
+        self.assertFalse(self.in_tg.is_sent)
+        self.assertEqual(self.in_tg.last_error, '')
+        self.in_push.refresh_from_db()
+        self.assertEqual(self.in_push.push_status, Notification.PUSH_PENDING)
+        self.assertIsNone(np.queue_filter('tg'))
+        self.assertIn(self.in_tg.pk, tg_selected())
+
+
+class HeldUndeliveredTests(Base):
+    def test_end_pause_held_undelivered_logs_error(self):
+        """Ревью FINAL M6: вопрос владельцу о held-паузе не доставлен — logger.error."""
+        start = self.now - 30 * MIN
+        p = pause(start, self.now + 30 * MIN)
+        for u in make_users(51, 'w'):
+            tg(u, start + MIN)
+        with mock.patch('ops.alerts.send_owner', return_value=[]), \
+                self.assertLogs('ops.notifications_pause', level='ERROR') as logs:
+            np.end_pause(p, 'resume')
+        p.refresh_from_db()
+        self.assertEqual(p.outcome, O.HELD)
+        self.assertEqual(p.messages, [])
+        self.assertTrue(any(f'#{p.pk}' in line for line in logs.output))
+
 
 class LimitTests(Base):
     def setUp(self):

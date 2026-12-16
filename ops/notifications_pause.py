@@ -117,11 +117,11 @@ def count_recipients(start, end):
     return len(users)
 
 
-def _drop_window(pause, now):
+def _drop_window(pause, now, why='отменено владельцем'):
     tg, push = _window_rows(*pause.window())
     from myprofile.models import Notification
     tg.update(is_sent=True, sent_at=now,
-              last_error=f'PERMANENT: отменено владельцем (пауза {pause.pk})')
+              last_error=f'PERMANENT: {why} (пауза {pause.pk})')
     push.update(push_status=Notification.PUSH_SKIPPED)
 
 
@@ -240,10 +240,14 @@ def end_pause(pause, reason):
         if sent:
             NotificationPause.objects.filter(pk=pause.pk).update(messages=sent)
             pause.refresh_from_db()
+        else:
+            # Владелец не узнал о паузе — по сроку окно будет отправлено, не удалено (_expire).
+            logger.error('notification pause #%s held, owner message not delivered (%s recipients)',
+                         pause.pk, n)
     return pause
 
 
-def _apply(pause_id, outcome, drop):
+def _apply(pause_id, outcome, drop, why='отменено владельцем'):
     """Условный переход held -> outcome (с пометкой окна при drop) одной транзакцией."""
     now = timezone.now()
     with transaction.atomic():
@@ -253,7 +257,7 @@ def _apply(pause_id, outcome, drop):
             return None
         n = count_recipients(*pause.window())
         if drop:
-            _drop_window(pause, now)
+            _drop_window(pause, now, why)
         if not NotificationPause.objects.filter(pk=pause_id, outcome=O.HELD).update(
                 outcome=outcome, held_recipients=n):
             raise IntegrityError('pause decision race')  # откат пометок окна
@@ -284,9 +288,12 @@ def decide(pause_id, action, by):
 
 
 def _expire(pause_id):
-    drop = HELD_EXPIRY_ACTION == 'drop'
+    # Вопрос владельцу не был доставлен (messages пуст) — удалять молча нельзя: отправляем.
+    notified = NotificationPause.objects.filter(pk=pause_id).values_list('messages', flat=True).first()
+    drop = HELD_EXPIRY_ACTION == 'drop' and bool(notified)
     try:
-        pause = _apply(pause_id, O.EXPIRED_DROPPED if drop else O.AUTO_SENT, drop=drop)
+        pause = _apply(pause_id, O.EXPIRED_DROPPED if drop else O.AUTO_SENT, drop=drop,
+                       why='отменено по сроку решения')
     except IntegrityError:
         return
     if pause is None:

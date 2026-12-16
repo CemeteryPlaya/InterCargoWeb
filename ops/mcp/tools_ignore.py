@@ -1,6 +1,7 @@
 """Инструменты игнорирования групп ошибок (спека R5)."""
 from datetime import timedelta
 
+from django.db.models import Q
 from django.utils import timezone
 
 from ops.autofix_limits import (
@@ -38,11 +39,15 @@ def ignore_error(ctx, id, reason, days=IGNORE_DEFAULT_DAYS):
     if event is None:
         raise ToolError("Ошибка не найдена")
     now = timezone.now()
-    if event.ignored_at is None:
+    # Истёкший, но ещё не снятый (record снимает его только при следующем событии) игнор — как
+    # отсутствующий: ставится заново и считается новым игнором в лимите (ревью FINAL M5).
+    if event.ignored_at is None or not event.is_ignored:
         if ErrorEvent.objects.filter(ignored_at__gte=almaty_day_start(now)).count() >= IGNORES_PER_DAY:
             raise ToolError(f"Лимит игноров за сутки исчерпан ({IGNORES_PER_DAY})")
         baseline = event.count / max(1, (now - event.first_seen).days)
-        ErrorEvent.objects.filter(pk=id, ignored_at__isnull=True).update(
+        ErrorEvent.objects.filter(
+            Q(ignored_at__isnull=True) | Q(ignored_until__lte=now), pk=id,
+        ).update(
             ignored_at=now, ignored_until=now + timedelta(days=days), ignore_reason=reason,
             ignore_baseline=baseline, ignore_window_start=None, ignore_window_count=0)
         event.refresh_from_db()

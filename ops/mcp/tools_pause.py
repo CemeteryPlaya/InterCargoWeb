@@ -34,7 +34,8 @@ def pause_notifications(ctx, minutes, reason, sha=''):
 @tool('resume_notifications',
       f"Снять активную паузу уведомлений. Если в очереди окна паузы больше "
       f"{HOLD_THRESHOLD_RECIPIENTS} получателей — уведомления удерживаются (outcome=held) до решения "
-      f"владельца (без решения за {HOLD_DECISION_HOURS} ч — удаляются).",
+      f"владельца (без решения за {HOLD_DECISION_HOURS} ч — удаляются; если вопрос владельцу "
+      f"не доставлен — отправляются).",
       {'type': 'object', 'properties': {}}, action=True)
 def resume_notifications(ctx):
     pause = NotificationPause.objects.filter(ended_at__isnull=True).first()

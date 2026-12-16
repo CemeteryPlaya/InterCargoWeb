@@ -12,9 +12,13 @@ router = Router(name='ops')
 
 
 def _parse_id(data):
+    """Ровно «префикс:действие:<id>»; лишние сегменты — некорректный запрос."""
+    parts = (data or '').split(':')
+    if len(parts) != 3:
+        return None
     try:
-        return int(data.rsplit(':', 1)[1])
-    except (ValueError, IndexError):
+        return int(parts[2])
+    except ValueError:
         return None
 
 

@@ -91,6 +91,20 @@ class OpsHandlersTests(TestCase):
             c.answer.assert_awaited_once()
         self.assertEqual(self.status(), S.PENDING)
 
+    def test_extra_segments_refused(self):
+        """Ревью FINAL M8: «opsfix:stop:1:<id>» не читается как id из последнего сегмента."""
+        self.assertIsNone(ops_handlers._parse_id('opsfix:stop:1:2'))
+        self.assertEqual(ops_handlers._parse_id('opsfix:stop:2'), 2)
+        c = cb(f'opsfix:stop:1:{self.fix.pk}')
+        self.run_fix(c)
+        c.answer.assert_awaited_once()
+        self.assertEqual(self.status(), S.PENDING)
+        c = cb(f'opsnotif:drop:1:{self.pause.pk}')
+        self.run_pause(c)
+        c.answer.assert_awaited_once()
+        self.pause.refresh_from_db()
+        self.assertEqual(self.pause.outcome, O.HELD)
+
     def test_drop_by_owner(self):
         c = cb(f'opsnotif:drop:{self.pause.pk}')
         self.run_pause(c)

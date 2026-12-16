@@ -61,6 +61,30 @@ class IgnoreToolTests(ActionBase):
         ev.refresh_from_db()
         self.assertEqual(ev.ignored_at, first)
 
+    def test_reignore_expired_not_lifted(self):
+        """Ревью FINAL M5: истёкший, но ещё не снятый игнор ставится заново (а не молча no-op)."""
+        now = timezone.now()
+        ev = _make(ignored_at=now - timedelta(days=40), ignored_until=now - timedelta(days=10),
+                   ignore_reason='old', ignore_window_count=7, ignore_window_start=now - timedelta(days=11))
+        res = self.call('ignore_error', id=ev.pk, reason='снова шум', days=30)['result']
+        self.assertFalse(res.get('isError'))
+        ev.refresh_from_db()
+        self.assertTrue(ev.is_ignored)
+        self.assertGreater(ev.ignored_at, now - timedelta(minutes=1))
+        self.assertEqual(ev.ignored_until - ev.ignored_at, timedelta(days=30))
+        self.assertEqual(ev.ignore_reason, 'снова шум')
+        self.assertEqual(ev.ignore_window_count, 0)
+        self.assertIsNone(ev.ignore_window_start)
+
+    def test_reignore_expired_counts_toward_cap(self):
+        now = timezone.now()
+        for i in range(IGNORES_PER_DAY):
+            self.assertFalse(self.call('ignore_error', id=_make(i).pk, reason='r')['result'].get('isError'))
+        stale = _make(98, ignored_at=now - timedelta(days=40), ignored_until=now - timedelta(days=10))
+        self.assertTrue(self.call('ignore_error', id=stale.pk, reason='r')['result']['isError'])
+        stale.refresh_from_db()
+        self.assertFalse(stale.is_ignored)
+
     def test_ignore_daily_cap(self):
         for i in range(IGNORES_PER_DAY):
             self.assertFalse(self.call('ignore_error', id=_make(i).pk, reason='r')['result'].get('isError'))
