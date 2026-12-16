@@ -7,7 +7,8 @@
 # EXECUTOR_SHA — из state/run/<runid>/args; CUR_STEP — текущий шаг (inprogress.step);
 # STEP_REPORTED — последний шаг, о котором уже есть строка step=; TERM_REQUESTED — пришёл TERM;
 # MSG_EXTRA — добавка к итоговому сообщению; INPROGRESS_EXTRA — доп. поля inprogress (abort);
-# INPROGRESS_KEEP=1 — итог не удаляет state/inprogress (abort, который его не разобрал).
+# INPROGRESS_KEEP=1 — итог не удаляет state/inprogress (abort, который его не разобрал);
+# MSG_QUIET=1 — итог без сообщения в Telegram; MSG_ICON — значок сообщения вместо значка кода.
 set -Eeuo pipefail
 
 readonly SHA_RE='^[0-9a-f]{40}$'
@@ -18,7 +19,7 @@ CONF=${CARGOINTER_DEPLOY_CONF:-/etc/cargointer-deploy.conf}
 BASE='' STATE='' REPO='' ENV_FILE='' LOG=/dev/null LOG_OFFSET=0
 WRAPPER=/usr/local/bin/cargointer-deploy
 RUNID='' SHA='' MODE='' PREVIOUS='' EXECUTOR_SHA='' CUR_STEP='' STEP_REPORTED=''
-TERM_REQUESTED=0 FINISHING=0 MSG_EXTRA='' INPROGRESS_KEEP=0
+TERM_REQUESTED=0 FINISHING=0 MSG_EXTRA='' INPROGRESS_KEEP=0 MSG_QUIET=0 MSG_ICON=''
 INPROGRESS_EXTRA=()
 
 # --------------------------------------------------------------------------------------
@@ -343,9 +344,47 @@ extra_line() {
     MSG_EXTRA+="${MSG_EXTRA:+$'\n'}$1"
 }
 
-# finish_with CODE WORD TEXT — итог: строка шага, result=, журнал, сообщение, inprogress
+# deferred_timer_stop — снять таймер(ы) повтора отложенного выката. Только .timer: .service —
+# обёртка текущего запуска (тик), её не трогаем. Сбой — журнал.
+deferred_timer_stop() {
+    if ! XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)} \
+        systemctl --user stop 'cargointer-deferred-*.timer' 9>&-; then
+        log 'systemctl --user stop cargointer-deferred-*.timer не удался'
+    fi
+    return 0
+}
+
+# deferred_settle WORD — снятие отсрочки (спека 5.7 (а)) в итоге любого запуска: нет
+# state/deferred — сразу выход. Снимается (таймер, state/deferred; запомнить last=<D> <время> в
+# state/deferred.last), если SHA запуска == D и итог не arrival-busy (в том числе superseded,
+# deferred-expired), или запуск изменил current (sha_of_current ≠ PREVIOUS). Прочие итоги других
+# SHA отсрочку D не трогают — так же и отставший тик (б′): его SHA ≠ D, current не менялся.
+deferred_settle() {
+    local word=$1 d
+    [[ -f $STATE/deferred ]] || return 0
+    d=$(state_get deferred sha)
+    if ! [[ $d =~ $SHA_RE ]]; then
+        log 'state/deferred без верного sha= — удаляется'
+        rm -f "$STATE/deferred" || true
+        return 0
+    fi
+    if [[ $d == "$SHA" ]]; then
+        [[ $word != arrival-busy ]] || return 0
+    elif [[ $(sha_of_current) == "$PREVIOUS" ]]; then
+        return 0
+    fi
+    log "отсрочка выката ${d:0:7} снимается (итог $word)"
+    deferred_timer_stop
+    state_write deferred.last "last=$d $(date +%s)" || log 'state/deferred.last не записан'
+    rm -f "$STATE/deferred" || log 'state/deferred не удалён'
+    return 0
+}
+
+# finish_with CODE WORD TEXT — итог: строка шага, result=, журнал, снятие отсрочки
+# (deferred_settle), сообщение (MSG_QUIET=1 — без него; MSG_ICON — свой значок), inprogress
 # удаляется (кроме interrupted — его разбирают --boot-check и abort — и INPROGRESS_KEEP=1),
-# выход с CODE.
+# выход с CODE. Итоги отсрочки (arrival-busy, superseded, deferred-expired) — без хвоста журнала,
+# незавершённый шаг — skip.
 finish_with() {
     local code=$1 word=$2 text=${3-} res=fail icon with_log=0
     if [[ $code != 4 ]]; then
@@ -359,6 +398,9 @@ finish_with() {
     case $code in
         0 | 5 | 6) res=ok ;;
     esac
+    case $word in
+        arrival-busy | superseded | deferred-expired) res=skip ;;
+    esac
     if [[ -n $CUR_STEP && $STEP_REPORTED != "$CUR_STEP" ]]; then
         status_step "$CUR_STEP" "$res"
     fi
@@ -367,6 +409,7 @@ finish_with() {
         log "$text"
     fi
     log "итог: result=$code $word"
+    deferred_settle "$word" || true
     case $code in
         0) icon='✅' ;;
         2) icon='⛔' with_log=1 ;;
@@ -376,7 +419,15 @@ finish_with() {
         6) icon='📦' ;;
         *) icon='❔' with_log=1 ;;
     esac
-    final_message "$icon" "${text:-$word}" "$with_log" || true
+    case $word in
+        arrival-busy | superseded | deferred-expired) with_log=0 ;;
+    esac
+    icon=${MSG_ICON:-$icon}
+    if [[ $MSG_QUIET == 1 ]]; then
+        log 'итоговое сообщение не отправляется (тихий итог)'
+    else
+        final_message "$icon" "${text:-$word}" "$with_log" || true
+    fi
     if [[ $word == interrupted ]]; then
         inprogress_write || true
     elif [[ $INPROGRESS_KEEP != 1 ]]; then

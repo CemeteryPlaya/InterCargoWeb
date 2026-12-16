@@ -143,6 +143,156 @@ hold() {
 }
 
 # --------------------------------------------------------------------------------------
+# Сессия прихода: отложенный выкат (спека autofix 5.7; состояние — common.sh, deferred_settle)
+# --------------------------------------------------------------------------------------
+
+# state/deferred (sha=, first_at= — эпоха, attempts=) — SHA, чей auto отложен; повтор —
+# пользовательский таймер systemd cargointer-deferred-<sha7> каждые DEFERRED_EVERY; сдача через
+# DEFERRED_GIVE_UP_SECONDS (5 ч 30 мин); state/deferred.last (last=<sha> <эпоха>) — снятая
+# отсрочка: отставший тик этого SHA в течение DEFERRED_LAST_WINDOW_SECONDS — тихий superseded.
+readonly DEFERRED_EVERY=10m
+readonly DEFERRED_EVERY_TEXT='10 мин'
+readonly DEFERRED_GIVE_UP_SECONDS=19800
+readonly DEFERRED_LAST_WINDOW_SECONDS=1800
+# Предел deploy_guard: зависшая БД не держит блокировку выката (по истечении — «сбой» = свободно).
+readonly DEPLOY_GUARD_TIMEOUT=60
+ARRIVAL_ID=''
+
+# deferred_superseded — сразу после шага 0 auto: (б′) отставший тик, затем (б) вытеснение.
+# (б′): есть отсрочка D и SHA — строгий предок D (тик ждал блокировку, пока откладывали более
+# новый D), или отсрочки нет, SHA — строгий предок current и state/deferred.last снят с этого SHA
+# не позже DEFERRED_LAST_WINDOW_SECONDS назад (тик пришёл после выката более нового) → тихий
+# 0 superseded; отсрочку D не трогает (deferred_settle: SHA ≠ D, current не менялся).
+# (б): SHA == D, а голова origin/main (после fetch обёртки) другая → 0 superseded, отсрочка
+# снимается в finish_with.
+# shellcheck disable=SC2034  # MSG_QUIET, MSG_ICON — глобальные common.sh: их читает finish_with
+deferred_superseded() {
+    local d last lsha lat now tip
+    d=$(state_get deferred sha)
+    if [[ $d =~ $SHA_RE ]]; then
+        if [[ $SHA != "$d" ]] && is_ancestor "$SHA" "$d"; then
+            MSG_QUIET=1
+            finish_with 0 superseded "отставший тик ${SHA:0:7}: отложен более новый ${d:0:7} — ничего не делаю"
+        fi
+    elif [[ -n $PREVIOUS && $SHA != "$PREVIOUS" ]] && is_ancestor "$SHA" "$PREVIOUS"; then
+        last=$(state_get deferred.last last)
+        lsha=${last%% *} lat=${last##* }
+        now=$(date +%s)
+        if [[ $lsha == "$SHA" && $lat =~ ^[0-9]+$ ]] && ((now - lat <= DEFERRED_LAST_WINDOW_SECONDS)); then
+            MSG_QUIET=1
+            finish_with 0 superseded "отставший тик ${SHA:0:7}: выкачен более новый ${PREVIOUS:0:7} — ничего не делаю"
+        fi
+    fi
+    if [[ $SHA == "$d" ]]; then
+        if ! tip=$(git_repo rev-parse -q --verify 'refs/remotes/origin/main^{commit}'); then
+            log 'вытеснение: голова origin/main не прочитана — проверка пропущена'
+            return 0
+        fi
+        if [[ $tip != "$SHA" ]]; then
+            MSG_ICON='⏭'
+            finish_with 0 superseded "выкат ${SHA:0:7} вытеснен ${tip:0:7}: более новый коммит выкатит свой запуск"
+        fi
+    fi
+    return 0
+}
+
+# arrival_guard REL — `manage.py deploy_guard` релиза REL (как manage, но под timeout
+# DEPLOY_GUARD_TIMEOUT): 0 — свободно, 1 — занято (ARRIVAL_ID). Нет команды в релизе (старый
+# релиз) — свободно. Выход 3 — занято; иной код, сбой или таймаут — свободно: журнал и строка в
+# сообщении.
+arrival_guard() {
+    local rel=$1 out='' rc=0 re='^arrival_session_active id=([0-9]+)$'
+    ARRIVAL_ID=''
+    if [[ ! -f $rel/ops/management/commands/deploy_guard.py ]]; then
+        log "deploy_guard: в релизе ${rel##*/} нет команды — считаем свободно"
+        return 0
+    fi
+    out=$(cd "$rel" && timeout "$DEPLOY_GUARD_TIMEOUT" env DJANGO_SETTINGS_MODULE=cargo.settings \
+        "$rel/.venv/bin/python" "$rel/manage.py" deploy_guard 9>&-) || rc=$?
+    out=${out%$'\r'}
+    case $rc in
+        0)
+            log "deploy_guard (${rel##*/}): сессии прихода нет"
+            return 0
+            ;;
+        3)
+            ARRIVAL_ID='?'
+            if [[ $out =~ $re ]]; then
+                ARRIVAL_ID=${BASH_REMATCH[1]}
+            fi
+            log "deploy_guard (${rel##*/}): идёт приход, сессия id=$ARRIVAL_ID"
+            return 1
+            ;;
+        *)
+            log "deploy_guard (${rel##*/}): код $rc — проверка не выполнена, считаем свободно"
+            extra_line "проверка сессии прихода не выполнилась (код $rc) — выкат продолжен"
+            return 0
+            ;;
+    esac
+}
+
+# deferred_timer_set — (в) таймер повтора на SHA: снять прежние cargointer-deferred-*, затем
+# повторяющийся транзиентный таймер (через 10 мин и далее каждые 10 мин) → обёртка
+# локально «<sha> auto». Сбой — журнал и строка в сообщении.
+deferred_timer_set() {
+    local xdg=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+    deferred_timer_stop
+    if ! XDG_RUNTIME_DIR=$xdg systemctl --user reset-failed 'cargointer-deferred-*' 9>&-; then
+        log 'systemctl --user reset-failed cargointer-deferred-* не удался'
+    fi
+    if ! XDG_RUNTIME_DIR=$xdg systemd-run --user --collect "--on-active=$DEFERRED_EVERY" \
+        "--on-unit-active=$DEFERRED_EVERY" "--unit=cargointer-deferred-${SHA:0:7}" \
+        "--setenv=CARGOINTER_DEPLOY_CONF=$CONF" /bin/bash "$WRAPPER" "$SHA" auto 9>&-; then
+        log 'systemd-run: таймер повтора отложенного выката не поставлен'
+        extra_line 'таймер повтора не поставлен — Run workflow mode=auto позже'
+    fi
+    return 0
+}
+
+# arrival_busy — «занято» на проверке №1/№2 (выход через finish_with; релиз, если собран,
+# остаётся). SHA уже отложен (== D): (г) срок DEFERRED_GIVE_UP_SECONDS от first_at вышел →
+# 3 deferred-expired; иначе attempts+1, таймер не трогается, тихий 2 arrival-busy. Первый раз
+# для SHA (в state/deferred другой SHA или ничего) — (в) новая отсрочка и таймер на SHA,
+# сообщение ⏸ с крайним временем.
+# shellcheck disable=SC2034  # MSG_QUIET, MSG_ICON — глобальные common.sh: их читает finish_with
+arrival_busy() {
+    local d first attempts now deadline
+    d=$(state_get deferred sha)
+    now=$(date +%s)
+    if [[ $d == "$SHA" ]]; then
+        first=$(state_get deferred first_at)
+        [[ $first =~ ^[0-9]+$ ]] || first=$now
+        attempts=$(state_get deferred attempts)
+        [[ $attempts =~ ^[0-9]+$ ]] || attempts=1
+        if ((now - first >= DEFERRED_GIVE_UP_SECONDS)); then
+            MSG_ICON='⚠️'
+            finish_with 3 deferred-expired "отложенный выкат ${SHA:0:7} не дождался окончания прихода (сессия id=$ARRIVAL_ID, попыток $attempts) — не выкачено, сайт не тронут; Run workflow auto позже"
+        fi
+        attempts=$((attempts + 1))
+        state_write deferred "sha=$SHA" "first_at=$first" "attempts=$attempts" ||
+            log 'state/deferred не обновлён'
+        MSG_QUIET=1
+        finish_with 2 arrival-busy "выкат ${SHA:0:7} снова отложен: идёт приход (сессия id=$ARRIVAL_ID), попытка $attempts"
+    fi
+    if ! state_write deferred "sha=$SHA" "first_at=$now" "attempts=1"; then
+        log 'state/deferred не записан'
+        extra_line 'state/deferred не записан — повтор может не сработать; Run workflow mode=auto позже'
+    fi
+    deferred_timer_set
+    deadline=$(date -d "@$((now + DEFERRED_GIVE_UP_SECONDS))" +%H:%M) || deadline='?'
+    MSG_ICON='⏸'
+    finish_with 2 arrival-busy "выкат ${SHA:0:7} отложен: идёт приход (сессия id=$ARRIVAL_ID); повтор каждые $DEFERRED_EVERY_TEXT до $deadline; ускорить — поставить сессию на паузу"
+}
+
+# arrival_check REL — проверка сессии прихода в auto; занято → arrival_busy (выход).
+arrival_check() {
+    if ! arrival_guard "$1"; then
+        arrival_busy
+    fi
+    return 0
+}
+
+# --------------------------------------------------------------------------------------
 # Режимы
 # --------------------------------------------------------------------------------------
 
@@ -151,7 +301,9 @@ prepared_exists() {
     [[ -e $STATE/prepared || -L $STATE/prepared ]]
 }
 
-# auto (шаг 5): [шаг 0: есть prepared — 5 held] → проверки → сборка → миграции → переключение
+# auto (шаг 5): [шаг 0: есть prepared — 5 held] → [отставший тик / вытеснен — 0 superseded] →
+# проверки → [№1: идёт приход по текущему релизу — 2 arrival-busy] → сборка → миграции →
+# [№2: идёт приход по новому релизу — 2 arrival-busy, релиз сохраняется] → переключение
 # (провал — автооткат) → успех.
 mode_auto() {
     local p
@@ -160,11 +312,16 @@ mode_auto() {
         p=$(state_get prepared sha)
         finish_with 5 held "задержан: идёт ручной релиз ${p:0:7}"
     fi
+    deferred_superseded
     preflight
     direction
     hold
+    # Проверка №1 — здесь, а не в hold (у неё ранние return 0); незавершённый шаг — hold.
+    arrival_check "$BASE/releases/$PREVIOUS"
     build_release "$SHA"
     migrate_release "$BASE/releases/$SHA" "$PREVIOUS" "$SHA"
+    # Проверка №2: расширяющие миграции уже применены, работает старый код — допустимо.
+    arrival_check "$BASE/releases/$SHA"
     switch_release "$BASE/releases/$SHA" "$PREVIOUS" "$SHA"
     on_success "$SHA" deployed
 }

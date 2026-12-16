@@ -643,6 +643,41 @@ t_wrapper_rollback_executor_is_newer() {
 }
 
 # --------------------------------------------------------------------------------------
+# Отложенный выкат (спека autofix 5.7)
+# --------------------------------------------------------------------------------------
+
+# Сквозной: настоящий исполнитель («занято» на проверке №1) → обёртка → строки статуса, код 2.
+t_wrapper_arrival_busy_end_to_end() {
+    local g s1
+    commit_c0 >/dev/null
+    g=$(commit "g: deploy_guard" "ops/management/commands/deploy_guard.py=# deploy_guard (стенд)")
+    install_current "$g"
+    s1=$(commit "s1" docs/1.txt=1)
+    STUB_GUARD_BUSY=1 ssh_deploy "$s1 auto"
+    assert_code 2 "arrival-busy"
+    assert_only_status_lines "$T/out"
+    assert_eq '' "$(cat "$T/err")" "stderr"
+    assert_eq $'step=fetch ok\nstep=preflight ok\nstep=direction ok\nstep=hold skip\nresult=2 arrival-busy' \
+        "$(cat "$T/out")" "строки статуса"
+    assert_grep "$(_tw_log)" 'итог: result=2 arrival-busy'
+    return 0
+}
+
+# Слова отсрочки с кодами 0/2/3 обёртка пропускает как есть.
+t_wrapper_deferred_words_pass_through() {
+    local c0 r
+    use_fake_executor
+    c0=$(commit_c0)
+    for r in '0 superseded' '2 arrival-busy' '3 deferred-expired'; do
+        STUB_FAKE_STEPS='step=fetch skip' STUB_FAKE_RESULT=$r ssh_deploy "$c0 auto"
+        assert_code "${r%% *}" "$r"
+        assert_eq $'step=fetch skip\nresult='"$r" "$(cat "$T/out")" "$r"
+        assert_eq '' "$(cat "$T/err")" "stderr $r"
+    done
+    return 0
+}
+
+# --------------------------------------------------------------------------------------
 # Локальный (аварийный) режим
 # --------------------------------------------------------------------------------------
 

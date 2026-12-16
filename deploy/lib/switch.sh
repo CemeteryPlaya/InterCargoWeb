@@ -342,6 +342,9 @@ check_schedules_importable() {
 on_success() {
     local sha=$1 word=${2:-deployed} delay title
     inprogress_step cleanup
+    if [[ $(state_get deferred sha) == "$sha" ]]; then
+        extra_line 'отложенный выкат дождался окончания прихода'
+    fi
     if ! deployed_add "$sha"; then
         log "SHA $sha не записан в state/deployed"
         extra_line 'SHA не записан в state/deployed — rollback на него будет отклонён'
