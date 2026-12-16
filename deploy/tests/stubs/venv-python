@@ -17,7 +17,8 @@
 #                             строк плана и выйти с 1.
 #   manage.py setup_background_schedules — выход 0.
 #   manage.py deploy_guard    n-й вызов (счётчик $STUB_DIR/.count.guard): STUB_GUARD_RC=<код> —
-#                             строка в stderr и выход с этим кодом (сбой проверки); n в
+#                             строка в stderr и выход с этим кодом (сбой проверки; при 4 — как
+#                             настоящая: «guard_error DatabaseError» в stdout); n в
 #                             STUB_GUARD_BUSY (номера через запятую или «all») — «занято»:
 #                             «arrival_session_active id=77», выход 3; иначе выход 0 (свободно).
 #   manage.py shell -c CODE   n-й вызов (счётчик $STUB_DIR/.count.shell): код — в
@@ -142,6 +143,10 @@ manage() {
             grc=$(stub_knob STUB_GUARD_RC)
             if [[ -n $grc ]]; then
                 echo "deploy_guard (stub): сбой проверки, код $grc" >&2
+                if [[ $grc == 4 ]]; then
+                    echo 'deploy_guard: проверка не выполнена (DatabaseError)' >&2
+                    echo 'guard_error DatabaseError'
+                fi
                 exit "$grc"
             fi
             busy=$(stub_knob STUB_GUARD_BUSY)

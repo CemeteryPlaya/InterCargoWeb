@@ -147,9 +147,11 @@ hold() {
 # --------------------------------------------------------------------------------------
 
 # state/deferred (sha=, first_at= — эпоха, attempts=) — SHA, чей auto отложен; повтор —
-# пользовательский таймер systemd cargointer-deferred-<sha7> каждые DEFERRED_EVERY; сдача через
-# DEFERRED_GIVE_UP_SECONDS (5 ч 30 мин); state/deferred.last (last=<sha> <эпоха>) — снятая
-# отсрочка: отставший тик этого SHA в течение DEFERRED_LAST_WINDOW_SECONDS — тихий superseded.
+# пользовательский таймер systemd cargointer-deferred-<sha7>-<runid> (имя — новое на каждую
+# постановку: тик ставит таймер изнутри своего же юнита .service) каждые DEFERRED_EVERY; сдача
+# через DEFERRED_GIVE_UP_SECONDS (5 ч 30 мин); state/deferred.last (last=<sha> <эпоха> own|other)
+# — снятая отсрочка: отставший тик этого SHA в течение DEFERRED_LAST_WINDOW_SECONDS после снятия
+# чужим запуском (other) — тихий superseded.
 readonly DEFERRED_EVERY=10m
 readonly DEFERRED_EVERY_TEXT='10 мин'
 readonly DEFERRED_GIVE_UP_SECONDS=19800
@@ -160,27 +162,30 @@ ARRIVAL_ID=''
 
 # deferred_superseded — сразу после шага 0 auto: (б′) отставший тик, затем (б) вытеснение.
 # (б′): есть отсрочка D и SHA — строгий предок D (тик ждал блокировку, пока откладывали более
-# новый D), или отсрочки нет, SHA — строгий предок current и state/deferred.last снят с этого SHA
-# не позже DEFERRED_LAST_WINDOW_SECONDS назад (тик пришёл после выката более нового) → тихий
-# 0 superseded; отсрочку D не трогает (deferred_settle: SHA ≠ D, current не менялся).
+# новый D), или отсрочки нет, а state/deferred.last — отсрочка этого SHA, снятая чужим запуском
+# (other: выкат более нового, rollback…) не позже DEFERRED_LAST_WINDOW_SECONDS назад, при любом
+# родстве с current (тик ждал блокировку, пока шёл тот запуск) → тихий 0 superseded; отсрочку D
+# не трогает (deferred_settle: SHA ≠ D, current не менялся). Снятая своим итогом (own) — не
+# мешает: повторный явный запуск того же SHA (после сдачи, abort…) идёт обычным путём.
 # (б): SHA == D, а голова origin/main (после fetch обёртки) другая → 0 superseded, отсрочка
 # снимается в finish_with.
 # shellcheck disable=SC2034  # MSG_QUIET, MSG_ICON — глобальные common.sh: их читает finish_with
 deferred_superseded() {
-    local d last lsha lat now tip
+    local d last lsha='' lat='' lkind='' now tip
     d=$(state_get deferred sha)
     if [[ $d =~ $SHA_RE ]]; then
         if [[ $SHA != "$d" ]] && is_ancestor "$SHA" "$d"; then
             MSG_QUIET=1
             finish_with 0 superseded "отставший тик ${SHA:0:7}: отложен более новый ${d:0:7} — ничего не делаю"
         fi
-    elif [[ -n $PREVIOUS && $SHA != "$PREVIOUS" ]] && is_ancestor "$SHA" "$PREVIOUS"; then
+    else
         last=$(state_get deferred.last last)
-        lsha=${last%% *} lat=${last##* }
+        read -r lsha lat lkind _ <<<"$last" || true
         now=$(date +%s)
-        if [[ $lsha == "$SHA" && $lat =~ ^[0-9]+$ ]] && ((now - lat <= DEFERRED_LAST_WINDOW_SECONDS)); then
+        if [[ $lsha == "$SHA" && $lat =~ ^[0-9]+$ && $lkind != own ]] &&
+            ((now - lat <= DEFERRED_LAST_WINDOW_SECONDS)); then
             MSG_QUIET=1
-            finish_with 0 superseded "отставший тик ${SHA:0:7}: выкачен более новый ${PREVIOUS:0:7} — ничего не делаю"
+            finish_with 0 superseded "отставший тик ${SHA:0:7}: его отсрочку снял другой запуск (current ${PREVIOUS:0:7}) — ничего не делаю"
         fi
     fi
     if [[ $SHA == "$d" ]]; then
@@ -197,11 +202,13 @@ deferred_superseded() {
 }
 
 # arrival_guard REL — `manage.py deploy_guard` релиза REL (как manage, но под timeout
-# DEPLOY_GUARD_TIMEOUT): 0 — свободно, 1 — занято (ARRIVAL_ID). Нет команды в релизе (старый
-# релиз) — свободно. Выход 3 — занято; иной код, сбой или таймаут — свободно: журнал и строка в
-# сообщении.
+# DEPLOY_GUARD_TIMEOUT; stderr команды — в журнал выката): 0 — свободно, 1 — занято (ARRIVAL_ID).
+# Нет команды в релизе (старый релиз) — свободно. Выход 3 — занято; любой иной код (4 —
+# «guard_error <класс>» сбоя внутри команды, 124 — таймаут, прочее) — свободно: журнал и строка
+# в сообщении.
 arrival_guard() {
-    local rel=$1 out='' rc=0 re='^arrival_session_active id=([0-9]+)$'
+    local rel=$1 out='' rc=0 reason re='^arrival_session_active id=([0-9]+)$'
+    local err_re='^guard_error ([A-Za-z_][A-Za-z0-9_.]*)$'
     ARRIVAL_ID=''
     if [[ ! -f $rel/ops/management/commands/deploy_guard.py ]]; then
         log "deploy_guard: в релизе ${rel##*/} нет команды — считаем свободно"
@@ -209,6 +216,7 @@ arrival_guard() {
     fi
     out=$(cd "$rel" && timeout "$DEPLOY_GUARD_TIMEOUT" env DJANGO_SETTINGS_MODULE=cargo.settings \
         "$rel/.venv/bin/python" "$rel/manage.py" deploy_guard 9>&-) || rc=$?
+    out=${out%%$'\n'*}
     out=${out%$'\r'}
     case $rc in
         0)
@@ -224,8 +232,14 @@ arrival_guard() {
             return 1
             ;;
         *)
-            log "deploy_guard (${rel##*/}): код $rc — проверка не выполнена, считаем свободно"
-            extra_line "проверка сессии прихода не выполнилась (код $rc) — выкат продолжен"
+            reason="код $rc"
+            if ((rc == 124)); then
+                reason="таймаут $DEPLOY_GUARD_TIMEOUT с"
+            elif [[ $out =~ $err_re ]]; then
+                reason="guard_error ${BASH_REMATCH[1]}"
+            fi
+            log "deploy_guard (${rel##*/}): $reason — проверка не выполнена, считаем свободно"
+            extra_line "проверка сессии прихода не выполнилась ($reason) — выкат продолжен"
             return 0
             ;;
     esac
@@ -233,7 +247,9 @@ arrival_guard() {
 
 # deferred_timer_set — (в) таймер повтора на SHA: снять прежние cargointer-deferred-*, затем
 # повторяющийся транзиентный таймер (через 10 мин и далее каждые 10 мин) → обёртка
-# локально «<sha> auto». Сбой — журнал и строка в сообщении.
+# локально «<sha> auto». Имя юнита — cargointer-deferred-<sha7>-<runid>: тик, ставящий таймер на
+# свой же SHA, работает внутри юнита .service прежнего имени, и systemd-run с тем же именем
+# отказал бы. Сбой — журнал и строка в сообщении.
 deferred_timer_set() {
     local xdg=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
     deferred_timer_stop
@@ -241,7 +257,7 @@ deferred_timer_set() {
         log 'systemctl --user reset-failed cargointer-deferred-* не удался'
     fi
     if ! XDG_RUNTIME_DIR=$xdg systemd-run --user --collect "--on-active=$DEFERRED_EVERY" \
-        "--on-unit-active=$DEFERRED_EVERY" "--unit=cargointer-deferred-${SHA:0:7}" \
+        "--on-unit-active=$DEFERRED_EVERY" "--unit=cargointer-deferred-${SHA:0:7}-$RUNID" \
         "--setenv=CARGOINTER_DEPLOY_CONF=$CONF" /bin/bash "$WRAPPER" "$SHA" auto 9>&-; then
         log 'systemd-run: таймер повтора отложенного выката не поставлен'
         extra_line 'таймер повтора не поставлен — Run workflow mode=auto позже'
@@ -279,9 +295,22 @@ arrival_busy() {
         extra_line 'state/deferred не записан — повтор может не сработать; Run workflow mode=auto позже'
     fi
     deferred_timer_set
-    deadline=$(date -d "@$((now + DEFERRED_GIVE_UP_SECONDS))" +%H:%M) || deadline='?'
+    deadline=$(deferred_deadline "$((now + DEFERRED_GIVE_UP_SECONDS))")
     MSG_ICON='⏸'
     finish_with 2 arrival-busy "выкат ${SHA:0:7} отложен: идёт приход (сессия id=$ARRIVAL_ID); повтор каждые $DEFERRED_EVERY_TEXT до $deadline; ускорить — поставить сессию на паузу"
+}
+
+# deferred_deadline EPOCH — «HH:MM (Алматы)» (время владельца; сервер — в UTC); нет зоны
+# Asia/Almaty в системе — «HH:MM UTC».
+deferred_deadline() {
+    local t
+    if [[ -e ${TZDIR:-/usr/share/zoneinfo}/Asia/Almaty ]] && t=$(TZ=Asia/Almaty date -d "@$1" +%H:%M); then
+        printf '%s (Алматы)\n' "$t"
+    elif t=$(TZ=UTC date -d "@$1" +%H:%M); then
+        printf '%s UTC\n' "$t"
+    else
+        printf '?\n'
+    fi
 }
 
 # arrival_check REL — проверка сессии прихода в auto; занято → arrival_busy (выход).

@@ -43,17 +43,18 @@ class DeployGuardTests(TestCase):
         self.assertEqual(out, f'arrival_session_active id={s.pk}\n')
         self.assertEqual(err, '')
 
-    def test_db_failure_is_free_with_stderr_line(self):
+    def test_db_failure_exits_4_with_one_line(self):
         with mock.patch('ops.management.commands.deploy_guard.arrival_session_active',
-                        side_effect=DatabaseError('connection refused')):
+                        side_effect=DatabaseError('connection refused password=secret')):
             code, out, err = run_guard()
-        self.assertEqual((code, out), (0, ''))
+        self.assertEqual(code, 4)
+        self.assertEqual(out, 'guard_error DatabaseError\n')
         self.assertEqual(len(err.splitlines()), 1)
         self.assertIn('DatabaseError', err)
+        self.assertNotIn('secret', out + err)
 
-    def test_any_exception_is_free(self):
+    def test_any_exception_exits_4(self):
         with mock.patch('ops.management.commands.deploy_guard.arrival_session_active',
                         side_effect=RuntimeError('boom')):
-            code, out, err = run_guard()
-        self.assertEqual((code, out), (0, ''))
-        self.assertIn('RuntimeError', err)
+            code, out, _ = run_guard()
+        self.assertEqual((code, out), (4, 'guard_error RuntimeError\n'))

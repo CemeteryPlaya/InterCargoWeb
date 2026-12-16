@@ -355,16 +355,19 @@ deferred_timer_stop() {
 }
 
 # deferred_settle WORD — снятие отсрочки (спека 5.7 (а)) в итоге любого запуска: нет
-# state/deferred — сразу выход. Снимается (таймер, state/deferred; запомнить last=<D> <время> в
-# state/deferred.last), если SHA запуска == D и итог не arrival-busy (в том числе superseded,
-# deferred-expired), или запуск изменил current (sha_of_current ≠ PREVIOUS). Прочие итоги других
-# SHA отсрочку D не трогают — так же и отставший тик (б′): его SHA ≠ D, current не менялся.
+# state/deferred — сразу выход. Снимается (таймер, state/deferred; запомнить
+# «last=<D> <время> own|other» в state/deferred.last), если SHA запуска == D и итог не
+# arrival-busy (в том числе superseded, deferred-expired, interrupted) — own, или запуск изменил
+# current (sha_of_current ≠ PREVIOUS) — other. Прочие итоги других SHA отсрочку D не трогают —
+# так же и отставший тик (б′): его SHA ≠ D, current не менялся. Неверный sha= — файл и таймер
+# снимаются.
 deferred_settle() {
-    local word=$1 d
+    local word=$1 d kind=own
     [[ -f $STATE/deferred ]] || return 0
     d=$(state_get deferred sha)
     if ! [[ $d =~ $SHA_RE ]]; then
-        log 'state/deferred без верного sha= — удаляется'
+        log 'state/deferred без верного sha= — удаляется, таймер повтора снимается'
+        deferred_timer_stop
         rm -f "$STATE/deferred" || true
         return 0
     fi
@@ -372,10 +375,12 @@ deferred_settle() {
         [[ $word != arrival-busy ]] || return 0
     elif [[ $(sha_of_current) == "$PREVIOUS" ]]; then
         return 0
+    else
+        kind=other
     fi
-    log "отсрочка выката ${d:0:7} снимается (итог $word)"
+    log "отсрочка выката ${d:0:7} снимается (итог $word, $kind)"
     deferred_timer_stop
-    state_write deferred.last "last=$d $(date +%s)" || log 'state/deferred.last не записан'
+    state_write deferred.last "last=$d $(date +%s) $kind" || log 'state/deferred.last не записан'
     rm -f "$STATE/deferred" || log 'state/deferred не удалён'
     return 0
 }
@@ -395,6 +400,12 @@ finish_with() {
         exit "$code"
     fi
     FINISHING=1
+    # Тихость и значок выставляют только итоги отсрочки; вложенный итог (4 interrupted из
+    # check_term) их не наследует — он сообщается всегда.
+    case $word in
+        arrival-busy | superseded | deferred-expired) ;;
+        *) MSG_QUIET=0 MSG_ICON='' ;;
+    esac
     case $code in
         0 | 5 | 6) res=ok ;;
     esac
