@@ -77,7 +77,7 @@ class RoutineDocTests(SimpleTestCase):
                        "git diff -U0 origin/main...HEAD -- cargo/settings.py", 'expectedFailure',
                        'ruff check', 'НЕ начинай', 'state=closed&per_page=100',
                        "grep -vE '^(\\+\\+\\+|---) '", 'skipped для них', 'skipped допустим только у deploy',
-                       'def test_* с именами, которых', 'last_seen не позже merged_at',
+                       'def test_* с именами, которых', 'last_seen не позже T',
                        'PR закрыт владельцем', 'не считаются'):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.routine)
