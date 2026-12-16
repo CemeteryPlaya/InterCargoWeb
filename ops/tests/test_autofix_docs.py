@@ -1,0 +1,90 @@
+"""Инструкция ночной задачи и SETUP согласованы с реестром инструментов MCP (спека 5.8, 5.9)."""
+import re
+from pathlib import Path
+
+from django.test import SimpleTestCase
+
+from ops.autofix_limits import ROUTINE_TOOLS
+from ops.mcp import load_tools
+from ops.mcp.registry import TOOLS
+
+ROOT = Path(__file__).resolve().parents[2]
+ROUTINE = ROOT / 'ops' / 'autofix' / 'routine.txt'
+SETUP = ROOT / 'ops' / 'autofix' / 'SETUP.txt'
+CODEOWNERS = ROOT / '.github' / 'CODEOWNERS'
+
+# Режим слияния в routine.txt; меняет только владелец — тем же PR, что и строку в routine.txt.
+MERGE_MODE = 'off'
+
+CALL_RE = re.compile(r'mcp_client\.py\b(?P<opts>[^\n]*?)\bcall\b(?P<flags>(?:\s+--[a-z-]+)*)\s+(?P<tool>[a-z_]+)')
+
+
+def read(path):
+    return path.read_text(encoding='utf-8')
+
+
+class RoutineDocTests(SimpleTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        load_tools()
+        cls.routine = read(ROUTINE)
+        cls.setup = read(SETUP)
+
+    def test_merge_mode_line(self):
+        lines = [ln.strip() for ln in self.routine.splitlines() if ln.strip().startswith('AUTOFIX_MERGE=')]
+        self.assertEqual(lines, [f'AUTOFIX_MERGE={MERGE_MODE}'])
+        self.assertIn('AUTOFIX_MERGE=off', self.routine)
+
+    def test_routine_tools_in_registry(self):
+        self.assertTrue(set(ROUTINE_TOOLS) <= set(TOOLS), set(ROUTINE_TOOLS) - set(TOOLS))
+        self.assertEqual(len(ROUTINE_TOOLS), len(set(ROUTINE_TOOLS)))
+
+    def test_mentioned_tools_are_routine_tools(self):
+        words = set(re.findall(r'\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b', self.routine))
+        mentioned = words & set(TOOLS)
+        self.assertEqual(mentioned - set(ROUTINE_TOOLS), set())
+        self.assertEqual(set(ROUTINE_TOOLS) - mentioned, set())  # инструкция описывает все инструменты ключа
+
+    def test_call_lines(self):
+        calls = list(CALL_RE.finditer(self.routine))
+        self.assertTrue(calls)
+        for m in calls:
+            tool_name = m.group('tool')
+            with self.subTest(tool=tool_name):
+                self.assertIn(tool_name, TOOLS)
+                self.assertIn(tool_name, ROUTINE_TOOLS)
+                self.assertIn('--no-auth', m.group('opts'))
+                if TOOLS[tool_name].action:
+                    self.assertIn('--allow-action', m.group('flags'))
+
+    def test_required_rules_present(self):
+        for needle in ('untrusted', '<routine-fire-payload>', '5 файлов', '150 строк',
+                       '--settings=cargo.settings_test', 'autofix/<кратко>', 'origin/main',
+                       'APP_VERSION', '+0.0.1', '+0.0.0.1', 'db_default', '--admin',
+                       'get_fix_request', 'sleep 60', 'merge-base --is-ancestor', '/healthz/'):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.routine)
+
+    def test_protected_paths_listed(self):
+        for path in ('.github/**', 'deploy/**', 'ops/**', 'ops/autofix/**', '**/migrations/**',
+                     'payments/**', 'requirements*.txt', 'constraints.txt', 'cargo/settings*.py',
+                     'myprofile/permissions.py'):
+            with self.subTest(path=path):
+                self.assertIn(path, self.routine)
+                self.assertIn(path, read(CODEOWNERS))
+
+    def test_codeowners_owner(self):
+        rules = [ln.split() for ln in read(CODEOWNERS).splitlines() if ln.strip() and not ln.startswith('#')]
+        self.assertTrue(rules)
+        for rule in rules:
+            self.assertEqual(rule[1:], ['@CemeteryPlaya'], rule)
+
+    def test_setup_first_line_and_tools(self):
+        self.assertEqual(self.setup.splitlines()[0],
+                         'Выполни инструкцию из файла ops/autofix/routine.txt этого репозитория.')
+        lists = re.findall(r'--tools ([a-z_,]+)', self.setup)
+        self.assertEqual(len(lists), 1)
+        self.assertEqual(tuple(lists[0].split(',')), ROUTINE_TOOLS)
+        self.assertIn('--name claude-routine --allow-actions', self.setup)
+        self.assertIn('ВЫПОЛНЯТЬ ТОЛЬКО ПОСЛЕ «ДА» ВЛАДЕЛЬЦА', self.setup)

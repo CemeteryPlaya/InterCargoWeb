@@ -93,7 +93,7 @@ MIDDLEWARE = [
     'analytics.middleware.PageViewMiddleware',
 ]
 
-APP_VERSION = '1.6.5'
+APP_VERSION = '1.7'
 
 ROOT_URLCONF = 'cargo.urls'
 

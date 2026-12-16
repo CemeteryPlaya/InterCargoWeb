@@ -1,0 +1,14 @@
+# Владельцы кода (спека docs/superpowers/specs/2026-12-16-autofix-routine-design.md §5.8).
+# Требование ревью владельцев кода включается только набором правил (ruleset) на main —
+# команды в ops/autofix/SETUP.txt §8. Последнее совпадение в файле побеждает.
+
+/.github/**                  @CemeteryPlaya
+/deploy/**                   @CemeteryPlaya
+/ops/**                      @CemeteryPlaya
+/ops/autofix/**              @CemeteryPlaya
+**/migrations/**            @CemeteryPlaya
+/payments/**                 @CemeteryPlaya
+/requirements*.txt          @CemeteryPlaya
+/constraints.txt            @CemeteryPlaya
+/cargo/settings*.py         @CemeteryPlaya
+/myprofile/permissions.py   @CemeteryPlaya
