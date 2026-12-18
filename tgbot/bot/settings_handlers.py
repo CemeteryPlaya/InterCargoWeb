@@ -3,10 +3,10 @@
 import logging
 
 from aiogram import Router, F
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command
 from aiogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
 from asgiref.sync import sync_to_async
-from django.conf import settings as django_settings
 from django.utils.translation import gettext as _
 
 from tgbot.bot.utils import get_telegram_profile, get_or_create_notification_settings
@@ -14,6 +14,15 @@ from tgbot.bot.i18n import with_lang, get_lang_by_chat, render_sync
 
 router = Router()
 logger = logging.getLogger(__name__)
+
+
+async def _edit_markup(message, kb):
+    """Обновить клавиатуру; повторное нажатие уже выбранной кнопки (разметка та же) — не ошибка."""
+    try:
+        await message.edit_reply_markup(reply_markup=kb)
+    except TelegramBadRequest as exc:
+        if 'message is not modified' not in str(exc).lower():
+            raise
 
 
 # ─── Уведомления ─────────────────────────────────────────────────────────────
@@ -95,7 +104,7 @@ async def change_pref_level(callback: CallbackQuery):
     settings = await _update_level(profile.user_id, level)
     lang = await get_lang_by_chat(callback.message.chat.id)
     kb = await sync_to_async(render_sync)(lang, lambda: get_settings_markup(settings))
-    await callback.message.edit_reply_markup(reply_markup=kb)
+    await _edit_markup(callback.message, kb)
     await callback.answer()
 
 
@@ -120,7 +129,7 @@ async def toggle_preference(callback: CallbackQuery):
     if settings:
         lang = await get_lang_by_chat(callback.message.chat.id)
         kb = await sync_to_async(render_sync)(lang, lambda: get_settings_markup(settings))
-        await callback.message.edit_reply_markup(reply_markup=kb)
+        await _edit_markup(callback.message, kb)
     await callback.answer()
 
 
