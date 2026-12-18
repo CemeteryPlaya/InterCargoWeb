@@ -310,9 +310,47 @@ class CallTests(Base):
             self.assertEqual(code, 0)
             urlopen.assert_called_once()
 
-    def test_action_tools_constant(self):
-        self.assertEqual(mcp_client.ACTION_TOOLS,
-                         {'sync_payment', 'retry_telegram_notifications', 'resolve_error'})
+    def test_action_tools_match_registry(self):
+        from ops.mcp import load_tools
+        from ops.mcp.registry import TOOLS
+        load_tools()
+        self.assertEqual(mcp_client.ACTION_TOOLS, {n for n, s in TOOLS.items() if s.action})
+
+    def test_no_auth_call_skips_token_and_header(self):
+        missing = self.dir / 'missing-token'
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch(URLOPEN, return_value=FakeResp(rpc_result({'ok': True}))) as urlopen, \
+                mock.patch('ops.mcp_client.load_token', side_effect=AssertionError('read')) as load, \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = mcp_client.main(['--url', 'https://site.test', '--token-file', str(missing),
+                                    '--no-auth', 'call', 'site_health'])
+        self.assertEqual(code, 0)
+        load.assert_not_called()
+        req = urlopen.call_args[0][0]
+        self.assertIsNone(req.get_header('Authorization'))
+        self.assertEqual(req.get_header('Content-type'), 'application/json')
+        self.assertEqual(json.loads(out.getvalue()), {'ok': True})
+
+    def test_no_auth_action_still_needs_flag(self):
+        with mock.patch(URLOPEN) as urlopen:
+            code, _, err = self.run_main('--no-auth', 'call', 'send_report', '{"text": "x"}')
+        self.assertNotEqual(code, 0)
+        urlopen.assert_not_called()
+        self.assertIn('--allow-action', err)
+
+    def test_no_auth_watch_without_token_file(self):
+        seen = []
+
+        def fake(req, timeout=None):
+            seen.append(req)
+            return FakeResp({'status': 'ok'} if '/healthz/' in req.full_url else rpc_result({'errors': []}))
+        with mock.patch(URLOPEN, side_effect=fake), contextlib.redirect_stdout(io.StringIO()):
+            code = mcp_client.main(['--url', 'https://site.test', '--no-auth',
+                                    '--token-file', str(self.dir / 'missing-token'),
+                                    'watch', '--once', '--state', str(self.state)])
+        self.assertEqual(code, 0)
+        post = [r for r in seen if r.full_url == 'https://site.test/mcp/'][0]
+        self.assertIsNone(post.get_header('Authorization'))
 
     def test_call_prints_structured_content(self):
         with mock.patch(URLOPEN, return_value=FakeResp(rpc_result({'id': 5, 'a': 'б'}))) as urlopen:

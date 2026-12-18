@@ -23,11 +23,13 @@ def create_bot():
     dp = Dispatcher()
 
     # Регистрируем роутеры (порядок важен — admin/settings/receipt раньше main)
+    from tgbot.bot.ops_handlers import router as ops_router
     from tgbot.bot.admin_handlers import router as admin_router
     from tgbot.bot.settings_handlers import router as settings_router
     from tgbot.bot.receipt_handlers import router as receipt_router
     from tgbot.bot.handlers import router as main_router
 
+    dp.include_router(ops_router)
     dp.include_router(admin_router)
     dp.include_router(settings_router)
     dp.include_router(receipt_router)

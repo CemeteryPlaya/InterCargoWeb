@@ -339,3 +339,61 @@ t_files_conf_example_keys() {
     done
     return 0
 }
+
+# ci.yml, задача deploy, шаг «Выкат по SSH» (спека autofix 5.7): скрипт шага выполняется как в
+# Actions (bash -eo pipefail) с поддельным ssh; проверяются цвет (выход шага) и текст summary.
+_tf_ci_deploy_script() {
+    awk '
+        /^      - name: Выкат по SSH$/ { f = 1; next }
+        f && /^        run: \|$/ { r = 1; next }
+        r { if ($0 != "" && substr($0, 1, 10) != "          ") exit; print substr($0, 11) }
+    ' "$REPO_ROOT/.github/workflows/ci.yml"
+}
+
+# _tf_ci_run RC LINES — выполнить шаг: ssh печатает LINES и выходит с RC. Выход шага — код
+# функции; stdout шага — $T/ci.out, summary — $T/ci.summary.
+_tf_ci_run() {
+    local rc=0
+    rm -rf "$T/ci"
+    mkdir -p "$T/ci/bin" "$T/ci/tmp" || fail 'mkdir ci'
+    cat >"$T/ci/bin/ssh" <<'EOF'
+#!/usr/bin/env bash
+printf %s "$CI_FAKE_LINES"
+exit "$CI_FAKE_RC"
+EOF
+    chmod +x "$T/ci/bin/ssh"
+    : >"$T/ci.summary"
+    PATH="$T/ci/bin:$PATH" CI_FAKE_RC=$1 CI_FAKE_LINES=$2 SHA=0123456789abcdef0123456789abcdef01234567 \
+        MODE=auto DEPLOY_HOST=h DEPLOY_PORT=22 DEPLOY_USER=u RUNNER_TEMP="$T/ci/tmp" \
+        GITHUB_STEP_SUMMARY="$T/ci.summary" bash --noprofile --norc -eo pipefail "$T/ci-step.sh" \
+        >"$T/ci.out" 2>&1 || rc=$?
+    return "$rc"
+}
+
+t_files_ci_deploy_deferred_verdicts() {
+    _tf_ci_deploy_script >"$T/ci-step.sh"
+    grep -q 'ssh -i' "$T/ci-step.sh" || fail "в ci.yml не найден скрипт шага «Выкат по SSH»: $(_short "$T/ci-step.sh")"
+    _tf_no_cr "$REPO_ROOT/.github/workflows/ci.yml"
+    local w
+    for w in arrival-busy superseded deferred-expired; do
+        grep -qE "^ +$w\) text=" "$T/ci-step.sh" || fail "в ci.yml нет ветки $w"
+    done
+    # (2, arrival-busy) — зелёный, «отложен на сервере», без ::error.
+    _tf_ci_run 2 $'step=fetch ok\nstep=hold skip\nresult=2 arrival-busy\n'
+    assert_code 0 "2 arrival-busy — зелёный; вывод: $(_short "$T/ci.out")"
+    assert_grep "$T/ci.summary" '\*\*Итог: зелёный\*\* — код 2, result: .arrival-busy.: отложен на сервере'
+    assert_no_grep "$T/ci.out" '::error::'
+    # Прочие 2 — по-прежнему красные.
+    _tf_ci_run 2 $'result=2 refused\n'
+    assert_code 1 "2 refused — красный"
+    assert_grep "$T/ci.summary" '\*\*Итог: красный\*\*'
+    # (0, superseded) — зелёный.
+    _tf_ci_run 0 $'step=fetch skip\nresult=0 superseded\n'
+    assert_code 0 "0 superseded — зелёный"
+    assert_grep "$T/ci.summary" 'зелёный.*result: .superseded.: более новый коммит выкатит свой запуск'
+    # (3, deferred-expired) — красный, текст спеки.
+    _tf_ci_run 3 $'step=hold skip\nresult=3 deferred-expired\n'
+    assert_code 1 "3 deferred-expired — красный"
+    assert_grep "$T/ci.out" '^::error::выкат: код 3 — отложенный выкат не дождался окончания прихода — не выкачено, сайт не тронут; Run workflow auto позже$'
+    return 0
+}

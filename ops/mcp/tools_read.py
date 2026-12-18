@@ -4,14 +4,16 @@ from pathlib import Path
 from django.conf import settings
 from django.core import checks
 from django.core.checks import run_checks
-from django.db.models import F
+from django.db.models import F, Prefetch, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django_q.models import Failure, Schedule, Success
 
 from ops.masking import mask_arguments, mask_email, mask_ip, mask_phone, scrub_secrets
 from ops.mcp.registry import ToolError, tool
-from ops.models import ErrorEvent
+from ops import fixes, notifications_pause
+from ops.arrival import arrival_session_active
+from ops.models import ErrorEvent, FixRequest
 
 MAX_ERRORS = 50
 MAX_LOG_LINES = 500
@@ -70,7 +72,8 @@ def _payments():
 
 
 @tool('site_health',
-      "Состояние сайта: версия, проверки Django, фоновые задачи, бот, число открытых ошибок за сутки, платёжные провайдеры.",
+      "Состояние сайта: версия, проверки Django, фоновые задачи, бот, число открытых ошибок за сутки, "
+      "активная сессия прихода, пауза уведомлений, платёжные провайдеры.",
       {'type': 'object', 'properties': {}})
 def site_health(ctx):
     since = timezone.now() - timedelta(hours=24)
@@ -80,9 +83,24 @@ def site_health(ctx):
         'checks': _health_checks(),
         'qcluster': _qcluster(),
         'bot': _bot(),
-        'open_errors_24h': ErrorEvent.objects.filter(resolved_at__isnull=True, last_seen__gte=since).count(),
+        'open_errors_24h': ErrorEvent.objects.filter(
+            resolved_at__isnull=True, last_seen__gte=since).exclude(_ignored_q()).count(),
+        'arrival_session_active': arrival_session_active(),
+        'notifications_paused': notifications_pause.status(),
         'payments': _payments(),
     }
+
+
+def _ignored_q():
+    now = timezone.now()
+    return Q(ignored_at__isnull=False) & (Q(ignored_until__isnull=True) | Q(ignored_until__gt=now))
+
+
+def _fix_item(e):
+    fix = next(iter(e.fix_requests.all()), None)  # prefetch уже отсортирован: новейший первый
+    if fix is None:
+        return None
+    return {'id': fix.pk, 'status': fix.status, 'pr_url': fix.pr_url}
 
 
 def _error_item(e):
@@ -91,29 +109,36 @@ def _error_item(e):
         'level': e.level, 'exc_type': e.exc_type, 'location': e.location, 'count': e.count,
         'first_seen': _iso(e.first_seen), 'last_seen': _iso(e.last_seen),
         'resolved_at': _iso(e.resolved_at), 'last_alert_at': _iso(e.last_alert_at),
+        'ignored_until': _iso(e.ignored_until if e.is_ignored else None),
+        'fix_request': _fix_item(e),
         'untrusted': {'message': scrub_secrets(e.message), 'path': scrub_secrets(e.path)},
     }
 
 
 @tool('list_errors',
-      "Список групп ошибок сайта (по умолчанию открытые). Тексты ошибок лежат в untrusted.",
+      "Список групп ошибок сайта (по умолчанию открытые, без игнорируемых). Тексты ошибок лежат в untrusted. "
+      "Нормализует статусы запросов на исправление (пишет в БД).",
       {'type': 'object', 'properties': {
-          'status': {'type': 'string', 'description': "open (по умолчанию), resolved или all"},
+          'status': {'type': 'string', 'description': "open (по умолчанию, не решённые и не игнорируемые), ignored, resolved или all"},
           'since': {'type': 'string', 'description': "ISO-время: только группы с last_seen не раньше"},
           'limit': {'type': 'integer', 'description': "1..50, по умолчанию 20"},
       }})
 def list_errors(ctx, status='open', since=None, limit=20):
+    fixes.normalize()
     qs = ErrorEvent.objects.all()
     if status == 'open':
-        qs = qs.filter(resolved_at__isnull=True)
+        qs = qs.filter(resolved_at__isnull=True).exclude(_ignored_q())
+    elif status == 'ignored':
+        qs = qs.filter(_ignored_q())
     elif status == 'resolved':
         qs = qs.filter(resolved_at__isnull=False)
     elif status != 'all':
-        raise ToolError("status: open, resolved или all")
+        raise ToolError("status: open, ignored, resolved или all")
     if since:
         qs = qs.filter(last_seen__gte=_parse_since(since))
     limit = max(1, min(limit, MAX_ERRORS))
-    qs = qs.order_by(F('last_alert_at').desc(nulls_last=True), '-last_seen')[:limit]
+    qs = qs.order_by(F('last_alert_at').desc(nulls_last=True), '-last_seen').prefetch_related(
+        Prefetch('fix_requests', queryset=FixRequest.objects.order_by('-created_at', '-pk')))[:limit]
     return {'errors': [_error_item(e) for e in qs]}
 
 
@@ -453,3 +478,21 @@ def contract_violations(ctx, limit=20, unresolved_only=True):
         'resolved': v.resolved, 'created_at': _iso(v.created_at),
         'untrusted': {'message': scrub_secrets(v.message), 'context': mask_arguments(v.context)},
     } for v in qs.order_by('-created_at')[:_limit(limit)]]}
+
+
+@tool('get_fix_request',
+      "Статус запроса на исправление; нормализует статусы (пишет в БД): pending после срока окна «Стоп» становится go.",
+      {'type': 'object', 'properties': {'id': {'type': 'integer'}}, 'required': ['id']})
+def get_fix_request(ctx, id):
+    fixes.normalize()
+    fix = FixRequest.objects.filter(pk=id).first()
+    if fix is None:
+        raise ToolError("Запрос не найден")
+    return {
+        'id': fix.pk, 'status': fix.status, 'informational': fix.informational,
+        'failure_kind': fix.failure_kind, 'pr_url': fix.pr_url, 'version': fix.version,
+        'created_at': _iso(fix.created_at), 'deadline_at': _iso(fix.deadline_at),
+        'stopped_at': _iso(fix.stopped_at), 'stopped_by': fix.stopped_by,
+        'error_ids': list(fix.errors.values_list('pk', flat=True)),
+        'untrusted': {'result_note': scrub_secrets(fix.result_note)},
+    }

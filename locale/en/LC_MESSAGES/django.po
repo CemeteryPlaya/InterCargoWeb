@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-15 17:31+0500\n"
+"POT-Creation-Date: 2026-12-16 12:37+0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -119,7 +119,7 @@ msgstr "Route name"
 #: .\myprofile\templates\desktop\notification_logs.html:252
 #: .\myprofile\templates\desktop\service_client_transfer.html:87
 #: .\myprofile\templates\desktop\service_client_transfer.html:94
-#: .\ops\models.py:18 .\register\models.py:180 .\register\models.py:216
+#: .\ops\models.py:21 .\register\models.py:180 .\register\models.py:216
 #: .\tgbot\models.py:25 .\tgbot\models.py:67 .\tgbot\models.py:109
 #: .\tgbot\models.py:162 .\tgbot\models.py:218
 msgid "Пользователь"
@@ -142,7 +142,7 @@ msgstr "Time on page (ms)"
 #: .\myprofile\models.py:1047 .\myprofile\models.py:1295
 #: .\myprofile\templates\desktop\blocks.html:137
 #: .\myprofile\templates\desktop\goods_arrival_history.html:143
-#: .\myprofile\templates\desktop\inventory_session.html:121 .\ops\models.py:67
+#: .\myprofile\templates\desktop\inventory_session.html:121 .\ops\models.py:79
 #: .\register\models.py:187
 msgid "Время"
 msgstr "Time"
@@ -601,7 +601,7 @@ msgstr ""
 "Viewable impressions (≥50%% of the block on screen for ≥1 s), reach, clicks "
 "and CTR — what advertisers pay for"
 
-#: .\analytics\templates\analytics\dashboard.html:231 .\ops\models.py:95
+#: .\analytics\templates\analytics\dashboard.html:231 .\ops\models.py:107
 msgid "Место"
 msgstr "Slot"
 
@@ -906,7 +906,7 @@ msgid "Настройки Di.Buyer"
 msgstr "Di.Buyer settings"
 
 #: .\dibuyer\models.py:47 .\mainview\models.py:49 .\myprofile\models.py:27
-#: .\ops\models.py:15
+#: .\ops\models.py:18
 msgid "Название"
 msgstr "Name"
 
@@ -962,7 +962,7 @@ msgstr "Di.Buyer brands"
 msgid "Новая"
 msgstr "New"
 
-#: .\dibuyer\models.py:89
+#: .\dibuyer\models.py:89 .\ops\models.py:145
 msgid "В работе"
 msgstr "In progress"
 
@@ -1016,7 +1016,8 @@ msgstr "Client"
 #: .\myprofile\templates\desktop\notification_logs.html:251
 #: .\myprofile\templates\desktop\notification_logs.html:438
 #: .\myprofile\templates\desktop\reschedule_arrival.html:112
-#: .\myprofile\templates\desktop\shipped_cn.html:129 .\payments\models.py:54
+#: .\myprofile\templates\desktop\shipped_cn.html:129 .\ops\models.py:163
+#: .\ops\templates\ops\fix_stop.html:21 .\payments\models.py:54
 #: .\support\models.py:37
 msgid "Статус"
 msgstr "Status"
@@ -1065,7 +1066,7 @@ msgstr "Request"
 
 #: .\dibuyer\models.py:147
 #: .\myprofile\templates\shared\client_transfer_card.html:19
-#: .\news\models.py:95 .\ops\models.py:22 .\payments\models.py:79
+#: .\news\models.py:95 .\ops\models.py:25 .\payments\models.py:79
 #: .\support\models.py:38 .\tgbot\models.py:74
 msgid "Создан"
 msgstr "Created"
@@ -1723,7 +1724,7 @@ msgid "оплата получена"
 msgstr "payment received"
 
 #: .\dibuyer\templates\dibuyer\ws_report.html:35 .\dibuyer\workspace.py:202
-#: .\myprofile\models.py:1326
+#: .\myprofile\models.py:1326 .\ops\models.py:165
 msgid "Создана"
 msgstr "Created"
 
@@ -3554,8 +3555,8 @@ msgstr "Copy code"
 #: .\myprofile\templates\desktop\notification_logs.html:442
 #: .\myprofile\templates\desktop\notification_logs.html:457
 #: .\myprofile\templates\desktop\notification_logs.html:514
-#: .\myprofile\templates\mobile\mobile_parcels.html:652 .\ops\models.py:65
-#: .\ops\models.py:108
+#: .\myprofile\templates\mobile\mobile_parcels.html:652 .\ops\models.py:77
+#: .\ops\models.py:128
 msgid "Ошибка"
 msgstr "Error"
 
@@ -3729,6 +3730,7 @@ msgstr "Specify a reason: the item has payments."
 
 #: .\myprofile\admin.py:334 .\myprofile\models.py:1222
 #: .\myprofile\templates\desktop\notification_mutes.html:143
+#: .\ops\models.py:199 .\ops\templates\ops\pause_decide.html:21
 #: .\payments\models.py:63
 msgid "Причина"
 msgstr "Reason"
@@ -3984,7 +3986,8 @@ msgstr "Transfer is only possible between client accounts."
 #: .\myprofile\views\unidentified.py:218 .\myprofile\views\unidentified.py:237
 #: .\myprofile\views\unidentified.py:257 .\myprofile\views\unidentified.py:289
 #: .\myprofile\views\warehouse.py:363 .\myprofile\views\warehouse.py:602
-#: .\myprofile\views\warehouse.py:757
+#: .\myprofile\views\warehouse.py:757 .\ops\access.py:25
+#: .\tgbot\bot\ops_handlers.py:58 .\tgbot\bot\ops_handlers.py:75
 msgid "Нет доступа."
 msgstr "No access."
 
@@ -4022,14 +4025,14 @@ msgid "Отправлено со склада (Китай)"
 msgstr "Shipped from warehouse (China)"
 
 #: .\myprofile\models.py:50 .\myprofile\templates\desktop\settings.html:261
-#: .\tgbot\bot\workers\notifications.py:442 .\tgbot\models.py:166
+#: .\tgbot\bot\workers\notifications.py:454 .\tgbot\models.py:166
 #: .\tgbot\signals.py:15
 msgid "Прибыло на таможню (Китай-Казахстан)"
 msgstr "Arrived at customs (China-Kazakhstan)"
 
 #: .\myprofile\models.py:51 .\myprofile\templates\desktop\settings.html:266
 #: .\myprofile\views\mobile_parcels.py:83 .\tgbot\bot\settings_handlers.py:45
-#: .\tgbot\bot\workers\notifications.py:444 .\tgbot\models.py:167
+#: .\tgbot\bot\workers\notifications.py:456 .\tgbot\models.py:167
 #: .\tgbot\signals.py:16
 msgid "Прибыло в Алматы"
 msgstr "Arrived in Almaty"
@@ -4376,7 +4379,7 @@ msgstr "Skipped"
 
 #: .\myprofile\models.py:592 .\myprofile\models.py:1293
 #: .\myprofile\templates\desktop\notification_logs.html:117
-#: .\myprofile\templates\desktop\notification_logs.html:254 .\ops\models.py:94
+#: .\myprofile\templates\desktop\notification_logs.html:254 .\ops\models.py:106
 #: .\tgbot\models.py:112
 msgid "Сообщение"
 msgstr "Message"
@@ -4798,7 +4801,7 @@ msgstr "Arrival session snapshots"
 msgid "Бэкап ячеек"
 msgstr "Cell backup"
 
-#: .\myprofile\models.py:1074 .\myprofile\models.py:1101
+#: .\myprofile\models.py:1074 .\myprofile\models.py:1101 .\ops\models.py:201
 msgid "Начало"
 msgstr "Start"
 
@@ -5527,7 +5530,7 @@ msgstr "Inter Cargo - Receipts"
 #: .\myprofile\templates\desktop\delivered_posts.html:148
 #: .\myprofile\templates\desktop\profile.html:163
 #: .\myprofile\templates\desktop\profile.html:273
-#: .\tgbot\bot\workers\notifications.py:419
+#: .\tgbot\bot\workers\notifications.py:431
 msgid "Оплатить"
 msgstr "Pay"
 
@@ -6361,6 +6364,7 @@ msgid "Изменение"
 msgstr "Change"
 
 #: .\myprofile\templates\desktop\goods_arrival_history.html:149
+#: .\ops\models.py:157
 msgid "Версия"
 msgstr "Version"
 
@@ -6739,7 +6743,7 @@ msgstr "Inter Cargo - Notification Logs"
 msgid "Логи уведомлений"
 msgstr "Notification logs"
 
-#: .\myprofile\templates\desktop\notification_logs.html:58 .\ops\models.py:84
+#: .\myprofile\templates\desktop\notification_logs.html:58 .\ops\models.py:96
 msgid "Сайт"
 msgstr "Site"
 
@@ -6776,7 +6780,8 @@ msgstr "Showing last 200 records"
 #: .\myprofile\templates\desktop\notification_logs.html:207
 #: .\myprofile\templates\desktop\notification_logs.html:232
 #: .\myprofile\templates\desktop\notification_logs.html:399
-#: .\myprofile\templates\desktop\notification_logs.html:419 .\ops\models.py:109
+#: .\myprofile\templates\desktop\notification_logs.html:419 .\ops\models.py:129
+#: .\ops\models.py:154
 msgid "Ошибки"
 msgstr "Errors"
 
@@ -7138,7 +7143,8 @@ msgstr "created %(created)s"
 
 #: .\myprofile\templates\desktop\print_documents.html:219
 #: .\myprofile\templates\desktop\unidentified.html:291
-#: .\news\templates\news\manage\list.html:206
+#: .\news\templates\news\manage\list.html:206 .\ops\notifications_pause.py:200
+#: .\ops\templates\ops\pause_decide.html:29
 msgid "Удалить"
 msgstr "Delete"
 
@@ -8278,7 +8284,7 @@ msgid "ПВЗ не указан"
 msgstr "Pickup point not set"
 
 #: .\myprofile\templates\shared\client_transfer_data.html:21
-#: .\myprofile\templates\shared\client_transfer_data.html:42 .\ops\models.py:64
+#: .\myprofile\templates\shared\client_transfer_data.html:42 .\ops\models.py:76
 msgid "Успешно"
 msgstr "Successful"
 
@@ -8561,7 +8567,8 @@ msgstr "Password reset code"
 msgid "Код подтверждения email"
 msgstr "Email confirmation code"
 
-#: .\myprofile\views\blocks.py:157
+#: .\myprofile\views\blocks.py:157 .\tgbot\bot\ops_handlers.py:53
+#: .\tgbot\bot\ops_handlers.py:70
 msgid "Некорректный запрос."
 msgstr "Invalid request."
 
@@ -9747,14 +9754,23 @@ msgstr "Open"
 msgid "Решённые"
 msgstr "Resolved"
 
-#: .\ops\admin.py:125
+#: .\ops\admin.py:126
 msgid "Пометить решёнными"
 msgstr "Mark as resolved"
 
-#: .\ops\admin.py:128
+#: .\ops\admin.py:129
 #, python-format
 msgid "Помечено решёнными: %(n)d"
 msgstr "Marked as resolved: %(n)d"
+
+#: .\ops\admin.py:149
+msgid "Закрыть выбранные (только «Только PR»)"
+msgstr "Close selected (“PR only” only)"
+
+#: .\ops\admin.py:152
+#, python-format
+msgid "Закрыто запросов: %(n)d"
+msgstr "Requests closed: %(n)d"
 
 #: .\ops\alerts.py:82
 msgid "Ошибка на сайте"
@@ -9785,12 +9801,12 @@ msgstr "Since the previous alert: %(r)s"
 msgid "ещё %(n)s тревог подавлено"
 msgstr "%(n)s more alerts suppressed"
 
-#: .\ops\alerts.py:128
+#: .\ops\alerts.py:178
 #, python-format
 msgid "Ошибка на сайте: %(t)s"
 msgstr "Site error: %(t)s"
 
-#: .\ops\alerts.py:182
+#: .\ops\alerts.py:232
 #, python-format
 msgid "Ошибка базы данных (%(t)s)"
 msgstr "Database error (%(t)s)"
@@ -9799,121 +9815,476 @@ msgstr "Database error (%(t)s)"
 msgid "Ops (MCP, ошибки)"
 msgstr "Ops (MCP, errors)"
 
-#: .\ops\models.py:19
+#: .\ops\fixes.py:53 .\ops\templates\ops\fix_stop.html:29
+msgid "Стоп"
+msgstr "Stop"
+
+#: .\ops\fixes.py:54
+msgid "Стоп (сайт)"
+msgstr "Stop (website)"
+
+#: .\ops\fixes.py:85
+#, python-format
+msgid "План исправления #%(id)s"
+msgstr "Fix plan #%(id)s"
+
+#: .\ops\fixes.py:86
+#, python-format
+msgid "Версия: %(v)s"
+msgstr "Version: %(v)s"
+
+#: .\ops\fixes.py:88 .\ops\models.py:158
+msgid "Затрагивает уведомления"
+msgstr "Affects notifications"
+
+#: .\ops\fixes.py:90
+msgid "Информационно: слияние выполняет владелец"
+msgstr "Informational: the owner performs the merge"
+
+#: .\ops\fixes.py:92
+#, python-format
+msgid "Если не нажать «Стоп» за %(m)s мин — исправление будет слито."
+msgstr "If “Stop” is not pressed within %(m)s min, the fix will be merged."
+
+#: .\ops\fixes.py:102
+#, python-format
+msgid "Исправление #%(id)s: %(s)s"
+msgstr "Fix #%(id)s: %(s)s"
+
+#: .\ops\fixes.py:108
+#, python-format
+msgid "Остановил: %(w)s"
+msgstr "Stopped by: %(w)s"
+
+#: .\ops\fixes.py:124
+msgid "version: формат 1.7 или 1.7.2"
+msgstr "version: format 1.7 or 1.7.2"
+
+#: .\ops\fixes.py:126
+msgid "pr_url: ссылка на pull request репозитория"
+msgstr "pr_url: a pull request link of the repository"
+
+#: .\ops\fixes.py:130
+msgid "summary и plan обязательны"
+msgstr "summary and plan are required"
+
+#: .\ops\fixes.py:132
+msgid "summary до 1000 и plan до 3000 символов"
+msgstr "summary up to 1000 and plan up to 3000 characters"
+
+#: .\ops\fixes.py:136
+msgid "Не все ошибки найдены"
+msgstr "Not all errors were found"
+
+#: .\ops\fixes.py:141 .\ops\fixes.py:154
+msgid "Уже есть активный план"
+msgstr "There is already an active plan"
+
+#: .\ops\fixes.py:143
+msgid "По этим ошибкам уже есть незакрытый план"
+msgstr "There is already an open plan for these errors"
+
+#: .\ops\fixes.py:147
+msgid "Лимит планов на сутки исчерпан"
+msgstr "Daily plan limit reached"
+
+#: .\ops\fixes.py:162
+msgid "План не доставлен владельцу"
+msgstr "The plan was not delivered to the owner"
+
+#: .\ops\fixes.py:179
+msgid "Недопустимый статус"
+msgstr "Invalid status"
+
+#: .\ops\fixes.py:189
+msgid "Запрос не найден"
+msgstr "Request not found"
+
+#: .\ops\fixes.py:190
+#, python-format
+msgid "Переход %(a)s -> %(b)s недопустим"
+msgstr "Transition %(a)s -> %(b)s is not allowed"
+
+#: .\ops\models.py:22
 msgid "Хеш ключа"
 msgstr "Key hash"
 
-#: .\ops\models.py:20
+#: .\ops\models.py:23
 msgid "Начало ключа"
 msgstr "Key prefix"
 
-#: .\ops\models.py:21
+#: .\ops\models.py:24
 msgid "Разрешить действия"
 msgstr "Allow actions"
 
-#: .\ops\models.py:23
+#: .\ops\models.py:26
 msgid "Последнее использование"
 msgstr "Last used"
 
-#: .\ops\models.py:24
+#: .\ops\models.py:27
 msgid "Отозван"
 msgstr "Revoked"
 
-#: .\ops\models.py:27
+#: .\ops\models.py:29
+msgid "Разрешённые инструменты"
+msgstr "Allowed tools"
+
+#: .\ops\models.py:30
+msgid "Пусто (null) — все инструменты; иначе только перечисленные."
+msgstr "Empty (null) means all tools; otherwise only the listed ones."
+
+#: .\ops\models.py:33
 msgid "Ключ MCP"
 msgstr "MCP key"
 
-#: .\ops\models.py:28
+#: .\ops\models.py:34
 msgid "Ключи MCP"
 msgstr "MCP keys"
 
-#: .\ops\models.py:61
+#: .\ops\models.py:73 .\ops\models.py:173 .\ops\models.py:211
 msgid "Ключ"
 msgstr "Key"
 
-#: .\ops\models.py:62
+#: .\ops\models.py:74
 msgid "Инструмент"
 msgstr "Tool"
 
-#: .\ops\models.py:63
+#: .\ops\models.py:75
 msgid "Аргументы"
 msgstr "Arguments"
 
-#: .\ops\models.py:66
+#: .\ops\models.py:78
 msgid "Длительность, мс"
 msgstr "Duration, ms"
 
-#: .\ops\models.py:70
+#: .\ops\models.py:82
 msgid "Вызов MCP"
 msgstr "MCP call"
 
-#: .\ops\models.py:71
+#: .\ops\models.py:83
 msgid "Журнал вызовов MCP"
 msgstr "MCP call log"
 
-#: .\ops\models.py:85
+#: .\ops\models.py:97
 msgid "Фоновые задачи"
 msgstr "Background tasks"
 
-#: .\ops\models.py:86
+#: .\ops\models.py:98
 msgid "Бот"
 msgstr "Bot"
 
-#: .\ops\models.py:87
+#: .\ops\models.py:99
 msgid "Другое"
 msgstr "Other"
 
-#: .\ops\models.py:90
+#: .\ops\models.py:102
 msgid "Отпечаток"
 msgstr "Fingerprint"
 
-#: .\ops\models.py:91
+#: .\ops\models.py:103
 msgid "Логгер"
 msgstr "Logger"
 
-#: .\ops\models.py:92 .\tgbot\models.py:164
+#: .\ops\models.py:104 .\tgbot\models.py:164
 msgid "Уровень"
 msgstr "Level"
 
-#: .\ops\models.py:93
+#: .\ops\models.py:105
 msgid "Тип исключения"
 msgstr "Exception type"
 
-#: .\ops\models.py:96
+#: .\ops\models.py:108
 msgid "URL запроса"
 msgstr "Request URL"
 
-#: .\ops\models.py:97
+#: .\ops\models.py:109
 msgid "Трейсбек"
 msgstr "Traceback"
 
-#: .\ops\models.py:99
+#: .\ops\models.py:111
 msgid "Процесс"
 msgstr "Process"
 
-#: .\ops\models.py:100
+#: .\ops\models.py:112
 msgid "Повторов"
 msgstr "Repeats"
 
-#: .\ops\models.py:101
+#: .\ops\models.py:113
 msgid "Повторов при последней тревоге"
 msgstr "Repeats at last alert"
 
-#: .\ops\models.py:102
+#: .\ops\models.py:114
 msgid "Впервые"
 msgstr "First seen"
 
-#: .\ops\models.py:103
+#: .\ops\models.py:115
 msgid "Последний раз"
 msgstr "Last seen"
 
-#: .\ops\models.py:104
+#: .\ops\models.py:116
 msgid "Решена"
 msgstr "Resolved"
 
-#: .\ops\models.py:105
+#: .\ops\models.py:117
 msgid "Последняя тревога"
 msgstr "Last alert"
+
+#: .\ops\models.py:118
+msgid "Игнор с"
+msgstr "Ignored since"
+
+#: .\ops\models.py:119
+msgid "Игнор до"
+msgstr "Ignored until"
+
+#: .\ops\models.py:121
+msgid "Причина игнора"
+msgstr "Ignore reason"
+
+#: .\ops\models.py:122
+msgid "Базовая частота игнора"
+msgstr "Ignore baseline rate"
+
+#: .\ops\models.py:123
+msgid "Начало окна игнора"
+msgstr "Ignore window start"
+
+#: .\ops\models.py:125
+msgid "Повторов в окне игнора"
+msgstr "Repeats in ignore window"
+
+#: .\ops\models.py:144
+msgid "Ожидает"
+msgstr "Pending"
+
+#: .\ops\models.py:146
+msgid "Остановлена владельцем"
+msgstr "Stopped by owner"
+
+#: .\ops\models.py:147
+msgid "Слита"
+msgstr "Merged"
+
+#: .\ops\models.py:148
+msgid "Только PR"
+msgstr "PR only"
+
+#: .\ops\models.py:149
+msgid "Закрыта"
+msgstr "Closed"
+
+#: .\ops\models.py:150
+msgid "Сбой"
+msgstr "Failed"
+
+#: .\ops\models.py:151
+msgid "Пропущена"
+msgstr "Skipped"
+
+#: .\ops\models.py:152
+msgid "Брошена"
+msgstr "Abandoned"
+
+#: .\ops\models.py:155 .\ops\templates\ops\fix_stop.html:22
+msgid "Суть"
+msgstr "Summary"
+
+#: .\ops\models.py:156 .\ops\templates\ops\fix_stop.html:23
+msgid "План"
+msgstr "Plan"
+
+#: .\ops\models.py:160
+msgid "Информационный план"
+msgstr "Informational plan"
+
+#: .\ops\models.py:161
+msgid "PR"
+msgstr "PR"
+
+#: .\ops\models.py:164
+msgid "Вид сбоя"
+msgstr "Failure kind"
+
+#: .\ops\models.py:166 .\ops\templates\ops\fix_stop.html:24
+msgid "Срок окна «Стоп»"
+msgstr "“Stop” window deadline"
+
+#: .\ops\models.py:167
+msgid "Остановлена"
+msgstr "Stopped at"
+
+#: .\ops\models.py:168
+msgid "Кем остановлена"
+msgstr "Stopped by"
+
+#: .\ops\models.py:169
+msgid "Итог"
+msgstr "Result"
+
+#: .\ops\models.py:170 .\ops\models.py:208
+msgid "Сообщения владельцу"
+msgstr "Owner messages"
+
+#: .\ops\models.py:176 .\ops\templates\ops\fix_stop.html:18
+msgid "Запрос на исправление"
+msgstr "Fix request"
+
+#: .\ops\models.py:177
+msgid "Запросы на исправление"
+msgstr "Fix requests"
+
+#: .\ops\models.py:192
+msgid "Не завершена"
+msgstr "Not finished"
+
+#: .\ops\models.py:193
+msgid "Отправлено автоматически"
+msgstr "Sent automatically"
+
+#: .\ops\models.py:194
+msgid "Удержано"
+msgstr "Held"
+
+#: .\ops\models.py:195
+msgid "Отправлено владельцем"
+msgstr "Sent by owner"
+
+#: .\ops\models.py:196
+msgid "Удалено владельцем"
+msgstr "Dropped by owner"
+
+#: .\ops\models.py:197
+msgid "Удалено по сроку"
+msgstr "Dropped on expiry"
+
+#: .\ops\models.py:200
+msgid "Коммит"
+msgstr "Commit"
+
+#: .\ops\models.py:202
+msgid "До"
+msgstr "Until"
+
+#: .\ops\models.py:203 .\register\models.py:173
+msgid "Снята"
+msgstr "Removed"
+
+#: .\ops\models.py:205 .\ops\templates\ops\pause_decide.html:24
+msgid "Исход"
+msgstr "Outcome"
+
+#: .\ops\models.py:206 .\ops\templates\ops\pause_decide.html:23
+msgid "Удержано получателей"
+msgstr "Held recipients"
+
+#: .\ops\models.py:207
+msgid "Срок решения"
+msgstr "Decision deadline"
+
+#: .\ops\models.py:214 .\ops\templates\ops\pause_decide.html:18
+msgid "Пауза уведомлений"
+msgstr "Notification pause"
+
+#: .\ops\models.py:215
+msgid "Паузы уведомлений"
+msgstr "Notification pauses"
+
+#: .\ops\notifications_pause.py:141
+#, python-format
+msgid "minutes: целое от %(a)s до %(b)s"
+msgstr "minutes: integer from %(a)s to %(b)s"
+
+#: .\ops\notifications_pause.py:143
+#, python-format
+msgid "reason: непустая строка до %(n)s символов"
+msgstr "reason: non-empty string up to %(n)s characters"
+
+#: .\ops\notifications_pause.py:146
+msgid "sha: 7–40 шестнадцатеричных символов"
+msgstr "sha: 7–40 hexadecimal characters"
+
+#: .\ops\notifications_pause.py:155
+msgid "Предыдущая пауза ещё не снята"
+msgstr "The previous pause has not been lifted yet"
+
+#: .\ops\notifications_pause.py:158
+#, python-format
+msgid "Продление — не больше %(n)s мин от начала паузы"
+msgstr "Extension: no more than %(n)s min from the start of the pause"
+
+#: .\ops\notifications_pause.py:161 .\ops\notifications_pause.py:173
+#, python-format
+msgid "Предел %(n)s мин пауз за сутки"
+msgstr "Limit of %(n)s pause minutes per day"
+
+#: .\ops\notifications_pause.py:167
+msgid "Пауза уже снята"
+msgstr "The pause has already been lifted"
+
+#: .\ops\notifications_pause.py:171
+#, python-format
+msgid "Предел %(n)s пауз за сутки"
+msgstr "Limit of %(n)s pauses per day"
+
+#: .\ops\notifications_pause.py:180
+msgid "Уже есть активная пауза"
+msgstr "There is already an active pause"
+
+#: .\ops\notifications_pause.py:188
+#, python-format
+msgid "Пауза уведомлений #%(id)s снята"
+msgstr "Notification pause #%(id)s lifted"
+
+#: .\ops\notifications_pause.py:189 .\ops\notifications_pause.py:210
+#, python-format
+msgid "Причина: %(r)s"
+msgstr "Reason: %(r)s"
+
+#: .\ops\notifications_pause.py:190
+#, python-format
+msgid "В очереди уведомления для %(n)s получателей (порог %(t)s)."
+msgstr "Notifications for %(n)s recipients are queued (threshold %(t)s)."
+
+#: .\ops\notifications_pause.py:192
+#, python-format
+msgid "Отправить или удалить? Без решения за %(h)s ч — удалятся автоматически."
+msgstr ""
+"Send or drop? Without a decision within %(h)s h they will be dropped "
+"automatically."
+
+#: .\ops\notifications_pause.py:199 .\ops\templates\ops\pause_decide.html:28
+msgid "Отправить"
+msgstr "Send"
+
+#: .\ops\notifications_pause.py:201
+msgid "Решить на сайте"
+msgstr "Decide on the website"
+
+#: .\ops\notifications_pause.py:208
+#, python-format
+msgid "Пауза уведомлений #%(id)s: %(o)s"
+msgstr "Notification pause #%(id)s: %(o)s"
+
+#: .\ops\notifications_pause.py:211
+#, python-format
+msgid "Получателей: %(n)s"
+msgstr "Recipients: %(n)s"
+
+#: .\ops\notifications_pause.py:214
+#, python-format
+msgid "Решил: %(w)s"
+msgstr "Decided by: %(w)s"
+
+#: .\ops\notifications_pause.py:297
+#, python-format
+msgid "Удержанные уведомления паузы #%(id)s удалены: решения не было %(h)s ч."
+msgstr "Held notifications of pause #%(id)s dropped: no decision for %(h)s h."
+
+#: .\ops\notifications_pause.py:298
+#, python-format
+msgid ""
+"Удержанные уведомления паузы #%(id)s отправлены: решения не было %(h)s ч."
+msgstr "Held notifications of pause #%(id)s sent: no decision for %(h)s h."
 
 #: .\ops\templates\admin\ops\mcptoken\key_issued.html:8
 msgid "Скопируйте ключ сейчас — больше он не будет показан."
@@ -9927,6 +10298,37 @@ msgstr "Key “%(name)s” has been created."
 #: .\ops\templates\admin\ops\mcptoken\key_issued.html:11
 msgid "Вернуться к списку ключей"
 msgstr "Back to the key list"
+
+#: .\ops\templates\ops\fix_stop.html:7
+msgid "Inter Cargo - Остановка исправления"
+msgstr "Inter Cargo - Stop fix"
+
+#: .\ops\templates\ops\pause_decide.html:7
+msgid "Inter Cargo - Пауза уведомлений"
+msgstr "Inter Cargo - Notification pause"
+
+#: .\ops\templates\ops\pause_decide.html:22
+msgid "Окно"
+msgstr "Window"
+
+#: .\ops\views_owner.py:23
+msgid "Запрос остановлен."
+msgstr "Request stopped."
+
+#: .\ops\views_owner.py:25
+#, python-format
+msgid "Остановить не удалось. Текущий статус: %(s)s"
+msgstr "Could not stop. Current status: %(s)s"
+
+#: .\ops\views_owner.py:40
+#, python-format
+msgid "Решение принято: %(s)s"
+msgstr "Decision applied: %(s)s"
+
+#: .\ops\views_owner.py:42
+#, python-format
+msgid "Решение не применено. Текущий исход: %(s)s"
+msgstr "Decision not applied. Current outcome: %(s)s"
 
 #: .\payments\admin.py:11 .\payments\admin.py:40
 msgid "Согласие с офертой"
@@ -10442,10 +10844,6 @@ msgstr "Login attempts"
 #: .\register\models.py:172
 msgid "Наложена"
 msgstr "Applied"
-
-#: .\register\models.py:173
-msgid "Снята"
-msgstr "Removed"
 
 #: .\register\models.py:175
 msgid "Тип блокировки"
@@ -11253,6 +11651,24 @@ msgstr "📊 Status"
 msgid "📬 Уведомления"
 msgstr "📬 Notifications"
 
+#: .\tgbot\bot\ops_handlers.py:62
+msgid "Остановлено."
+msgstr "Stopped."
+
+#: .\tgbot\bot\ops_handlers.py:62
+#, python-format
+msgid "Не остановлено: %(s)s"
+msgstr "Not stopped: %(s)s"
+
+#: .\tgbot\bot\ops_handlers.py:78
+msgid "Готово."
+msgstr "Done."
+
+#: .\tgbot\bot\ops_handlers.py:78
+#, python-format
+msgid "Не применено: %(s)s"
+msgstr "Not applied: %(s)s"
+
 #: .\tgbot\bot\receipt_handlers.py:22
 msgid "Доставлено на сортировочный склад"
 msgstr "Delivered to sorting warehouse"
@@ -11292,7 +11708,7 @@ msgstr "Status: <b>{status}</b>"
 msgid "📦 Количество посылок: <b>{count}</b>"
 msgstr "📦 Parcels: <b>{count}</b>"
 
-#: .\tgbot\bot\receipt_handlers.py:85 .\tgbot\bot\workers\notifications.py:385
+#: .\tgbot\bot\receipt_handlers.py:85 .\tgbot\bot\workers\notifications.py:397
 #, python-brace-format
 msgid "⚖️ Общий вес: <b>{weight:.3f} кг</b>"
 msgstr "⚖️ Total weight: <b>{weight:.3f} kg</b>"
@@ -11315,8 +11731,8 @@ msgstr "💰 Amount due: <b>{price} ₸</b>"
 msgid "📍 Пункт выдачи: <b>{pickup}</b>"
 msgstr "📍 Pickup point: <b>{pickup}</b>"
 
-#: .\tgbot\bot\receipt_handlers.py:94 .\tgbot\bot\workers\notifications.py:399
-#: .\tgbot\bot\workers\reminders.py:113
+#: .\tgbot\bot\receipt_handlers.py:94 .\tgbot\bot\workers\notifications.py:411
+#: .\tgbot\bot\workers\reminders.py:117
 #, python-brace-format
 msgid "🕒 Время работы: <b>{hours}</b>"
 msgstr "🕒 Working hours: <b>{hours}</b>"
@@ -11472,72 +11888,72 @@ msgstr "🕒 Working hours: <b>{hours}</b>"
 msgid "⚠️ У вас пока не выбран пункт выдачи в профиле на сайте."
 msgstr "⚠️ You have not selected a pickup point in your profile yet."
 
-#: .\tgbot\bot\workers\notifications.py:344
+#: .\tgbot\bot\workers\notifications.py:356
 msgid "<b>📦 Ваши посылки доставлены на ПВЗ!</b>"
 msgstr "<b>📦 Your parcels have been delivered to the pickup point!</b>"
 
-#: .\tgbot\bot\workers\notifications.py:368
+#: .\tgbot\bot\workers\notifications.py:380
 #, python-brace-format
 msgid "• <code>{code}</code> — {weight:.3f} кг — Di.Buyer, оплата партнёру"
 msgstr "• <code>{code}</code> — {weight:.3f} kg — Di.Buyer, paid to partner"
 
-#: .\tgbot\bot\workers\notifications.py:369
+#: .\tgbot\bot\workers\notifications.py:381
 #, python-brace-format
 msgid "• <code>{code}</code> — {weight:.3f} кг — оплачивается отдельно"
 msgstr "• <code>{code}</code> — {weight:.3f} kg — paid separately"
 
-#: .\tgbot\bot\workers\notifications.py:378
+#: .\tgbot\bot\workers\notifications.py:390
 #, python-brace-format
 msgid "• <code>{code}</code> — {weight:.3f} кг — {cost} ₸"
 msgstr "• <code>{code}</code> — {weight:.3f} kg — {cost} ₸"
 
-#: .\tgbot\bot\workers\notifications.py:384
+#: .\tgbot\bot\workers\notifications.py:396
 #, python-brace-format
 msgid "📊 <b>Итого: {n} посылок</b>"
 msgstr "📊 <b>Total: {n} parcels</b>"
 
-#: .\tgbot\bot\workers\notifications.py:386
+#: .\tgbot\bot\workers\notifications.py:398
 #, python-brace-format
 msgid "💰 Общая стоимость: <b>{price} ₸</b>"
 msgstr "💰 Total cost: <b>{price} ₸</b>"
 
-#: .\tgbot\bot\workers\notifications.py:394
+#: .\tgbot\bot\workers\notifications.py:406
 #, python-brace-format
 msgid "📍 Пункт выдачи: <b>{address} ({name})</b>"
 msgstr "📍 Pickup point: <b>{address} ({name})</b>"
 
-#: .\tgbot\bot\workers\notifications.py:440 .\tgbot\signals.py:14
+#: .\tgbot\bot\workers\notifications.py:452 .\tgbot\signals.py:14
 msgid "Отправлен со склада Китая"
 msgstr "Shipped from China warehouse"
 
-#: .\tgbot\bot\workers\notifications.py:451
+#: .\tgbot\bot\workers\notifications.py:463
 msgid "Статус обновлён"
 msgstr "Status updated"
 
-#: .\tgbot\bot\workers\notifications.py:458
+#: .\tgbot\bot\workers\notifications.py:470
 #, python-brace-format
 msgid "📦 <b>Обновлено {count} трек-кодов:</b> {status}"
 msgstr "📦 <b>Updated {count} track codes:</b> {status}"
 
-#: .\tgbot\bot\workers\notifications.py:467
+#: .\tgbot\bot\workers\notifications.py:479
 #, python-brace-format
 msgid "…и ещё {n}"
 msgstr "…and {n} more"
 
-#: .\tgbot\bot\workers\reminders.py:107
+#: .\tgbot\bot\workers\reminders.py:111
 msgid "📦 <b>Напоминание</b>"
 msgstr "📦 <b>Reminder</b>"
 
-#: .\tgbot\bot\workers\reminders.py:108
+#: .\tgbot\bot\workers\reminders.py:112
 #, python-brace-format
 msgid "У вас {n} посылок на пункте выдачи."
 msgstr "You have {n} parcels at the pickup point."
 
-#: .\tgbot\bot\workers\reminders.py:109
+#: .\tgbot\bot\workers\reminders.py:113
 msgid "Пожалуйста, заберите их."
 msgstr "Please pick them up."
 
-#: .\tgbot\bot\workers\reminders.py:110
+#: .\tgbot\bot\workers\reminders.py:114
 #, python-brace-format
 msgid "📍 Пункт выдачи: <b>{name}</b>"
 msgstr "📍 Pickup point: <b>{name}</b>"
@@ -11918,13 +12334,6 @@ msgstr "Track code %(track_code)s — %(status)s"
 #~ msgid "Отсканируйте QR-код чека сканером. Ячейка назначится автоматически."
 #~ msgstr "Scan the receipt QR code. The cell will be assigned automatically."
 
-#~ msgid ""
-#~ "Отсканируйте QR-код чека камерой телефона. Ячейка назначится "
-#~ "автоматически."
-#~ msgstr ""
-#~ "Scan the receipt QR code with your phone camera. The cell will be "
-#~ "assigned automatically."
-
 #~ msgid "Отследить новую посылку"
 #~ msgstr "Track new parcel"
 
@@ -12023,9 +12432,6 @@ msgstr "Track code %(track_code)s — %(status)s"
 
 #~ msgid "Чеки ожидают доставки"
 #~ msgstr "Receipts awaiting delivery"
-
-#~ msgid "Чеки в доставке / выданные"
-#~ msgstr "Receipts in delivery / issued"
 
 #~ msgid "Аккаунт не выбран"
 #~ msgstr "No account selected"

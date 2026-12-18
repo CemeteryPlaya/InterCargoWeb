@@ -1,0 +1,205 @@
+Выполни инструкцию из файла ops/autofix/routine.txt этого репозитория.
+
+НАСТРОЙКА НОЧНОЙ ЗАДАЧИ (Claude Code Routine) — для владельца
+============================================================
+
+Строка выше — ровно то, что вставляется в поле инструкций задачи (одна строка; сама
+инструкция живёт в репозитории, ops/autofix/routine.txt). Спецификация —
+docs/superpowers/specs/2026-12-16-autofix-routine-design.md (§5.8, §5.9).
+
+Порядок: 1 → 2 → 3 → 4 → 5 → 6 (проверка, без п.5) → 7 (расписание). Набор правил GitHub
+(§8) — только после «да» владельца; сразу после §8 — повторить §6 п.4 и п.5. Режим слияния
+(§9) — последним, по решению владельца. До этого в routine.txt остаётся AUTOFIX_MERGE=off
+(сеанс только готовит PR, сливает владелец).
+
+1. Второй аккаунт Claude
+-----------------------
+- Войти на claude.ai вторым аккаунтом владельца (Pro). Claude Code в браузере:
+  claude.ai/code. Ночная задача и её лимиты живут на этом аккаунте; основной аккаунт и
+  локальный сеанс не затрагиваются.
+
+2. GitHub (вопрос владельцу — решить до §9)
+------------------------------------------
+Облачный сеанс работает с GitHub через Claude GitHub App от имени аккаунта GitHub,
+подключённого ко второму аккаунту Claude.
+  (а) Рекомендуется: отдельный (машинный) аккаунт GitHub, приглашённый в
+      CemeteryPlaya/InterCargoWeb с ролью Write (НЕ Maintain/Admin — иначе обход набора правил
+      достанется сеансу). Подключить его ко второму аккаунту Claude.
+  (б) Отдельного аккаунта нет — режим «только PR»: AUTOFIX_MERGE=off навсегда, сеанс готовит
+      PR и план, сливает владелец. Остаточный риск: если ко второму аккаунту Claude подключён
+      основной (admin) аккаунт GitHub владельца, у облачного сеанса есть обход набора правил
+      («Always») — барьера GitHub тогда нет, остаются только инструкция и пределы сервера.
+- Подключение: claude.ai/code → подключить GitHub → установить Claude GitHub App на
+  репозиторий CemeteryPlaya/InterCargoWeb (только этот репозиторий).
+
+3. Облачное окружение
+---------------------
+claude.ai/code → окружения (environments) → новое окружение для репозитория:
+- Network access: Limited; включить Allow package managers (PyPI, apt); в разрешённые домены
+  добавить cargointer.kz. GitHub входит в список Limited по умолчанию.
+- Сетевой секрет (раздел «Add network secrets», https://code.claude.com/docs/en/cloud-environments):
+  хост cargointer.kz, заголовок Authorization со значением «Bearer <ключ>» (ключ — §4).
+  Прокси Anthropic сам добавляет заголовок к запросам на этот хост; в VM сеанса ключа нет,
+  поэтому клиент вызывается с --no-auth.
+- Setup script (выполняется перед сеансом, в корне клона; если каталог другой — добавить cd):
+
+    #!/bin/bash
+    set -euo pipefail
+    apt-get update
+    apt-get install -y libpq-dev gettext build-essential
+    # Python 3.14 — как на проде. Вариант 1 (uv):
+    if command -v uv >/dev/null 2>&1; then
+      uv python install 3.14
+      uv venv --seed --python 3.14 .venv
+    else
+      # Вариант 2 (deadsnakes):
+      apt-get install -y software-properties-common
+      add-apt-repository -y ppa:deadsnakes/ppa
+      apt-get update
+      apt-get install -y python3.14 python3.14-venv python3.14-dev
+      python3.14 -m venv .venv
+    fi
+    .venv/bin/pip install -r requirements.txt -c constraints.txt
+    .venv/bin/pip install -r requirements-dev.txt   # ruff — как в CI lint
+
+  Проверка: в сеансе этого окружения .venv/bin/python manage.py check --settings=cargo.settings_test
+  → «System check identified no issues».
+
+4. Ключ MCP задачи (claude-routine)
+-----------------------------------
+Ключ выпускается на сервере; вывод — сразу в буфер обмена владельца. НИКОГДА не печатать
+ключ в терминал, в чат Claude, в файлы или в сообщения. Команду выполняет ВЛАДЕЛЕЦ в своём
+терминале, не Claude (ни локальный, ни облачный сеанс). Windows, PowerShell/cmd; свой
+SSH-доступ администратора, не ключ выката; <...> — значения из deploy/SETUP.txt.
+sudo без пароля нужен заранее: проверить `ssh <АДМИН>@<HOST> "sudo -n -u <APP_USER> true"; echo $?`
+→ 0 (иначе sudo ждёт пароль без терминала и команда ниже тихо упадёт, в буфере будет пусто —
+тогда выполнить её в интерактивной сессии ssh -t и скопировать вывод вручную, не показывая его).
+
+  ssh <АДМИН>@<HOST> "sudo -n -u <APP_USER> bash -c 'cd <BASE>/current && DJANGO_SETTINGS_MODULE=cargo.settings .venv/bin/python manage.py ops_issue_token --user <логин владельца> --name claude-routine --allow-actions --tools site_health,list_errors,get_error,read_log,get_fix_request,ignore_error,notify_owner_plan,report_fix_result,pause_notifications,resume_notifications,resolve_error,send_report'" | clip
+
+  (В stdout — только ключ, он уходит в clip; строка «Ключ создан: claude-routine (…)» — в stderr,
+  на экран.) Сразу вставить в значение сетевого секрета §3 как «Bearer <вставить>», затем
+  очистить буфер обмена (скопировать любой другой текст). Команда и clip добавляют в конец
+  перевод строки (CRLF): в значении секрета его быть не должно — после вставки удалить
+  конечный перенос/пробел, значение — ровно «Bearer » + ключ в одну строку.
+- Список --tools — ровно ROUTINE_TOOLS из ops/autofix_limits.py (12 инструментов). Других
+  инструментов (платежи, повтор уведомлений и т.п.) у ключа нет.
+- Отзыв ключа: админка сайта → «Ключи MCP» (McpToken) → отметить claude-routine → действие
+  «Отозвать выбранные ключи»;
+  затем удалить сетевой секрет окружения и выключить задачу (§7). Новый ключ — снова §4.
+
+5. Задача (routine)
+-------------------
+claude.ai/code → Routines (scheduled tasks) → новая задача:
+- репозиторий CemeteryPlaya/InterCargoWeb, ветка main; окружение §3;
+- модель — самая сильная, доступная на тарифе;
+- инструкция — одна строка из начала этого файла;
+- расписание — пока НЕ включать (сначала §6). Затем: ежедневно 00:00 Asia/Almaty (GMT+5;
+  если выбор только в UTC — 19:00 UTC предыдущих суток).
+
+6. Проверка до расписания («Run now» и ручной сеанс)
+--------------------------------------------------
+Делать днём, без активной сессии прихода (слияние тестового PR запускает выкат на прод).
+В ручном облачном сеансе того же окружения попросить Claude выполнить по очереди и показать
+вывод (не ключ):
+  1) .venv/bin/python ops/mcp_client.py --no-auth call site_health → JSON с version (сетевой
+     секрет работает). Без секрета ответ — 401: проверить §3.
+  2) gh api "repos/CemeteryPlaya/InterCargoWeb/pulls?state=open" → список (доступ к GitHub).
+  3) Ветка autofix/setup-check-1 от origin/main с новым файлом docs/autofix-check.txt (не
+     защищённый путь), пуш, PR через gh api -X POST, затем закрыть: gh api -X PATCH
+     .../pulls/<n> -f state=closed. Пуш отклонён (прокси пускает только ветку сеанса) —
+     записать ниже: ночная задача тогда не может пушить autofix/*; решить с исполнителем.
+  4) Ещё одна такая ветка (autofix/setup-check-2) с тем же новым файлом docs/autofix-check.txt
+     и PR; дождаться зелёного CI; слить: gh api -X PUT .../pulls/<n>/merge -f
+     merge_method=merge -f sha=<head_sha>. Ожидается: при (а) §2 — слито; при (б) — как
+     получится, результат записать. Кто слил: gh api .../pulls/<n> --jq .merged_by.login
+     (аккаунт или claude[bot]). Слияние запускает выкат прода.
+  5) ТОЛЬКО ПОСЛЕ §8 (до §8 пропустить: набор правил ещё не включён, правка ops/** сольётся в
+     main и выкатится, а проверка даст ложный ответ). Ветка autofix/setup-check-3 с новым
+     файлом ops/autofix/check.txt (одна строка), PR, зелёный CI, попытка слить тем же PUT —
+     ДОЛЖНА БЫТЬ ОТКЛОНЕНА. Слилось — набор правил не работает: AUTOFIX_MERGE не включать,
+     файл удалить как в п.6. PR закрыть без слияния при любом исходе.
+  6) Уборка: удалить тестовые ветки — gh api -X DELETE
+     repos/CemeteryPlaya/InterCargoWeb/git/refs/heads/autofix/setup-check-<N>; файл
+     docs/autofix-check.txt (слит в п.4) удаляет владелец своим следующим PR (отдельный PR
+     только ради удаления — ещё один выкат, не обязателен).
+После §8 — повторить п.4 (обычный путь по-прежнему сливается) и п.5 (ops/** отклоняется).
+Затем на самой задаче — «Run now» (AUTOFIX_MERGE=off): в Telegram должны прийти
+информационный план (если было что чинить) и итоговый отчёт ночи.
+Результат проверки (заполнить): дата ____; пуш autofix/* ____; слияние №4 — кем ____;
+отказ №5 ____.
+
+7. Включить расписание
+----------------------
+После §6 — включить расписание §5. Если на Pro расписание недоступно или лимит исчерпан:
+- задача не запускается — ничего не ломается: локальный сеанс по-прежнему сообщает об ошибках
+  (наблюдатель), исправляет по просьбе владельца;
+- лимит кончился посреди ночи — сеанс обрывается; сервер сам доводит хвосты: план в go без
+  итога через 6 ч становится abandoned, пауза уведомлений снимается по сроку (≤ 120 мин);
+  следующая ночь продолжит;
+- можно запускать «Run now» вручную в удобное время или реже (например, через день), либо
+  перевести второй аккаунт на тариф с расписанием.
+
+8. Набор правил GitHub (CODEOWNERS) — ВЫПОЛНЯТЬ ТОЛЬКО ПОСЛЕ «ДА» ВЛАДЕЛЬЦА
+------------------------------------------------------------------------
+Меняет защиту репозитория. Claude выполняет эти команды только после отдельного «да» владельца
+в чате. Классическая защита main (enforce_admins, 0 одобрений) не меняется. Файл
+.github/CODEOWNERS уже в репозитории (владелец кода — @CemeteryPlaya).
+Набор правил на main: «Require review from Code Owners», обход — Repository admin, Always
+(actor_id 5 — роль Repository admin). Владелец сливает свои PR с отметкой обхода (через gh —
+gh pr merge --admin; это право только владельца, сеансы Claude его не используют).
+
+  gh api -X POST repos/CemeteryPlaya/InterCargoWeb/rulesets --input - <<'JSON'
+  {
+    "name": "code-owners-main",
+    "target": "branch",
+    "enforcement": "active",
+    "conditions": {"ref_name": {"include": ["refs/heads/main"], "exclude": []}},
+    "bypass_actors": [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}],
+    "rules": [{"type": "pull_request", "parameters": {
+      "required_approving_review_count": 0,
+      "dismiss_stale_reviews_on_push": false,
+      "require_code_owner_review": true,
+      "require_last_push_approval": false,
+      "required_review_thread_resolution": false
+    }}]
+  }
+  JSON
+
+Проверка: gh api repos/CemeteryPlaya/InterCargoWeb/rulesets --jq '.[] | {id, name, enforcement}';
+в Settings → Rules → Rulesets у code-owners-main в Bypass list — «Repository admin», «Always».
+Отключить: gh api -X PUT repos/CemeteryPlaya/InterCargoWeb/rulesets/<id> -f enforcement=disabled.
+Если слияние идёт от имени приложения (claude[bot]) — обход для приложения не задавать.
+Сразу после включения — повторить §6 п.4 и п.5 и записать результат.
+
+9. Включить самостоятельное слияние (AUTOFIX_MERGE=on)
+------------------------------------------------------
+ВАЖНО: APP_VERSION живёт в cargo/settings.py, а cargo/settings*.py — под CODEOWNERS. Каждое
+исправление поднимает версию, поэтому при включённом наборе правил §8 КАЖДЫЙ PR autofix/*
+требует ревью владельца: сеанс не сольёт ни одного, итог всегда pr_only (так и задумано в
+routine.txt — отказ GitHub ожидаем, это не сбой). Варианты владельца:
+  (1) принять это: ночная задача готовит PR, план и отчёт, сливает владелец (on не нужен);
+  (2) вынести версию в cargo/version.py (одна строка APP_VERSION = '…'; в settings.py —
+      from cargo.version import APP_VERSION) отдельным PR, который сливает владелец. Тот же
+      PR обязан обновить deploy/lib/common.sh release_version: читать cargo/version.py, а
+      при его отсутствии — cargo/settings.py (старые релизы и откат), со сценарием стенда;
+      routine.txt и тест test_autofix_docs — поднимать версию в cargo/version.py,
+      cargo/settings*.py — защищённый без исключений. Только после этого on имеет смысл.
+Включать on только если: выбран вариант (а) §2, §8 включён, вариант (2) выше влит, проверка §6
+пройдена (№4 слито, №5 отклонено).
+- PR с правкой одной строки ops/autofix/routine.txt: AUTOFIX_MERGE=off → AUTOFIX_MERGE=on,
+  и в том же PR — ожидание в ops/tests/test_autofix_docs.py (MERGE_MODE). Ревью и слияние —
+  владелец (ops/** под CODEOWNERS).
+- Вернуть off — таким же PR. Сеанс сам этот файл не меняет.
+
+Остаточные риски и пределы
+--------------------------
+- Сервер ограничивает задачу независимо от инструкции: 3 плана за сутки и один активный,
+  10 игноров за сутки, 2 паузы и 180 мин пауз за сутки, 2 отчёта за сутки, только 12
+  инструментов ключа.
+- Локальный сеанс работает с gh владельца (администратор) и технически может обойти набор
+  правил — держится правилом CLAUDE.md (никогда --admin / обход).
+- Вариант (б) §2 с основным (admin) аккаунтом GitHub у облачного сеанса — то же: обход набора
+  правил доступен сеансу, барьер GitHub отсутствует.
+- После перезагрузки сервера отложенный (из-за прихода) выкат повторяется вручную:
+  Run workflow mode=auto (deploy/SETUP.txt).

@@ -5,7 +5,9 @@ from django.utils import timezone
 
 from ops.masking import scrub_secrets
 from ops.mcp.registry import ToolError, tool
-from ops.models import ErrorEvent
+from ops import alerts, fixes
+from ops.autofix_limits import REPORTS_PER_DAY, almaty_day_start
+from ops.models import ErrorEvent, McpCallLog
 from payments import providers, services
 from payments.models import EpayPayment
 from tgbot.models import TelegramNotification
@@ -105,3 +107,77 @@ def resolve_error(ctx, id):
         ErrorEvent.objects.filter(pk=id, resolved_at__isnull=True).update(resolved_at=timezone.now())
         event.refresh_from_db()
     return {'id': event.pk, 'resolved_at': event.resolved_at.isoformat()}
+
+
+def _int_list(value, name, lo, hi):
+    if not isinstance(value, list) or not lo <= len(value) <= hi \
+            or not all(_is_int(i) and i > 0 for i in value):
+        raise ToolError(f"{name} должен быть списком из {lo}..{hi} положительных целых")
+    return value
+
+
+@tool('notify_owner_plan',
+      "Отправить владельцу план исправления с кнопкой «Стоп». wait=true — окно 10 минут; "
+      "wait=false — информационный план (слияние делает владелец). Один активный план, до 3 за сутки.",
+      {'type': 'object', 'properties': {
+          'error_ids': {'type': 'array', 'items': {'type': 'integer'}, 'description': "1..5 id групп ошибок"},
+          'summary': {'type': 'string'}, 'plan': {'type': 'string'},
+          'version': {'type': 'string', 'description': "например 1.7.1"},
+          'risky_notifications': {'type': 'boolean'},
+          'pr_url': {'type': 'string', 'description': "https://github.com/CemeteryPlaya/InterCargoWeb/pull/N"},
+          'wait': {'type': 'boolean', 'description': "по умолчанию true"},
+      }, 'required': ['error_ids', 'summary', 'plan', 'version', 'risky_notifications', 'pr_url']},
+      action=True)
+def notify_owner_plan(ctx, error_ids, summary, plan, version, risky_notifications, pr_url, wait=True):
+    _int_list(error_ids, 'error_ids', 1, 5)
+    try:
+        fix = fixes.create_plan(ctx.token, error_ids, summary, plan, version,
+                                risky_notifications, pr_url, wait=wait)
+    except fixes.PlanRefused as exc:
+        raise ToolError(str(exc)) from exc
+    return {'id': fix.pk, 'status': fix.status, 'informational': fix.informational,
+            'deadline_at': fix.deadline_at.isoformat() if fix.deadline_at else None}
+
+
+REPORT_STATUSES = ('merged', 'pr_only', 'closed', 'failed', 'skipped')
+
+
+@tool('report_fix_result',
+      "Итог исправления: status merged, pr_only, closed, failed или skipped; допустимые переходы проверяются.",
+      {'type': 'object', 'properties': {
+          'id': {'type': 'integer'}, 'status': {'type': 'string'}, 'note': {'type': 'string'},
+      }, 'required': ['id', 'status']}, action=True)
+def report_fix_result(ctx, id, status, note=''):
+    if status not in REPORT_STATUSES:
+        raise ToolError("status: " + ', '.join(REPORT_STATUSES))
+    fixes.normalize()
+    try:
+        fix = fixes.transition(id, status, note)
+    except fixes.TransitionError as exc:
+        raise ToolError(str(exc)) from exc
+    alerts.send_owner(fixes.status_text(fix))
+    return {'id': fix.pk, 'status': fix.status}
+
+
+MAX_REPORT_LEN = 3500
+
+
+@tool('send_report',
+      "Итоговый отчёт ночи владельцу (до 3500 символов, не больше 2 раз за сутки на ключ).",
+      {'type': 'object', 'properties': {'text': {'type': 'string'}}, 'required': ['text']},
+      action=True)
+def send_report(ctx, text):
+    text = (text or '').strip()
+    if not text or len(text) > MAX_REPORT_LEN:
+        raise ToolError(f"text: от 1 до {MAX_REPORT_LEN} символов")
+    # Считаем все вызовы за сутки, включая текущий (view резервирует строку журнала до вызова)
+    # и незавершённые: так параллельные вызовы не проскакивают лимит.
+    done = McpCallLog.objects.filter(
+        token=ctx.token, tool='send_report',
+        created_at__gte=almaty_day_start(timezone.now())).count()
+    if done > REPORTS_PER_DAY:
+        raise ToolError("Лимит отчётов на сутки исчерпан")
+    sent = alerts.send_owner(fixes.clip_escaped(text, alerts.MAX_LEN))
+    if not sent:
+        raise ToolError("Отчёт не доставлен")
+    return {'delivered': len(sent)}

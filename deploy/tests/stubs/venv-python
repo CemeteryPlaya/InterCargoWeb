@@ -16,6 +16,11 @@
 #                             выход 1 до применения; STUB_MIGRATE_FAIL_AFTER=N — применить первые N
 #                             строк плана и выйти с 1.
 #   manage.py setup_background_schedules — выход 0.
+#   manage.py deploy_guard    n-й вызов (счётчик $STUB_DIR/.count.guard): STUB_GUARD_RC=<код> —
+#                             строка в stderr и выход с этим кодом (сбой проверки; при 4 — как
+#                             настоящая: «guard_error DatabaseError» в stdout); n в
+#                             STUB_GUARD_BUSY (номера через запятую или «all») — «занято»:
+#                             «arrival_session_active id=77», выход 3; иначе выход 0 (свободно).
 #   manage.py shell -c CODE   n-й вызов (счётчик $STUB_DIR/.count.shell): код — в
 #                             $STUB_DIR/shell.<n>.code, ответ — содержимое $STUB_DIR/shell.<n>, иначе
 #                             $STUB_DIR/shell.default, иначе пусто; выход 0.
@@ -74,7 +79,7 @@ plan_lines() {
 }
 
 manage() {
-    local cmd=${1-} a code n plan=() after i
+    local cmd=${1-} a code n plan=() after i busy grc
     shift || true
     case $cmd in
         check)
@@ -132,6 +137,23 @@ manage() {
                 exit 1
             fi
             ((${#plan[@]})) || echo '  No migrations to apply.'
+            ;;
+        deploy_guard)
+            n=$(stub_counter guard)
+            grc=$(stub_knob STUB_GUARD_RC)
+            if [[ -n $grc ]]; then
+                echo "deploy_guard (stub): сбой проверки, код $grc" >&2
+                if [[ $grc == 4 ]]; then
+                    echo 'deploy_guard: проверка не выполнена (DatabaseError)' >&2
+                    echo 'guard_error DatabaseError'
+                fi
+                exit "$grc"
+            fi
+            busy=$(stub_knob STUB_GUARD_BUSY)
+            if [[ $busy == all || ",$busy," == *",$n,"* ]]; then
+                echo 'arrival_session_active id=77'
+                exit 3
+            fi
             ;;
         shell)
             code=''

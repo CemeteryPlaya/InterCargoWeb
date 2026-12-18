@@ -62,6 +62,7 @@ class ProtocolTests(SimpleTestCase):
         self.assertEqual(r['serverInfo'], {'name': 'intercargo', 'version': settings.APP_VERSION})
         self.assertEqual(r['capabilities'], {'tools': {}})
         self.assertTrue(r['instructions'])
+        self.assertIn('ночная задача', r['instructions'])  # исключение M9: подтверждение — окно «Стоп»
 
     def test_initialize_unknown_version(self):
         r = handle_message(rpc('initialize', {'protocolVersion': '1999-01-01', 'extra': 1}), CTX)

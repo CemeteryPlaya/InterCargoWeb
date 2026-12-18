@@ -103,22 +103,72 @@ def format_alert(event):
     return '\n'.join(lines)
 
 
-def _bot_api_send(chat_id, text):
+def _bot_api_send(chat_id, text, reply_markup=None, method='sendMessage', message_id=None):
+    """Прямой вызов Bot API. -> message_id (int) или True при успехе, иначе None/False."""
     try:
         token = getattr(settings, 'TELEGRAM_BOT_TOKEN', '') or ''
         if not token:
             return False
-        data = urllib.parse.urlencode({
+        fields = {
             'chat_id': chat_id, 'text': text, 'parse_mode': 'HTML',
             'disable_web_page_preview': 'true',
-        }).encode()
-        req = urllib.request.Request(f'https://api.telegram.org/bot{token}/sendMessage', data=data)
+        }
+        if reply_markup is not None:
+            fields['reply_markup'] = json.dumps(reply_markup, ensure_ascii=False)
+        if method == 'editMessageText':
+            fields['message_id'] = message_id
+        data = urllib.parse.urlencode(fields).encode()
+        req = urllib.request.Request(f'https://api.telegram.org/bot{token}/{method}', data=data)
         with urllib.request.urlopen(req, timeout=5) as resp:  # noqa: S310
             body = json.loads(resp.read().decode('utf-8', 'replace'))
-        return bool(body.get('ok'))
+        if not body.get('ok'):
+            return False
+        result = body.get('result')
+        mid = result.get('message_id') if isinstance(result, dict) else None
+        return mid if isinstance(mid, int) and not isinstance(mid, bool) else True
     except Exception as exc:
         print(f'ops.alerts: telegram send failed: {type(exc).__name__}', file=sys.stderr)
         return False
+
+
+def _owner_chat_ids():
+    ids = []
+    for user in recipients():
+        ids.append(user.telegram_profile.telegram_chat_id)
+    ids.extend(extra_chat_ids())
+    seen = set()
+    result = []
+    for chat_id in ids:
+        if chat_id in seen:
+            continue
+        seen.add(chat_id)
+        result.append(chat_id)
+    return result
+
+
+def send_owner(text, reply_markup=None):
+    """Сообщение владельцу напрямую (без лимита тревог и без очереди бота).
+    -> [[chat_id, message_id], ...] только по доставленным."""
+    sent = []
+    for chat_id in _owner_chat_ids():
+        mid = _bot_api_send(chat_id, text, reply_markup=reply_markup)
+        if isinstance(mid, int) and not isinstance(mid, bool):
+            sent.append([chat_id, mid])
+    return sent
+
+
+def edit_owner_messages(messages, text, reply_markup=None):
+    """Правит ранее отправленные копии; без reply_markup кнопки убираются. -> число правок."""
+    done = 0
+    for item in messages or []:
+        try:
+            chat_id, mid = item
+        except (TypeError, ValueError):
+            continue
+        if _bot_api_send(chat_id, text, reply_markup=reply_markup,
+                         method='editMessageText', message_id=mid):
+            done += 1
+    return done
 
 
 def _fallback(user, event, text):

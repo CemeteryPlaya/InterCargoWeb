@@ -4,13 +4,13 @@ import asyncio
 import logging
 from collections import defaultdict
 from datetime import timedelta
-from decimal import Decimal
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramForbiddenError, TelegramRetryAfter
 from asgiref.sync import sync_to_async
 from django.utils import timezone
 
+from ops.notifications_pause import reminders_paused
 from tgbot.bot.db_utils import refresh_db_connections, drop_dead_connections
 
 logger = logging.getLogger(__name__)
@@ -22,7 +22,11 @@ async def reminders_worker(bot: Bot, interval_hours: int = 4):
     while True:
         try:
             await refresh_db_connections()
-            await check_and_send_reminders(bot)
+            # Активная пауза уведомлений — проход пропускается; следующий догонит по SentReminder
+            if await sync_to_async(reminders_paused)():
+                logger.info('Reminders skipped: notifications paused')
+            else:
+                await check_and_send_reminders(bot)
         except Exception as e:
             logger.error(f'Reminders loop error: {e}')
             await drop_dead_connections()

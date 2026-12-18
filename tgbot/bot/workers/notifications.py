@@ -12,6 +12,7 @@ from asgiref.sync import sync_to_async
 from django.conf import settings as django_settings
 from django.utils import timezone
 
+from ops.notifications_pause import queue_filter as pause_queue_filter, tick as pause_tick
 from tgbot.bot.db_utils import refresh_db_connections, drop_dead_connections
 
 logger = logging.getLogger(__name__)
@@ -30,6 +31,7 @@ async def notification_worker(bot: Bot, interval: int = 10):
     while True:
         try:
             await refresh_db_connections()
+            await _pause_tick()
             sent_count = await send_pending_notifications(bot)
             if sent_count > 0:
                 logger.info(f"Worker sent {sent_count} notifications.")
@@ -38,6 +40,14 @@ async def notification_worker(bot: Bot, interval: int = 10):
             await drop_dead_connections()
 
         await asyncio.sleep(interval)
+
+
+async def _pause_tick():
+    """Снятие истёкших пауз уведомлений и срок решения held; сбой не мешает отправке."""
+    try:
+        await sync_to_async(pause_tick)()
+    except Exception as e:
+        logger.warning(f"Notification pause tick failed: {type(e).__name__}: {e}")
 
 
 async def send_pending_notifications(bot: Bot) -> int:
@@ -190,11 +200,13 @@ def _get_and_group_pending():
     """
     from tgbot.models import TelegramNotification, TelegramProfile, UserNotificationSettings
 
-    pending = list(
-        TelegramNotification.objects
-        .filter(is_sent=False, retry_count__lt=MAX_RETRY_COUNT)
-        .order_by('created_at')[:100]
-    )
+    qs = TelegramNotification.objects.filter(is_sent=False, retry_count__lt=MAX_RETRY_COUNT)
+    # Пауза уведомлений: исключения — в SQL до среза, иначе удержанные строки в голове
+    # очереди заблокируют остальные (спека 5.4).
+    pause_q = pause_queue_filter('tg')
+    if pause_q is not None:
+        qs = qs.filter(pause_q)
+    pending = list(qs.order_by('created_at')[:100])
 
     profiles_cache = {}
     settings_cache = {}

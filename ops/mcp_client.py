@@ -9,7 +9,10 @@
   call   — разовый вызов инструмента MCP; действия — только с --allow-action.
 
 Ключ читается из файла (по умолчанию ~/.intercargo/mcp-token) и никогда не
-печатается. Тексты ошибок клиентов сайта в строки событий не попадают.
+печатается. С --no-auth файл ключа не читается и заголовок Authorization не
+ставится: его добавляет прокси облачного окружения (сетевой секрет ночной
+задачи, ops/autofix/SETUP.txt). Тексты ошибок клиентов сайта в строки событий
+не попадают.
 """
 import argparse
 import http.client
@@ -23,7 +26,11 @@ import urllib.request
 
 DEFAULT_URL = 'https://cargointer.kz'
 DEFAULT_TOKEN_FILE = os.path.join(os.path.expanduser('~'), '.intercargo', 'mcp-token')
-ACTION_TOOLS = {'sync_payment', 'retry_telegram_notifications', 'resolve_error'}
+ACTION_TOOLS = {
+    'sync_payment', 'retry_telegram_notifications', 'resolve_error',
+    'ignore_error', 'notify_owner_plan', 'report_fix_result', 'send_report',
+    'pause_notifications', 'resume_notifications',
+}
 FAIL_THRESHOLD = 2
 MAX_VALUE_LEN = 120
 MAX_EVENTS_PER_POLL = 10
@@ -70,12 +77,17 @@ def _fetch(req, timeout):
 
 
 def rpc(url, token, method, params, timeout=15):
-    """JSON-RPC вызов `<url>/mcp/`; возвращает разобранный ответ (dict)."""
+    """JSON-RPC вызов `<url>/mcp/`; возвращает разобранный ответ (dict).
+
+    token=None — без заголовка Authorization (его ставит прокси окружения, --no-auth).
+    """
     payload = {'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params}
+    headers = {'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream'}
+    if token is not None:
+        headers['Authorization'] = f'Bearer {token}'
     req = urllib.request.Request(
         url.rstrip('/') + '/mcp/', data=json.dumps(payload).encode('utf-8'), method='POST',
-        headers={'Authorization': f'Bearer {token}', 'Content-Type': 'application/json',
-                 'Accept': 'application/json, text/event-stream'})
+        headers=headers)
     return _decode(*_fetch(req, timeout))
 
 
@@ -229,8 +241,13 @@ class Watcher:
         return lines
 
 
+def _token_for(args):
+    """Ключ из файла; с --no-auth — None, файл не читается."""
+    return None if args.no_auth else load_token(args.token_file)
+
+
 def _cmd_watch(args):
-    token = load_token(args.token_file)
+    token = _token_for(args)
     state_path = args.state or os.path.join(os.path.dirname(os.path.abspath(
         os.path.expanduser(args.token_file))), 'watch-state.json')
     watcher = Watcher(args.url, token, state_path)
@@ -265,7 +282,7 @@ def _cmd_call(args):
     if not isinstance(arguments, dict):
         print("Аргументы должны быть JSON-объектом", file=sys.stderr)
         return 2
-    token = load_token(args.token_file)
+    token = _token_for(args)
     try:
         resp = rpc(args.url, token, 'tools/call', {'name': args.tool, 'arguments': arguments})
     except _NET_ERRORS as exc:
@@ -297,6 +314,8 @@ def build_parser():
     parser = argparse.ArgumentParser(description="Клиент MCP InterCargo для сеанса Claude Code")
     parser.add_argument('--url', default=DEFAULT_URL, help=f"адрес сайта (по умолчанию {DEFAULT_URL})")
     parser.add_argument('--token-file', default=DEFAULT_TOKEN_FILE, help="файл с ключом MCP")
+    parser.add_argument('--no-auth', action='store_true', dest='no_auth',
+                        help="не читать ключ и не ставить Authorization (ключ добавляет прокси окружения)")
     sub = parser.add_subparsers(dest='command', required=True)
     watch = sub.add_parser('watch', help="следить за ошибками и состоянием сайта")
     watch.add_argument('--interval', type=int, default=60, help="период опроса, с")
