@@ -7,7 +7,6 @@ from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command
 from aiogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
 from asgiref.sync import sync_to_async
-from django.conf import settings as django_settings
 from django.utils.translation import gettext as _
 
 from tgbot.bot.utils import get_telegram_profile, get_or_create_notification_settings
