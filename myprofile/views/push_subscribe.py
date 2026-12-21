@@ -1,7 +1,6 @@
-import ipaddress
 import json
 import logging
-from urllib.parse import urlsplit
+import re
 
 import requests
 from django.contrib.auth.decorators import login_required
@@ -15,13 +14,19 @@ from myprofile.models import UserPushSubscription
 logger = logging.getLogger(__name__)
 
 PUSH_TIMEOUT = 10  # секунды: зависший push-сервис не должен держать всю очередь
+# Push-сервисы браузеров: Chrome/Edge/Opera/Samsung (FCM), Firefox, Safari, Edge (WNS)
+PUSH_HOSTS = frozenset({'fcm.googleapis.com', 'android.googleapis.com', 'jmt17.google.com'})
+PUSH_HOST_SUFFIXES = ('.push.services.mozilla.com', '.push.apple.com', '.notify.windows.com')
+_ENDPOINT_RE = re.compile(r'https://([a-z0-9-]+(?:\.[a-z0-9-]+)+)/[A-Za-z0-9._~:/?#\[\]@!$&\'()*+,;=%-]*')
 
 
 def push_host(data):
     """Хост push-сервиса из данных подписки или None, если подписка непригодна.
 
-    Подписку присылает браузер клиента, поэтому данным не доверяем: нужны https на
-    обычное доменное имя (не IP, не localhost, без порта и логина) и оба ключа."""
+    Подписку присылает браузер клиента, а запрос по её адресу делает наш сервер, поэтому
+    адрес разрешён только у известных push-сервисов (иначе — SSRF), нужны и оба ключа.
+    Формат строгий (без порта, логина, обратной косой черты и пробелов): разные
+    разборщики URL не должны увидеть в адресе разные хосты."""
     if not isinstance(data, dict):
         return None
     endpoint, keys = data.get('endpoint'), data.get('keys')
@@ -29,18 +34,20 @@ def push_host(data):
         return None
     if not all(isinstance(keys.get(k), str) and keys[k] for k in ('p256dh', 'auth')):
         return None
-    try:
-        url = urlsplit(endpoint)
-        host, port = url.hostname or '', url.port
-    except ValueError:
+    match = _ENDPOINT_RE.fullmatch(endpoint)
+    if match is None:
         return None
-    if url.scheme != 'https' or port not in (None, 443) or '@' in url.netloc or '.' not in host:
-        return None
-    try:
-        ipaddress.ip_address(host)
-    except ValueError:
+    host = match.group(1)
+    if host in PUSH_HOSTS or host.endswith(PUSH_HOST_SUFFIXES):
         return host
     return None
+
+
+def _push_session():
+    """Сессия без перенаправлений: ответ push-сервиса не уводит запрос на другой адрес."""
+    session = requests.Session()
+    session.max_redirects = 0
+    return session
 
 
 @login_required
@@ -53,6 +60,9 @@ def save_push_subscription(request):
         return JsonResponse({'status': 'error', 'message': 'Invalid JSON'}, status=400)
 
     if push_host(data) is None:
+        # Новый push-сервис браузера увидим в логе и добавим в PUSH_HOSTS
+        endpoint = data.get('endpoint') if isinstance(data, dict) else None
+        logger.warning("Push subscription rejected: %r", str(endpoint)[:60])
         return JsonResponse({'status': 'error', 'message': 'Invalid subscription'}, status=400)
 
     UserPushSubscription.objects.update_or_create(
@@ -87,6 +97,7 @@ def send_push(user, title, message, url='/'):
             vapid_private_key=private_key,
             vapid_claims={"sub": f"mailto:{admin_email}"},
             timeout=PUSH_TIMEOUT,
+            requests_session=_push_session(),
         )
         return 'sent'
     except WebPushException as e:

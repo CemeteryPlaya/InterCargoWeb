@@ -131,10 +131,26 @@ class PushFailureTests(TestCase):
         def post(data):
             return client.post(reverse('save_subscription'), data, content_type='application/json').status_code
         for data in ([1], {}, _sub('http://fcm.googleapis.com/x'), _sub('https://127.0.0.1/x'),
-                     _sub('https://localhost/x'), _sub('https://fcm.googleapis.com:81/x')):
+                     _sub('https://localhost/x'), _sub('https://fcm.googleapis.com:81/x'),
+                     _sub('https://evil.example/x'), _sub('https://evilpush.apple.com.example/x'),
+                     _sub('https://10.0.0.1\\@fcm.googleapis.com/x'),
+                     _sub('https://u@fcm.googleapis.com/x'), _sub('https://fcm.googleapis.com/x\n')):
             self.assertEqual(post(data), 400, data)
         self.assertFalse(UserPushSubscription.objects.filter(user=user).exists())
-        self.assertEqual(post(_sub(GOOGLE)), 200)
+        for endpoint in (GOOGLE, APPLE, 'https://updates.push.services.mozilla.com/wpush/v2/gA-_=',
+                         'https://wns2-par02p.notify.windows.com/w/?token=BQ%2b'):
+            self.assertEqual(post(_sub(endpoint)), 200, endpoint)
+
+    def test_push_does_not_follow_redirects(self):
+        from myprofile.views.push_subscribe import _push_session
+        response = _response(302)
+        response.headers['location'] = 'http://127.0.0.1/'
+        response.url, response._content = GOOGLE, b''
+        response.raw = mock.Mock()
+        with mock.patch('requests.adapters.HTTPAdapter.send', return_value=response) as send:
+            with self.assertRaises(requests.TooManyRedirects):
+                _push_session().post(GOOGLE)
+        self.assertEqual(send.call_count, 1)
 
 
 class InvalidEmailTests(TestCase):

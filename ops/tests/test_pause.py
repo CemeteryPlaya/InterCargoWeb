@@ -17,7 +17,7 @@ from ops.tests.test_tools_actions import ActionBase
 from tgbot.bot.workers import notifications as tg_worker
 from tgbot.models import TelegramNotification
 
-PUSH_SUB = {'endpoint': 'https://push.example.com/e', 'keys': {'p256dh': 'p', 'auth': 'a'}}
+PUSH_SUB = {'endpoint': 'https://fcm.googleapis.com/e', 'keys': {'p256dh': 'p', 'auth': 'a'}}
 
 User = get_user_model()
 O = NotificationPause.Outcome
