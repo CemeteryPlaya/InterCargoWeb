@@ -17,7 +17,7 @@ pending заморожены (решения D1/D4): команда их ник�
 from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand
 
-from myprofile.models import Receipt
+from myprofile.models import ContractViolation, Receipt
 from myprofile.execution_validator import ExecutionContext, ExecutionValidationError, run_contracts
 from myprofile.execution_validator import runtime
 from myprofile.execution_validator.receipt_contracts import (
@@ -118,11 +118,15 @@ class Command(BaseCommand):
     # ── сканирование всех чеков (журналирование) ──
     def _scan(self):
         frozen_problems, total = [], 0
+        # Уже записанные неразобранные нарушения: повторный запуск отчёта их не дублирует
+        known = set(ContractViolation.objects.filter(function='audit_receipts', resolved=False)
+                    .values_list('contract', 'message'))
         for receipt in Receipt.objects.all().select_related('owner').order_by('id'):
             violations = run_contracts(CONTRACTS, ExecutionContext(result=receipt))
             for v in violations:
                 v.function = 'audit_receipts'
-                runtime.record_violation(v)
+                if (v.contract, v.message) not in known:
+                    runtime.record_violation(v, report=True)
             total += len(violations)
             if violations and receipt.status != 'pending':
                 frozen_problems.append((receipt, violations))

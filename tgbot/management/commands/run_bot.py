@@ -5,7 +5,6 @@ import logging
 import sys
 
 from django.core.management.base import BaseCommand
-from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
@@ -53,12 +52,14 @@ class Command(BaseCommand):
 
     async def _main(self, interval, reminder_hours):
         from tgbot.bot.create_bot import create_bot
+        from tgbot.bot.logging_filters import TransientPollingFilter
         from tgbot.bot.workers.notifications import notification_worker
         from tgbot.bot.workers.reminders import reminders_worker
         from tgbot.bot.workers.status_auto import status_auto_worker
         from tgbot.bot.workers.push import push_worker
 
         bot, dp = create_bot()
+        logging.getLogger('aiogram.dispatcher').addFilter(TransientPollingFilter())
 
         # Запускаем фоновые воркеры
         asyncio.create_task(notification_worker(bot, interval=interval))

@@ -32,7 +32,7 @@ def send_mail_logged(subject, body, recipient_list, from_email=None, fail_silent
     for recipient in recipient_list:
         last_error = None
         last_exc = None
-        sent = False
+        sent = refused = False
 
         for attempt in range(MAX_RETRIES):
             connection = None
@@ -44,7 +44,7 @@ def send_mail_logged(subject, body, recipient_list, from_email=None, fail_silent
                 break
             except smtplib.SMTPRecipientsRefused as e:
                 # Сервер отверг адрес — повтор не поможет (опечатка в email и т.п.)
-                last_error, last_exc = str(e), e
+                last_error, last_exc, refused = str(e), e, True
                 logger.warning("Адрес %s отклонён почтовым сервером: %s", recipient, last_error)
                 break
             except Exception as e:
@@ -69,8 +69,9 @@ def send_mail_logged(subject, body, recipient_list, from_email=None, fail_silent
                 status='sent',
             )
         else:
-            logger.error("Не удалось отправить email на %s после %d попыток: %s",
-                         recipient, MAX_RETRIES, last_error)
+            if not refused:  # отказ по адресу — ошибка ввода клиента, а не сбой сайта
+                logger.error("Не удалось отправить email на %s после %d попыток: %s",
+                             recipient, MAX_RETRIES, last_error)
             EmailLog.objects.create(
                 recipient=recipient,
                 subject=subject,

@@ -1,6 +1,8 @@
 import random
 import logging
 import smtplib
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 from myprofile.email_utils import send_mail_logged
@@ -23,6 +25,10 @@ def send_email_code(request):
     email = request.POST.get('email', '').strip().lower()
     if not email:
         return JsonResponse({'error': _('Введите email.')}, status=400)
+    try:
+        validate_email(email)
+    except ValidationError:
+        return JsonResponse({'error': _('Введите корректный email.')}, status=400)
 
     # Rate limit: 60 сек между отправками на один email
     now = timezone.now()

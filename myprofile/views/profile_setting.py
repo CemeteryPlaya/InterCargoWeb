@@ -3,6 +3,8 @@ from django.views.decorators.http import require_POST
 from django.shortcuts import render, redirect, get_object_or_404
 from django.http import HttpResponseForbidden
 from django.contrib import messages
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.utils import timezone
 from register.models import UserProfile, PickupPoint
 from myprofile.models import PickupChangeRequest, ArrivalSession
@@ -90,6 +92,14 @@ def update_profile(request):
                 days_left = EDIT_COOLDOWN_DAYS - delta.days
                 messages.error(request, f"Изменение данных доступно через {days_left} дн.")
                 return redirect('settings')
+
+    if email:
+        email = email.strip()
+        try:
+            validate_email(email)
+        except ValidationError:
+            messages.error(request, _("Введите корректный email."))
+            return redirect(next_url if is_modal else 'settings')
 
     changed = False
 
