@@ -6,7 +6,6 @@ HTTP-запросы к push-сервисам никогда не выполня�
 """
 import logging
 from datetime import timedelta
-from urllib.parse import urlsplit
 
 from django.db.models import F
 from django.utils import timezone
@@ -22,7 +21,7 @@ NETWORK_GRACE = timedelta(hours=1)
 def send_pending_push(limit=BATCH_LIMIT):
     """Отправляет накопившиеся push. Возвращает число успешно отправленных."""
     from myprofile.models import Notification, UserPushSubscription
-    from myprofile.views.push_subscribe import send_push
+    from myprofile.views.push_subscribe import push_host, send_push
     from ops.notifications_pause import queue_filter
 
     qs = Notification.objects.filter(
@@ -39,11 +38,12 @@ def send_pending_push(limit=BATCH_LIMIT):
     # Пользователи без подписки — skipped одним запросом
     user_ids = {n.user_id for n in pending}
     hosts = {
-        user_id: urlsplit(str((data or {}).get('endpoint', ''))).netloc
+        user_id: push_host(data)
         for user_id, data in UserPushSubscription.objects.filter(user_id__in=user_ids)
         .values_list('user_id', 'subscription_data')
     }
-    no_sub_ids = [n.id for n in pending if n.user_id not in hosts]
+    # Нет подписки или она непригодна (push_host → None)
+    no_sub_ids = [n.id for n in pending if hosts.get(n.user_id) is None]
     if no_sub_ids:
         Notification.objects.filter(id__in=no_sub_ids).update(
             push_status=Notification.PUSH_SKIPPED)
@@ -52,9 +52,15 @@ def send_pending_push(limit=BATCH_LIMIT):
     down_hosts = set()  # недоступные в этом проходе push-сервисы: остальные не задерживаем
     grace_start = timezone.now() - NETWORK_GRACE
     for n in pending:
-        if n.user_id not in hosts or hosts[n.user_id] in down_hosts:
+        host = hosts.get(n.user_id)
+        if host is None or host in down_hosts:
             continue
-        result = send_push(n.user, "Inter Cargo", n.message, "/profile/notifications/")
+        try:
+            result = send_push(n.user, "Inter Cargo", n.message, "/profile/notifications/")
+        except Exception:
+            # Одна подписка (например, с битым ключом) не должна останавливать общую очередь
+            logger.warning("Push failed for user_id=%s", n.user_id, exc_info=True)
+            result = 'error'
         if result == 'sent':
             Notification.objects.filter(id=n.id).update(push_status=Notification.PUSH_SENT)
             sent += 1
@@ -62,7 +68,7 @@ def send_pending_push(limit=BATCH_LIMIT):
             # временная ошибка — повторим в следующий проход
             Notification.objects.filter(id=n.id).update(push_attempts=F('push_attempts') + 1)
         elif result == 'network':
-            down_hosts.add(hosts[n.user_id])
+            down_hosts.add(host)
             if n.created_at < grace_start:
                 Notification.objects.filter(id=n.id).update(push_attempts=F('push_attempts') + 1)
         else:  # 'skipped' | 'no_sub' | 'gone'

@@ -17,6 +17,8 @@ from ops.tests.test_tools_actions import ActionBase
 from tgbot.bot.workers import notifications as tg_worker
 from tgbot.models import TelegramNotification
 
+PUSH_SUB = {'endpoint': 'https://push.example.com/e', 'keys': {'p256dh': 'p', 'auth': 'a'}}
+
 User = get_user_model()
 O = NotificationPause.Outcome
 MIN = datetime.timedelta(minutes=1)
@@ -26,7 +28,7 @@ def make_users(n, prefix='u', subscribe=False):
     users = User.objects.bulk_create([User(username=f'{prefix}{i}') for i in range(n)])
     users = list(User.objects.filter(username__in=[u.username for u in users]).order_by('id'))
     if subscribe:
-        UserPushSubscription.objects.bulk_create([UserPushSubscription(user=u) for u in users])
+        UserPushSubscription.objects.bulk_create([UserPushSubscription(user=u, subscription_data=PUSH_SUB) for u in users])
     return users
 
 
@@ -77,7 +79,7 @@ class Base(TestCase):
     def setUp(self):
         self.now = timezone.now()
         self.user = User.objects.create_user('client', password='p')
-        UserPushSubscription.objects.create(user=self.user)
+        UserPushSubscription.objects.create(user=self.user, subscription_data=PUSH_SUB)
         patcher = mock.patch('ops.alerts._bot_api_send', return_value=False)
         self.bot_api = patcher.start()
         self.addCleanup(patcher.stop)

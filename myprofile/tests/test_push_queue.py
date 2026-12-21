@@ -57,7 +57,7 @@ class SendPendingPushTests(TestCase):
 
     @mock.patch('myprofile.views.push_subscribe.send_push', return_value='sent')
     def test_sent_marks_sent(self, mocked):
-        UserPushSubscription.objects.create(user=self.user, subscription_data={'endpoint': 'https://e'})
+        UserPushSubscription.objects.create(user=self.user, subscription_data={'endpoint': 'https://push.example.com/e', 'keys': {'p256dh': 'p', 'auth': 'a'}})
         n = self._pending()
         sent = send_pending_push()
         n.refresh_from_db()
@@ -66,7 +66,7 @@ class SendPendingPushTests(TestCase):
 
     @mock.patch('myprofile.views.push_subscribe.send_push', return_value='error')
     def test_error_increments_attempts_then_fails(self, mocked):
-        UserPushSubscription.objects.create(user=self.user, subscription_data={'endpoint': 'https://e'})
+        UserPushSubscription.objects.create(user=self.user, subscription_data={'endpoint': 'https://push.example.com/e', 'keys': {'p256dh': 'p', 'auth': 'a'}})
         n = self._pending()
         for _ in range(3):
             send_pending_push()

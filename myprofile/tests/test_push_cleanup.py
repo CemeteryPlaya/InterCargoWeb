@@ -22,6 +22,10 @@ APPLE = 'https://web.push.apple.com/abc'
 GOOGLE = 'https://fcm.googleapis.com/fcm/send/abc'
 
 
+def _sub(endpoint):
+    return {'endpoint': endpoint, 'keys': {'p256dh': 'p', 'auth': 'a'}}
+
+
 def _response(status):
     response = requests.Response()   # настоящий Response: bool() == False при 4xx/5xx
     response.status_code = status
@@ -33,7 +37,7 @@ class PushFailureTests(TestCase):
     def _user(self, name, endpoint):
         user = User.objects.create_user(username=name)
         UserProfile.objects.create(user=user, phone='')
-        UserPushSubscription.objects.create(user=user, subscription_data={'endpoint': endpoint})
+        UserPushSubscription.objects.create(user=user, subscription_data=_sub(endpoint))
         return user
 
     def _pending(self, user, age=timedelta(0)):
@@ -87,6 +91,50 @@ class PushFailureTests(TestCase):
             self._run(requests.ConnectionError('dns'))
         n.refresh_from_db()
         self.assertEqual(n.push_status, Notification.PUSH_FAILED)
+
+    def test_malformed_subscriptions_do_not_stop_the_queue(self):
+        bad = []
+        for i, data in enumerate((['x'], 'x', None, {}, _sub('https://[bad'), _sub('http://10.0.0.1/x'))):
+            user = self._user(f'BAD{i}', GOOGLE)
+            UserPushSubscription.objects.filter(user=user).update(subscription_data=data)
+            bad.append(self._pending(user))
+        good = self._pending(self._user('GOOD', GOOGLE))
+        self.assertEqual(self._run(None).call_count, 1)
+        good.refresh_from_db()
+        self.assertEqual(good.push_status, Notification.PUSH_SENT)
+        for n in bad:
+            n.refresh_from_db()
+            self.assertEqual(n.push_status, Notification.PUSH_SKIPPED)
+
+    def test_one_users_bad_data_does_not_block_others_on_same_host(self):
+        for exc in (requests.exceptions.InvalidURL('u'), ValueError('bad key')):
+            with self.subTest(exc=type(exc).__name__):
+                Notification.objects.all().delete()
+                User.objects.all().delete()
+                first = self._pending(self._user('FIRST', GOOGLE + '/first'))
+                second = self._pending(self._user('SECOND', GOOGLE))
+
+                def send(subscription_info, **kwargs):
+                    if subscription_info['endpoint'].endswith('/first'):
+                        raise exc
+                self._run(send)
+                first.refresh_from_db()
+                second.refresh_from_db()
+                self.assertEqual(first.push_attempts, 1)
+                self.assertEqual(second.push_status, Notification.PUSH_SENT)
+
+    def test_only_valid_subscription_is_saved(self):
+        user = User.objects.create_user(username='SAVE1')
+        client = Client()
+        client.force_login(user)
+
+        def post(data):
+            return client.post(reverse('save_subscription'), data, content_type='application/json').status_code
+        for data in ([1], {}, _sub('http://fcm.googleapis.com/x'), _sub('https://127.0.0.1/x'),
+                     _sub('https://localhost/x'), _sub('https://fcm.googleapis.com:81/x')):
+            self.assertEqual(post(data), 400, data)
+        self.assertFalse(UserPushSubscription.objects.filter(user=user).exists())
+        self.assertEqual(post(_sub(GOOGLE)), 200)
 
 
 class InvalidEmailTests(TestCase):

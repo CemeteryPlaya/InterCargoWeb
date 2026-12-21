@@ -1,5 +1,7 @@
+import ipaddress
 import json
 import logging
+from urllib.parse import urlsplit
 
 import requests
 from django.contrib.auth.decorators import login_required
@@ -15,6 +17,32 @@ logger = logging.getLogger(__name__)
 PUSH_TIMEOUT = 10  # секунды: зависший push-сервис не должен держать всю очередь
 
 
+def push_host(data):
+    """Хост push-сервиса из данных подписки или None, если подписка непригодна.
+
+    Подписку присылает браузер клиента, поэтому данным не доверяем: нужны https на
+    обычное доменное имя (не IP, не localhost, без порта и логина) и оба ключа."""
+    if not isinstance(data, dict):
+        return None
+    endpoint, keys = data.get('endpoint'), data.get('keys')
+    if not isinstance(endpoint, str) or not isinstance(keys, dict):
+        return None
+    if not all(isinstance(keys.get(k), str) and keys[k] for k in ('p256dh', 'auth')):
+        return None
+    try:
+        url = urlsplit(endpoint)
+        host, port = url.hostname or '', url.port
+    except ValueError:
+        return None
+    if url.scheme != 'https' or port not in (None, 443) or '@' in url.netloc or '.' not in host:
+        return None
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return host
+    return None
+
+
 @login_required
 @require_POST
 def save_push_subscription(request):
@@ -23,6 +51,9 @@ def save_push_subscription(request):
         data = json.loads(request.body)
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'status': 'error', 'message': 'Invalid JSON'}, status=400)
+
+    if push_host(data) is None:
+        return JsonResponse({'status': 'error', 'message': 'Invalid subscription'}, status=400)
 
     UserPushSubscription.objects.update_or_create(
         user=request.user,
@@ -69,6 +100,10 @@ def send_push(user, title, message, url='/'):
             return 'gone'
         logger.warning("Push error for user %s: %s", user.username, e)
         return 'error'
-    except requests.RequestException as e:
+    except (requests.ConnectionError, requests.Timeout) as e:
         logger.warning("Push service unreachable: %s", type(e).__name__)
         return 'network'
+    except requests.RequestException as e:
+        # Негодный адрес и т.п. — беда этой подписки, а не всего push-сервиса
+        logger.warning("Push error for user %s: %s", user.username, type(e).__name__)
+        return 'error'
