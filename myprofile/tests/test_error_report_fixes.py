@@ -50,15 +50,15 @@ class RegistrationApprovalTests(Base):
 
     def test_repeated_approve_does_not_500(self):
         reg = self._reg()
-        self.c.get(reverse('approve_registration', args=[reg.id]))
-        resp = self.c.get(reverse('approve_registration', args=[reg.id]))   # повторный клик
+        self.c.post(reverse('approve_registration', args=[reg.id]))
+        resp = self.c.post(reverse('approve_registration', args=[reg.id]))   # повторный клик
         self.assertEqual(resp.status_code, 302)
         self.assertTrue(any('обработана' in m for m in self._messages(resp)))
         self.assertEqual(User.objects.filter(username='NEWCLI').count(), 1)
 
     def test_approve_when_active_user_with_same_login_exists(self):
         reg = self._reg(login='CLI')                                      # логин уже занят активным
-        resp = self.c.get(reverse('approve_registration', args=[reg.id]))
+        resp = self.c.post(reverse('approve_registration', args=[reg.id]))
         self.assertEqual(resp.status_code, 302)
         self.assertTrue(PendingRegistration.objects.filter(id=reg.id).exists())   # заявка не потеряна
         self.assertTrue(any('уже существует' in m for m in self._messages(resp)))

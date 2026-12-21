@@ -83,7 +83,7 @@ class PasswordResetVerifyTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.code.refresh_from_db()
         self.assertTrue(self.code.is_used)
-        self.assertTrue(self.client.session['reset_verified'])
+        self.assertEqual(self.client.session['reset_verified_user_id'], self.user.id)
 
     def test_expired_code(self):
         PasswordResetCode.objects.filter(pk=self.code.pk).update(
@@ -104,7 +104,7 @@ class PasswordResetSetPasswordTests(TestCase):
         self.user = User.objects.create_user(username='SP', password='old', email='s@e.com')
         s = self.client.session
         s['reset_user_id'] = self.user.id
-        s['reset_verified'] = True
+        s['reset_verified_user_id'] = self.user.id
         s.save()
 
     def test_not_verified_rejected(self):

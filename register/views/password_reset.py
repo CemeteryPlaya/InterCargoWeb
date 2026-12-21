@@ -1,4 +1,4 @@
-import random
+import secrets
 import logging
 from django.shortcuts import render
 from django.http import JsonResponse
@@ -31,7 +31,7 @@ def _mask_email(email):
 
 def _generate_code():
     """Генерирует код вида 123-456"""
-    digits = random.randint(100000, 999999)
+    digits = 100000 + secrets.randbelow(900000)
     return f"{digits // 1000:03d}-{digits % 1000:03d}"
 
 
@@ -86,6 +86,8 @@ def password_reset_request(request):
 
         # Сохраняем в сессию
         request.session['reset_user_id'] = user.id
+        # Подтверждение прежнего кода не переносится на новый запрос
+        request.session.pop('reset_verified_user_id', None)
         request.session['reset_masked_login'] = _mask_login(user.username)
         request.session['reset_masked_email'] = _mask_email(user.email)
 
@@ -144,7 +146,8 @@ def password_reset_verify(request):
     # Код верный
     reset_code.is_used = True
     reset_code.save()
-    request.session['reset_verified'] = True
+    # Подтверждён код именно этого аккаунта: пароль меняется только у него
+    request.session['reset_verified_user_id'] = reset_code.user_id
 
     return JsonResponse({'success': True})
 
@@ -153,9 +156,9 @@ def password_reset_verify(request):
 def password_reset_set_password(request):
     """AJAX: установка нового пароля."""
     user_id = request.session.get('reset_user_id')
-    verified = request.session.get('reset_verified')
+    verified_user_id = request.session.get('reset_verified_user_id')
 
-    if not user_id or not verified:
+    if not user_id or verified_user_id != user_id:
         return JsonResponse({'error': _('Сессия истекла. Начните сброс заново.')}, status=400)
 
     password = request.POST.get('password', '')
@@ -176,7 +179,7 @@ def password_reset_set_password(request):
     user.save()
 
     # Чистим сессию
-    for key in ['reset_user_id', 'reset_masked_login', 'reset_masked_email', 'reset_verified']:
+    for key in ['reset_user_id', 'reset_masked_login', 'reset_masked_email', 'reset_verified_user_id']:
         request.session.pop(key, None)
 
     return JsonResponse({'success': True})
