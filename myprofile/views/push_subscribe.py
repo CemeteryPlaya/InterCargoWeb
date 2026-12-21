@@ -1,6 +1,7 @@
 import json
 import logging
 
+import requests
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.conf import settings
@@ -8,9 +9,10 @@ from django.views.decorators.http import require_POST
 from pywebpush import webpush, WebPushException
 
 from myprofile.models import UserPushSubscription
-from django.utils.translation import gettext as _
 
 logger = logging.getLogger(__name__)
+
+PUSH_TIMEOUT = 10  # секунды: зависший push-сервис не должен держать всю очередь
 
 
 @login_required
@@ -31,7 +33,8 @@ def save_push_subscription(request):
 
 def send_push(user, title, message, url='/'):
     """Отправляет browser push. Возвращает код результата:
-    'sent' | 'skipped' (нет VAPID) | 'no_sub' | 'gone' (подписка умерла) | 'error'.
+    'sent' | 'skipped' (нет VAPID) | 'no_sub' | 'gone' (подписка умерла) | 'error' |
+    'network' (push-сервис недоступен: DNS, обрыв, таймаут).
     Вызывается ТОЛЬКО из фонового воркера (myprofile/push_queue.py), не из вьюх.
     """
     vapid_settings = getattr(settings, 'WEBPUSH_SETTINGS', {})
@@ -51,16 +54,21 @@ def send_push(user, title, message, url='/'):
             subscription_info=sub.subscription_data,
             data=json.dumps({"title": title, "body": message, "url": url}),
             vapid_private_key=private_key,
-            vapid_claims={"sub": f"mailto:{admin_email}"}
+            vapid_claims={"sub": f"mailto:{admin_email}"},
+            timeout=PUSH_TIMEOUT,
         )
         return 'sent'
     except WebPushException as e:
         response = getattr(e, 'response', None)
-        status_code = response.status_code if response else None
-        # 410 Gone = subscription expired, clean up
-        if status_code == 410:
+        # Именно «is not None»: requests.Response при 4xx/5xx ложен в булевом контексте
+        status_code = response.status_code if response is not None else None
+        # 404/410 — подписки больше нет (RFC 8030): удаляем, повторять бессмысленно
+        if status_code in (404, 410):
             UserPushSubscription.objects.filter(user=user).delete()
             logger.info("Removed expired push subscription for user %s", user.username)
             return 'gone'
         logger.warning("Push error for user %s: %s", user.username, e)
         return 'error'
+    except requests.RequestException as e:
+        logger.warning("Push service unreachable: %s", type(e).__name__)
+        return 'network'

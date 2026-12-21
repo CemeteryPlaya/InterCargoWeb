@@ -10956,6 +10956,10 @@ msgstr "Войти в аккаунт"
 msgid "Введите email."
 msgstr "Введите email."
 
+#: myprofile/views/profile_setting.py register/views/email_verify.py
+msgid "Введите корректный email."
+msgstr "Введите корректный email."
+
 #: .\register\views\email_verify.py:53
 msgid "Почтовый сервер отклонил этот адрес. Проверьте правильность email."
 msgstr "Почтовый сервер отклонил этот адрес. Проверьте правильность email."

@@ -22,9 +22,11 @@ def is_strict() -> bool:
     return getattr(settings, "EXECUTION_VALIDATOR_STRICT", True)
 
 
-def record_violation(violation: Violation) -> None:
+def record_violation(violation: Violation, *, report: bool = False) -> None:
     """Пишет нарушение в модель ContractViolation и в лог.
 
+    report=True — запись из отчёта по старым данным (audit_receipts), а не сбой операции:
+    в лог уходит INFO, чтобы запуск отчёта не поднимал тревогу на каждое нарушение.
     Модель импортируется лениво, чтобы избежать циклического импорта с models.py.
     """
     from myprofile.models import ContractViolation
@@ -37,7 +39,10 @@ def record_violation(violation: Violation) -> None:
         context=violation.context or {},
     )
 
-    log = logger.error if violation.severity == Severity.CRITICAL else logger.warning
+    if report:
+        log = logger.info
+    else:
+        log = logger.error if violation.severity == Severity.CRITICAL else logger.warning
     log(
         "Нарушение контракта [%s] %s :: %s — %s | %s",
         getattr(violation.severity, "value", violation.severity),

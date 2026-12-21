@@ -3,10 +3,14 @@
 import asyncio
 import logging
 from collections import defaultdict
+from datetime import timedelta
 from decimal import Decimal
 
 from aiogram import Bot
-from aiogram.exceptions import TelegramForbiddenError, TelegramRetryAfter, TelegramBadRequest
+from aiogram.exceptions import (
+    TelegramBadRequest, TelegramForbiddenError, TelegramNetworkError, TelegramRetryAfter,
+    TelegramServerError,
+)
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, LinkPreviewOptions
 from asgiref.sync import sync_to_async
 from django.conf import settings as django_settings
@@ -18,6 +22,8 @@ from tgbot.bot.db_utils import refresh_db_connections, drop_dead_connections
 logger = logging.getLogger(__name__)
 
 MAX_RETRY_COUNT = 5  # После этого числа попыток уведомление помечается как failed
+# Пока Telegram отвечает 5xx, свежие уведомления ждут, не расходуя попытки
+SERVER_ERROR_GRACE = timedelta(hours=1)
 
 # Статусы, для которых per-track уведомления собираются в одно групповое
 # сообщение на пользователя (см. tgbot/signals.py). В БД такие уведомления
@@ -98,8 +104,7 @@ async def send_pending_notifications(bot: Bot) -> int:
             await _mark_permanently_failed(group_data['ids'], str(e))
 
         except Exception as e:
-            logger.error(f"Failed to send delivery notification to user {user_id}: {e}")
-            await _increment_retry(group_data['ids'], str(e))
+            await _handle_send_failure(group_data['ids'], e, 'delivery notification')
 
     # 2) Групповые уведомления по статусам из BATCHED_STATUS_KEYS
     # (массовые обновления — один список трек-кодов на пользователя)
@@ -143,8 +148,7 @@ async def send_pending_notifications(bot: Bot) -> int:
             await _mark_permanently_failed(group_data['ids'], str(e))
 
         except Exception as e:
-            logger.error(f"Failed to send grouped status notification to user {user_id}: {e}")
-            await _increment_retry(group_data['ids'], str(e))
+            await _handle_send_failure(group_data['ids'], e, 'grouped status notification')
 
     # 3) Уведомления об изменении статуса (shipped_cn, delivered, shipping_pp и т.д.)
     for notif_data in status_notifications:
@@ -181,14 +185,34 @@ async def send_pending_notifications(bot: Bot) -> int:
             await _mark_permanently_failed([notif_data['id']], str(e))
 
         except Exception as e:
-            logger.error(f"Failed to send status notification {notif_data['id']}: {e}")
-            await _increment_retry([notif_data['id']], str(e))
+            await _handle_send_failure([notif_data['id']], e, 'status notification')
 
     # 4) Уведомления, которые не нужно отправлять (настройки пользователя)
     if skip_ids:
         await _mark_sent_bulk(skip_ids)
 
     return sent_count
+
+
+async def _handle_send_failure(ids, exc, what):
+    """Сбой отправки: повтор позже. Временный сбой Telegram/сети — WARNING, а ERROR
+    (тревога владельцу) — только если уведомление потеряно или ошибка неожиданная.
+
+    Таймаут (TelegramNetworkError) расходует попытки: сообщение могло дойти, и
+    бесконечные повторы слали бы клиенту дубли. 5xx — не доставлено, ждём."""
+    if isinstance(exc, TelegramServerError):
+        ids = await _older_than_grace(ids)
+    lost = await _increment_retry(ids, str(exc)) if ids else 0
+    transient = isinstance(exc, (TelegramServerError, TelegramNetworkError))
+    log = logger.warning if transient and not lost else logger.error
+    log("Failed to send %s: %s: %s (lost: %s)", what, type(exc).__name__, exc, lost)
+
+
+@sync_to_async
+def _older_than_grace(ids):
+    from tgbot.models import TelegramNotification
+    return list(TelegramNotification.objects.filter(
+        id__in=ids, created_at__lt=timezone.now() - SERVER_ERROR_GRACE).values_list('id', flat=True))
 
 
 @sync_to_async
@@ -491,7 +515,8 @@ def _mark_sent_bulk(notification_ids):
 
 @sync_to_async
 def _increment_retry(notification_ids, error_msg):
-    """Увеличивает счётчик повторов. Если превышен лимит — помечает как отправленное (failed)."""
+    """Увеличивает счётчик повторов. Если превышен лимит — помечает как отправленное (failed).
+    Возвращает число потерянных уведомлений (попытки исчерпаны)."""
     from tgbot.models import TelegramNotification
     from django.db.models import F
 
@@ -500,7 +525,7 @@ def _increment_retry(notification_ids, error_msg):
         last_error=error_msg[:500],
     )
     # Помечаем уведомления с исчерпанными попытками как отправленные (чтобы не блокировали очередь)
-    TelegramNotification.objects.filter(
+    return TelegramNotification.objects.filter(
         id__in=notification_ids, retry_count__gte=MAX_RETRY_COUNT,
     ).update(is_sent=True, sent_at=timezone.now(), last_error=f"FAILED: {error_msg[:450]}")
 
