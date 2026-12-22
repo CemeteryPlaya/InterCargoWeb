@@ -40,6 +40,9 @@ def confirm_view(request):
 def approve_registration(request, reg_id):
     if not _can_confirm(request.user):
         return redirect('profile')
+    if request.method != 'POST':
+        # Одобрение по ссылке (GET) обходило бы защиту CSRF — только кнопка на странице
+        return redirect('confirm')
 
     with transaction.atomic():
         # Блокируем заявку: повторный клик / второй оператор ждёт и видит, что её уже нет

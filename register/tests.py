@@ -245,7 +245,7 @@ class ConfirmViewTest(PickupPointMixin, TestCase):
             login='pendinguser', phone='7005555555',
             pickup=self.pickup_point, password='testpass'
         )
-        response = self.client.get(reverse('approve_registration', args=[pending.id]))
+        response = self.client.post(reverse('approve_registration', args=[pending.id]))
         self.assertEqual(response.status_code, 302)
         self.assertTrue(User.objects.filter(username='pendinguser').exists())
         self.assertFalse(PendingRegistration.objects.filter(id=pending.id).exists())
@@ -258,7 +258,7 @@ class ConfirmViewTest(PickupPointMixin, TestCase):
         self.client.login(username='hruser', password='pass123')
         pending = PendingRegistration.objects.create(
             login='IVANGHOST', phone='7006666666', pickup=self.pickup_point, password='testpass')
-        self.client.get(reverse('approve_registration', args=[pending.id]))
+        self.client.post(reverse('approve_registration', args=[pending.id]))
         ghost.refresh_from_db()
         self.assertEqual(ghost.username, 'IVANGHOST')
         self.assertTrue(ghost.is_active)
@@ -281,7 +281,7 @@ class ConfirmViewTest(PickupPointMixin, TestCase):
         self.client.login(username='hruser', password='pass123')
         pending = PendingRegistration.objects.create(
             login='IVANLIVE', phone='7008888888', pickup=self.pickup_point, password='testpass')
-        self.client.get(reverse('approve_registration', args=[pending.id]))
+        self.client.post(reverse('approve_registration', args=[pending.id]))
         self.assertFalse(User.objects.filter(username='IVANLIVE').exists())
         self.assertTrue(PendingRegistration.objects.filter(id=pending.id).exists())
 

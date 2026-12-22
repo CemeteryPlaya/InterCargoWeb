@@ -69,7 +69,8 @@ def login_view(request):
         password = request.POST.get('password', '').strip()
 
         # Определяем идентификатор для rate limiting
-        identifier = phone or email or username
+        # (номер — только цифрами: иначе другая запись того же номера даёт новые попытки)
+        identifier = re.sub(r'\D', '', phone) or phone or email or username
 
         # Проверяем блокировку
         is_locked, remaining = _check_lockout(identifier)
@@ -85,7 +86,6 @@ def login_view(request):
                 username = profile.user.username
             except UserProfile.DoesNotExist:
                 # Пробуем найти по цифрам (без форматирования)
-                import re
                 phone_digits = re.sub(r'\D', '', phone)
                 profile = None
                 if phone_digits:

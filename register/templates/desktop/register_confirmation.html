@@ -86,10 +86,12 @@
                             <td class="px-4 py-3 text-gray-500 text-xs">{{ r.created_at|date:"d.m.Y H:i" }}</td>
                             <td class="px-4 py-3 text-center">
                                 <div class="flex items-center justify-center gap-2">
-                                    <a href="{% url 'approve_registration' r.id %}"
+                                    <form method="post" action="{% url 'approve_registration' r.id %}">{% csrf_token %}
+                                    <button type="submit"
                                         class="inline-flex items-center gap-1 px-3 py-1.5 bg-green-500 text-white rounded-lg text-xs font-medium hover:bg-green-600 transition">
                                         <i class="ri-check-line"></i> {% trans "Принять" %}
-                                    </a>
+                                    </button>
+                                    </form>
                                     <button type="button"
                                         onclick="openRejectModal({{ r.id }}, '{{ r.login }}')"
                                         class="inline-flex items-center gap-1 px-3 py-1.5 bg-red-500 text-white rounded-lg text-xs font-medium hover:bg-red-600 transition">
