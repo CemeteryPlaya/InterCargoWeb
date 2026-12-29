@@ -93,7 +93,7 @@ MIDDLEWARE = [
     'analytics.middleware.PageViewMiddleware',
 ]
 
-APP_VERSION = '1.7.3'
+APP_VERSION = '1.7.3.1'
 
 ROOT_URLCONF = 'cargo.urls'
 
@@ -345,6 +345,8 @@ COMPANY_INFO = {
     'schedule': os.getenv('COMPANY_SCHEDULE', '09:00–21:00'),  # тех. поддержка
     'phone_director': os.getenv('COMPANY_PHONE_DIRECTOR', '+7 (777) 977-36-96'),
     'phone_support': os.getenv('COMPANY_PHONE_SUPPORT', '+7 (706) 644-06-25'),  # менеджер
+    # Номер компании, заявленный в Meta (WhatsApp Business): должен быть виден на сайте.
+    'phone_company': os.getenv('COMPANY_PHONE', '+7 (706) 619-24-10'),
     'whatsapp': os.getenv('COMPANY_WHATSAPP', '77066440625'),     # только цифры, для wa.me
     'email': os.getenv('COMPANY_EMAIL', 'cargo.inter.kz@gmail.com'),
     'bank_name': os.getenv('COMPANY_BANK_NAME', 'АО «Народный Банк Казахстана»'),

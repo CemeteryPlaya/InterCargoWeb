@@ -3257,6 +3257,15 @@ msgstr "Қолдау қызметінің жұмыс кестесі"
 msgid "Телефон службы поддержки"
 msgstr "Қолдау қызметінің телефоны"
 
+#: .\mainview\templates\info\_requisites.html
+#: .\mainview\templates\shared\footer.html
+msgid "Телефон компании"
+msgstr "Компания телефоны"
+
+#: .\mainview\templates\mobile\mobile_footer.html
+msgid "— телефон компании"
+msgstr "— компания телефоны"
+
 #: .\mainview\templates\info\_requisites.html:13
 msgid "Телефон руководителя"
 msgstr "Басшының телефоны"
