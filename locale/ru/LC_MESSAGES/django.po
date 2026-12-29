@@ -3193,6 +3193,15 @@ msgstr ""
 msgid "Телефон службы поддержки"
 msgstr ""
 
+#: .\mainview\templates\info\_requisites.html
+#: .\mainview\templates\shared\footer.html
+msgid "Телефон компании"
+msgstr "Телефон компании"
+
+#: .\mainview\templates\mobile\mobile_footer.html
+msgid "— телефон компании"
+msgstr "— телефон компании"
+
 #: .\mainview\templates\info\_requisites.html:13
 msgid "Телефон руководителя"
 msgstr ""

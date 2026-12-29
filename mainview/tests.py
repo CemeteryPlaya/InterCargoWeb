@@ -67,14 +67,21 @@ class AcquiringRequirementsTest(TestCase):
         'country': 'Республика Казахстан', 'city': 'Тараз', 'legal_address': 'Юр. адрес 1',
         'actual_address': 'Факт. адрес 2', 'schedule': 'Пн–Пт 9:00–18:00',
         'phone_director': '+7 (777) 000-00-00', 'phone_support': '+7 (700) 111-11-11',
+        'phone_company': '+7 (700) 222-22-22',
         'email': 'test@example.com', 'bank_name': 'Halyk', 'iban': '', 'bik': 'HSBKKZKX',
         'vat_payer': False})
     def test_contacts_show_requisites_and_pickup_points(self):
         resp = self.client.get(reverse('info_page', args=['contacts']))
         for text in ('ИП Тестов Т.Т.', '900101300123', 'Юр. адрес 1', 'Факт. адрес 2',
-                     'Пн–Пт 9:00–18:00', '+7 (700) 111-11-11', 'г. Тараз, ул. Толе би, 1',
+                     'Пн–Пт 9:00–18:00', '+7 (700) 111-11-11', '+7 (700) 222-22-22', 'г. Тараз, ул. Толе би, 1',
                      'Пн–Сб 10:00–19:00', 'makemap.2gis.ru'):
             self.assertContains(resp, text)
+
+    def test_footer_shows_company_phone(self):
+        """Номер, заявленный в Meta как телефон компании, виден в подвале ссылкой tel:."""
+        resp = self.client.get(reverse('home'))
+        self.assertContains(resp, '+7 (706) 619-24-10')
+        self.assertContains(resp, 'href="tel:+77066192410"')
 
     def test_services_show_price_in_tenge(self):
         from myprofile.models import GlobalSettings

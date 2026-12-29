@@ -43,6 +43,7 @@
                 <div class="text-xs text-gray-600">
                     <a href="tel:+77779773696" class="block hover:text-primary transition">+7 (777) 977-36-96 <span class="text-gray-400">{% trans "— директор" %}</span></a>
                     <a href="tel:{{ COMPANY.phone_support|cut:' '|cut:'('|cut:')'|cut:'-' }}" class="block hover:text-primary transition">{{ COMPANY.phone_support }} <span class="text-gray-400">{% trans "— менеджер" %}</span></a>
+                    {% if COMPANY.phone_company %}<a href="tel:{{ COMPANY.phone_company|cut:' '|cut:'('|cut:')'|cut:'-' }}" class="block hover:text-primary transition">{{ COMPANY.phone_company }} <span class="text-gray-400">{% trans "— телефон компании" %}</span></a>{% endif %}
                 </div>
             </div>
             <div class="flex items-center gap-3">

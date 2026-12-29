@@ -74,6 +74,12 @@
                             </div>
                             <span class="text-gray-400">{% trans "Менеджер:" %} <a href="tel:{{ COMPANY.phone_support|cut:' '|cut:'('|cut:')'|cut:'-' }}" class="hover:text-white transition">{{ COMPANY.phone_support }}</a></span>
                         </li>
+                        {% if COMPANY.phone_company %}<li class="flex items-start">
+                            <div class="w-5 h-5 flex items-center justify-center mt-1 mr-3">
+
+                            </div>
+                            <span class="text-gray-400">{% trans "Телефон компании" %}: <a href="tel:{{ COMPANY.phone_company|cut:' '|cut:'('|cut:')'|cut:'-' }}" class="hover:text-white transition">{{ COMPANY.phone_company }}</a></span>
+                        </li>{% endif %}
                         <li class="flex items-start">
                             <div class="w-5 h-5 flex items-center justify-center mt-1 mr-3">
                                 <i class="ri-mail-line text-primary"></i>

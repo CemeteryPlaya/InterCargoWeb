@@ -3256,6 +3256,15 @@ msgstr "Customer support hours"
 msgid "Телефон службы поддержки"
 msgstr "Customer support phone"
 
+#: .\mainview\templates\info\_requisites.html
+#: .\mainview\templates\shared\footer.html
+msgid "Телефон компании"
+msgstr "Company phone"
+
+#: .\mainview\templates\mobile\mobile_footer.html
+msgid "— телефон компании"
+msgstr "— company phone"
+
 #: .\mainview\templates\info\_requisites.html:13
 msgid "Телефон руководителя"
 msgstr "Director phone"

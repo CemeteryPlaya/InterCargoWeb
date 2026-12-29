@@ -11,6 +11,7 @@
         {% if COMPANY.schedule %}<tr><th>{% trans "График работы службы поддержки" %}</th><td>{{ COMPANY.schedule }}</td></tr>{% endif %}
         {% if COMPANY.phone_support %}<tr><th>{% trans "Телефон службы поддержки" %}</th><td><a href="tel:{{ COMPANY.phone_support|cut:' '|cut:'('|cut:')'|cut:'-' }}">{{ COMPANY.phone_support }}</a></td></tr>{% endif %}
         {% if COMPANY.phone_director %}<tr><th>{% trans "Телефон руководителя" %}</th><td><a href="tel:{{ COMPANY.phone_director|cut:' '|cut:'('|cut:')'|cut:'-' }}">{{ COMPANY.phone_director }}</a></td></tr>{% endif %}
+        {% if COMPANY.phone_company %}<tr><th>{% trans "Телефон компании" %}</th><td><a href="tel:{{ COMPANY.phone_company|cut:' '|cut:'('|cut:')'|cut:'-' }}">{{ COMPANY.phone_company }}</a></td></tr>{% endif %}
         {% if COMPANY.email %}<tr><th>E-mail</th><td><a href="mailto:{{ COMPANY.email }}">{{ COMPANY.email }}</a></td></tr>{% endif %}
         {% if COMPANY.iban %}<tr><th>{% trans "Банк" %}</th><td>{{ COMPANY.bank_name }}, {% trans "БИК" %} {{ COMPANY.bik }}</td></tr>
         <tr><th>{% trans "ИИК (IBAN)" %}</th><td>{{ COMPANY.iban }}</td></tr>
